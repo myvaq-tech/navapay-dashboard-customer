@@ -4,21 +4,20 @@ name: Dev Customer Dashboard Deploy
 #
 # The code is pulled and BUILT ON THE SERVER, like the backend dev workflow. There is no
 # process to restart: nginx (merchant-dev.navapay.org, location /merchant/) serves the static
-# files straight from $CUSTOMER_APP_DIR/dist/client, so a deploy is just pull + build.
+# files straight from $APP_DIR/dist/client, so a deploy is just pull + build.
 #
-# Optional repository/environment *variables* (Settings -> Secrets and variables ->
-# Actions -> Variables):
-#   CUSTOMER_APP_DIR     checkout of this repo on the server  (default /opt/navapay/dashboard-customer)
-#   CUSTOMER_HEALTH_URL  URL nginx serves the app on          (default https://merchant-dev.navapay.org/merchant/)
+# Fixed values (edit the `env:` block below to change them; no repository variables needed):
+#   APP_DIR     checkout of this repo on the server  (/opt/navapay/dashboard-customer)
+#   HEALTH_URL  URL nginx serves the app on          (https://merchant-dev.navapay.org/merchant/)
 #
 # Secrets (same names as the backend dev workflow, add them to this repo too):
 #   DEV_SERVER_IP, DEV_SERVER_PORT (optional, default 22), DEV_SERVER_USERNAME, DEV_SSH_KEY
 #
 # The SSH user must:
-#   - own $CUSTOMER_APP_DIR (git pull, npm ci, build) and have it as a git checkout whose
+#   - own $APP_DIR (git pull, npm ci, build) and have it as a git checkout whose
 #     `origin` is this repository, reachable from the server (deploy key);
 #   - have node + npm on its non-interactive PATH;
-#   - have $CUSTOMER_APP_DIR/.env with VITE_API_URL (Vite bakes it in at build time).
+#   - have $APP_DIR/.env with VITE_API_URL (Vite bakes it in at build time).
 # No sudo and no PM2 are needed. The script checks the above and stops with a clear
 # message before changing anything.
 
@@ -41,8 +40,8 @@ jobs:
       - name: Deploy to dev server via SSH
         uses: appleboy/ssh-action@v1.2.0
         env:
-          APP_DIR: ${{ vars.CUSTOMER_APP_DIR || '/opt/navapay/dashboard-customer' }}
-          HEALTH_URL: ${{ vars.CUSTOMER_HEALTH_URL || 'https://merchant-dev.navapay.org/merchant/' }}
+          APP_DIR: /opt/navapay/dashboard-customer
+          HEALTH_URL: https://merchant-dev.navapay.org/merchant/
         with:
           host: ${{ secrets.DEV_SERVER_IP }}
           port: ${{ secrets.DEV_SERVER_PORT || 22 }}
@@ -58,7 +57,7 @@ jobs:
             BACKUP_DIR=.deploy-prev-client
 
             if [ ! -d "$APP_DIR/.git" ]; then
-              echo "ERROR: $APP_DIR is not a git checkout (set the CUSTOMER_APP_DIR variable)"
+              echo "ERROR: $APP_DIR is not a git checkout (edit APP_DIR in the workflow)"
               exit 1
             fi
             cd "$APP_DIR"
