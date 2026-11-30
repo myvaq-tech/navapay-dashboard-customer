@@ -78,6 +78,15 @@ export const EMPLOYEE_PERMISSIONS = {
   EMPLOYEES_MANAGE: 'employees:manage',
 };
 
+// Backend returns status (active/inactive/suspended) instead of isActive
+const normalizeEmployee = (employee: Employee): Employee => {
+  const raw = employee as Employee & { status?: string };
+  return {
+    ...employee,
+    isActive: raw.status ? raw.status === 'active' : employee.isActive,
+  };
+};
+
 export const employeesService = {
   /**
    * List employees
@@ -89,7 +98,20 @@ export const employeesService = {
     role?: string;
   }): Promise<PaginatedResponse<Employee>> {
     try {
-      const response = await api.get<PaginatedResponse<Employee>>('/merchant/employees', params);
+      const response = await api.get<PaginatedResponse<Employee>>('/merchant/employees', {
+        branchId: params?.branchId,
+        role: params?.role,
+      });
+      // Backend returns { success, data: Employee[] } without pagination and rejects page/limit
+      if (response.success && Array.isArray(response.data)) {
+        return {
+          success: true,
+          data: response.data.map(normalizeEmployee),
+          page: 1,
+          total: response.data.length,
+          totalPages: 1,
+        };
+      }
       return response;
     } catch {
       // API not available
@@ -103,7 +125,7 @@ export const employeesService = {
   async getById(id: string): Promise<Employee> {
     const response = await api.get<ApiResponse<Employee>>(`/merchant/employees/${id}`);
     if (response.success && response.data) {
-      return response.data;
+      return normalizeEmployee(response.data);
     }
     throw new Error('Failed to get employee');
   },
@@ -114,7 +136,7 @@ export const employeesService = {
   async create(data: CreateEmployeeDto): Promise<Employee> {
     const response = await api.post<ApiResponse<Employee>>('/merchant/employees', data);
     if (response.success && response.data) {
-      return response.data;
+      return normalizeEmployee(response.data);
     }
     throw new Error('Failed to create employee');
   },
@@ -126,7 +148,7 @@ export const employeesService = {
   async update(id: string, data: UpdateEmployeeDto): Promise<Employee> {
     const response = await api.put<ApiResponse<Employee>>(`/merchant/employees/${id}`, data);
     if (response.success && response.data) {
-      return response.data;
+      return normalizeEmployee(response.data);
     }
     throw new Error('Failed to update employee');
   },
@@ -149,7 +171,7 @@ export const employeesService = {
       status: isActive ? 'active' : 'inactive',
     });
     if (response.success && response.data) {
-      return response.data;
+      return normalizeEmployee(response.data);
     }
     throw new Error('Failed to toggle employee status');
   },

@@ -42,6 +42,15 @@ export default function Reminders() {
 
   const handleCreate = async () => {
     if (!form.customerPhone || !form.amount) return;
+    // Match backend validation before submitting
+    if (!/^[0-9+]+$/.test(form.customerPhone) || form.customerPhone.length > 20) {
+      showToast('error', 'رقم الهاتف يجب أن يحتوي أرقاماً و + فقط');
+      return;
+    }
+    if (form.amount < 0.01) {
+      showToast('error', 'المبلغ يجب ألا يقل عن 0.01');
+      return;
+    }
     setCreating(true);
     try {
       await remindersService.create(form);
@@ -75,6 +84,7 @@ export default function Reminders() {
       case 'sent': return <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded-lg text-xs font-medium">تم الإرسال</span>;
       case 'paid': return <span className="px-2 py-1 bg-green-100 text-green-700 rounded-lg text-xs font-medium">مدفوع</span>;
       case 'cancelled': return <span className="px-2 py-1 bg-red-100 text-red-700 rounded-lg text-xs font-medium">ملغى</span>;
+      case 'failed': return <span className="px-2 py-1 bg-red-100 text-red-700 rounded-lg text-xs font-medium">فشل الإرسال</span>;
       default: return <span className="px-2 py-1 bg-gray-100 text-gray-700 rounded-lg text-xs font-medium">{status}</span>;
     }
   };

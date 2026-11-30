@@ -152,7 +152,8 @@ export default function Payroll() {
       approved: { text: 'تمت الموافقة', class: 'bg-info/10 text-info', icon: <CheckCircle size={14} /> },
       processing: { text: 'قيد المعالجة', class: 'bg-primary/10 text-primary', icon: null },
       completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700', icon: <CheckCircle size={14} /> },
-      partial_failed: { text: 'مكتملة جزئياً', class: 'bg-error/10 text-error', icon: <AlertCircle size={14} /> }
+      partial_failed: { text: 'مكتملة جزئياً', class: 'bg-error/10 text-error', icon: <AlertCircle size={14} /> },
+      failed: { text: 'فاشلة', class: 'bg-error/10 text-error', icon: <AlertCircle size={14} /> }
     };
     return badges[status];
   };

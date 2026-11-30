@@ -81,7 +81,25 @@ export const reportsService = {
     try {
       const response = await api.get<ApiResponse<SalesReport>>('/merchant/reports/sales', { from, to });
       if (response.success && response.data) {
-        return response.data;
+        // Backend: amounts as strings, byPaymentMethod as an array, no salesByDay
+        const raw = response.data as unknown as {
+          totalSales: string | number;
+          transactionsCount: number;
+          averageTransaction: string | number;
+          byPaymentMethod?: Array<{ method: string; amount: string | number; count: number }>;
+        };
+        const methodKey: Record<string, string> = { qr_code: 'qr', wallet: 'phone' };
+        return {
+          totalSales: Number(raw.totalSales) || 0,
+          transactionsCount: Number(raw.transactionsCount) || 0,
+          averageTransaction: Number(raw.averageTransaction) || 0,
+          salesByMethod: (raw.byPaymentMethod || []).reduce<Record<string, number>>((acc, m) => {
+            const key = methodKey[m.method] || m.method;
+            acc[key] = (acc[key] || 0) + Number(m.amount);
+            return acc;
+          }, {}),
+          salesByDay: response.data.salesByDay || [],
+        };
       }
     } catch {
       // API not available
@@ -97,7 +115,21 @@ export const reportsService = {
       const params = date ? { date } : {};
       const response = await api.get<ApiResponse<DailyReport>>('/merchant/reports/daily', params);
       if (response.success && response.data) {
-        return response.data;
+        // Backend: { date, totalSales (string), transactionsCount, byHour[] }; no refunds/net data
+        const raw = response.data as unknown as {
+          date: string;
+          totalSales: string | number;
+          transactionsCount: number;
+          byHour?: Array<{ hour: number; amount: string | number; count: number }>;
+        };
+        return {
+          date: raw.date,
+          sales: Number(raw.totalSales) || 0,
+          transactions: Number(raw.transactionsCount) || 0,
+          refunds: 0,
+          netSales: 0,
+          hourlyBreakdown: (raw.byHour || []).map(h => ({ hour: Number(h.hour), amount: Number(h.amount), count: Number(h.count) })),
+        };
       }
     } catch {
       // API not available
@@ -115,7 +147,37 @@ export const reportsService = {
       if (year) params.year = year;
       const response = await api.get<ApiResponse<MonthlyReport>>('/merchant/reports/monthly', params);
       if (response.success && response.data) {
-        return response.data;
+        // Backend: { month (number), year, totalSales (string), transactionsCount, byDay[{ day, amount, count }] } (days with sales only)
+        const raw = response.data as unknown as {
+          month: number | string;
+          year: number;
+          totalSales: string | number;
+          transactionsCount: number;
+          byDay?: Array<{ day: number; amount: string | number; count: number }>;
+        };
+        const now = new Date();
+        const m = Number(raw.month) || month || now.getMonth() + 1;
+        const y = Number(raw.year) || year || now.getFullYear();
+        const daysInMonth = new Date(y, m, 0).getDate();
+        const pad = (n: number) => String(n).padStart(2, '0');
+        // One entry per calendar day so the page's day labels and 7-day groups line up
+        const dailyBreakdown = Array.from({ length: daysInMonth }, (_, i) => {
+          const found = (raw.byDay || []).find(d => Number(d.day) === i + 1);
+          return { date: `${y}-${pad(m)}-${pad(i + 1)}`, amount: Number(found?.amount || 0), count: Number(found?.count || 0) };
+        });
+        const totalSales = Number(raw.totalSales) || 0;
+        const elapsedDays = y === now.getFullYear() && m === now.getMonth() + 1 ? now.getDate() : daysInMonth;
+        const ranked = dailyBreakdown.filter(d => d.amount > 0).sort((a, b) => b.amount - a.amount);
+        return {
+          month: String(m),
+          year: y,
+          totalSales,
+          totalTransactions: Number(raw.transactionsCount) || 0,
+          averageDaily: elapsedDays > 0 ? totalSales / elapsedDays : 0,
+          bestDay: ranked.length ? { date: ranked[0].date, amount: ranked[0].amount } : { date: '', amount: 0 },
+          worstDay: ranked.length ? { date: ranked[ranked.length - 1].date, amount: ranked[ranked.length - 1].amount } : { date: '', amount: 0 },
+          dailyBreakdown,
+        };
       }
     } catch {
       // API not available
@@ -131,7 +193,32 @@ export const reportsService = {
       const params = year ? { year } : {};
       const response = await api.get<ApiResponse<YearlyReport>>('/merchant/reports/yearly', params);
       if (response.success && response.data) {
-        return response.data;
+        // Backend: { year, totalSales (string), transactionsCount, byMonth[{ month (1-12), amount, count }] } (months with sales only)
+        const raw = response.data as unknown as {
+          year: number;
+          totalSales: string | number;
+          transactionsCount: number;
+          byMonth?: Array<{ month: number; amount: string | number; count: number }>;
+        };
+        const now = new Date();
+        const y = Number(raw.year) || year || now.getFullYear();
+        // One entry per month (Jan..Dec) so the page's month labels (by index) line up
+        const monthlyBreakdown = Array.from({ length: 12 }, (_, i) => {
+          const found = (raw.byMonth || []).find(mm => Number(mm.month) === i + 1);
+          return { month: new Date(y, i, 1).toLocaleDateString('ar-SY', { month: 'long' }), amount: Number(found?.amount || 0), count: Number(found?.count || 0) };
+        });
+        const totalSales = Number(raw.totalSales) || 0;
+        const elapsedMonths = y === now.getFullYear() ? now.getMonth() + 1 : 12;
+        const best = monthlyBreakdown.filter(mm => mm.amount > 0).sort((a, b) => b.amount - a.amount)[0];
+        return {
+          year: y,
+          totalSales,
+          totalTransactions: Number(raw.transactionsCount) || 0,
+          averageMonthly: elapsedMonths > 0 ? totalSales / elapsedMonths : 0,
+          bestMonth: best ? { month: best.month, amount: best.amount } : { month: '', amount: 0 },
+          monthlyBreakdown,
+          growthRate: 0,
+        };
       }
     } catch {
       // API not available
@@ -148,7 +235,25 @@ export const reportsService = {
     format?: 'csv' | 'json';
     status?: string;
   }): Promise<TransactionExport> {
-    const response = await api.get<ApiResponse<TransactionExport>>('/merchant/transactions/export', params);
+    // Backend: GET /merchant/reports/transactions/export?format=json returns a plain JSON array (snake_case), not { success, data }.
+    // `to` is end-of-day so the selected last day is included (the backend compares created_at <= to).
+    const response = await api.get<ApiResponse<TransactionExport> | Array<Record<string, unknown>>>('/merchant/reports/transactions/export', {
+      format: 'json',
+      from: params.from || undefined,
+      to: params.to && params.to.length === 10 ? `${params.to}T23:59:59.999Z` : params.to || undefined,
+    });
+    if (Array.isArray(response)) {
+      const rows = params.status ? response.filter(r => r.status === params.status) : response;
+      const columns = ['reference_number', 'amount', 'currency', 'fee_amount', 'net_amount', 'payment_method', 'status', 'created_at', 'completed_at'];
+      const headers = ['Reference', 'Amount', 'Currency', 'Fee', 'Net Amount', 'Payment Method', 'Status', 'Created At', 'Completed At'];
+      const escape = (v: unknown) => {
+        const s = v === null || v === undefined ? '' : String(v);
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const csv = [headers.join(','), ...rows.map(r => columns.map(c => escape(r[c])).join(','))].join('\n');
+      // BOM so Excel opens the UTF-8 file correctly
+      return { data: '\uFEFF' + csv, filename: `transactions-${params.from}-${params.to}.csv` };
+    }
     if (response.success && response.data) {
       return response.data;
     }

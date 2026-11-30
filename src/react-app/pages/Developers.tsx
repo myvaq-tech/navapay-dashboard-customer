@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { Code2, Key, Activity, Book, Plus, Copy, Eye, EyeOff, Trash2, CheckCircle, AlertCircle, Clock, Webhook, Send } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { developersService, ApiKey, Webhook as WebhookType, ApiLog, CreateApiKeyDto, CreateWebhookDto } from '../services';
+import { developersService, ApiKey, Webhook as WebhookType, ApiLog, CreateApiKeyDto, CreateWebhookDto, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
 
 export default function Developers() {
@@ -70,8 +70,14 @@ export default function Developers() {
       const newWebhook = await developersService.createWebhook(data);
       setWebhooks([newWebhook, ...webhooks]);
       setIsCreateWebhookModalOpen(false);
+      // Tell the user which unsupported events were not sent to the backend
+      const droppedEvents = developersService.getUnsupportedWebhookEvents(data.events);
+      if (droppedEvents.length > 0) {
+        showToast('warning', `تم إنشاء الـ Webhook بدون الأحداث غير المدعومة: ${droppedEvents.join('، ')}`, 6000);
+      }
     } catch (error) {
       console.error('Failed to create webhook:', error);
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء الـ Webhook'), 6000);
     }
   };
 
@@ -82,6 +88,7 @@ export default function Developers() {
       setWebhooks(webhooks.filter(w => w.id !== id));
     } catch (error) {
       console.error('Failed to delete webhook:', error);
+      showToast('error', getErrorMessage(error, 'فشل في حذف الـ Webhook'), 6000);
     }
   };
 
@@ -862,6 +869,7 @@ function CreateWebhookModal({ onClose, onCreate }: { onClose: () => void; onCrea
   const [webhookName, setWebhookName] = useState('');
   const [webhookUrl, setWebhookUrl] = useState('');
   const [selectedEvents, setSelectedEvents] = useState<string[]>([]);
+  const { showToast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const availableEvents = [
@@ -872,7 +880,9 @@ function CreateWebhookModal({ onClose, onCreate }: { onClose: () => void; onCrea
     'invoice.paid',
     'invoice.overdue',
     'transfer.completed',
-    'transfer.failed'
+    'transfer.failed',
+    'refund.completed',
+    'payment.cancelled'
   ];
 
   const toggleEvent = (event: string) => {
@@ -885,6 +895,19 @@ function CreateWebhookModal({ onClose, onCreate }: { onClose: () => void; onCrea
 
   const handleSubmit = async () => {
     if (!webhookName.trim() || !webhookUrl.trim() || selectedEvents.length === 0) return;
+    // Backend validates the URL (IsUrl); require a full https URL without spaces
+    const isValidHttpsUrl = (() => {
+      try {
+        const url = new URL(webhookUrl);
+        return url.protocol === 'https:' && url.hostname.includes('.') && !/\s/.test(webhookUrl);
+      } catch {
+        return false;
+      }
+    })();
+    if (!isValidHttpsUrl) {
+      showToast('error', 'عنوان الـ Webhook يجب أن يكون رابط https صالحاً');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await onCreate({

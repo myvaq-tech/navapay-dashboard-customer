@@ -6,6 +6,7 @@ import Input from '@/react-app/components/Input';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { authService } from '../services';
+import { useAuth } from '../contexts/AuthContext';
 
 interface Step1Form {
   fullName: string;
@@ -280,6 +281,7 @@ function Step2({ onComplete, onBack }: { onComplete: (data: Step2Form) => void; 
 
 function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Data: Step2Form; onBack: () => void }) {
   const navigate = useNavigate();
+  const { registerWithOtp } = useAuth();
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -341,7 +343,8 @@ function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Da
       const verifyResult = await authService.verifyOtp(step1Data.phone, code, 'register');
       if (verifyResult.otpToken) {
         // 1. Register user with email + password
-        await authService.register(verifyResult.otpToken, step1Data.fullName, step1Data.email, step1Data.password);
+        // Through the auth context so ProtectedRoute knows the user and does not redirect to /login
+        await registerWithOtp(verifyResult.otpToken, step1Data.fullName, step1Data.email, step1Data.password);
 
         // 2. Register as merchant with store data
         await authService.registerMerchant({

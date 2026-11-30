@@ -74,6 +74,21 @@ export interface AuthResponse {
   };
 }
 
+// GET /users/me
+export interface UserProfile {
+  id: string;
+  phone: string;
+  phoneVerified: boolean;
+  email: string | null;
+  emailVerified: boolean;
+  fullName: string | null;
+  fullNameAr: string | null;
+  status: string;
+  language: string;
+  timezone: string;
+  createdAt: string;
+}
+
 export interface MerchantProfile {
   id: string;
   merchantCode: string;
@@ -87,6 +102,7 @@ export interface MerchantProfile {
   contactEmail?: string;
   contactPhone?: string;
   logoUrl?: string;
+  planType?: 'pos' | 'enterprise';
   createdAt: string;
 }
 
@@ -108,6 +124,17 @@ export interface LoginResponse {
     logo?: string;
   };
 }
+
+/**
+ * Convert the backend address (jsonb object such as { street } or { city, street }) to a string
+ */
+const toAddressString = (address: Record<string, unknown> | string | null | undefined): string | undefined => {
+  if (!address) return undefined;
+  if (typeof address === 'string') return address;
+  if (typeof address.street === 'string' && address.street) return address.street;
+  const parts = Object.values(address).filter((v): v is string => typeof v === 'string' && v !== '');
+  return parts.length ? parts.join('، ') : undefined;
+};
 
 // ============================================
 // Auth Service - متوافق مع النواة
@@ -399,6 +426,34 @@ export const authService = {
   },
 
   // ==========================================
+  // User Profile
+  // ==========================================
+
+  /**
+   * Get the current user's profile
+   * GET /api/v1/users/me
+   */
+  async getUserProfile(): Promise<UserProfile> {
+    const response = await api.get<ApiResponse<UserProfile>>('/users/me');
+    if (response.success && response.data) {
+      return response.data;
+    }
+    throw new Error('فشل في الحصول على الملف الشخصي');
+  },
+
+  /**
+   * Update the current user's profile (name and email only; the phone is the login identity and is not editable here)
+   * PATCH /api/v1/users/me
+   */
+  async updateUserProfile(data: { fullName?: string; email?: string | null }): Promise<void> {
+    const response = await api.patch<ApiResponse>('/users/me', data);
+    if (!response.success) {
+      // Backend returns { success: false, message: 'Email already in use' } for a duplicate email
+      throw new Error(response.message === 'Email already in use' ? 'البريد الإلكتروني مستخدم مسبقاً' : response.message || 'فشل في تحديث الملف الشخصي');
+    }
+  },
+
+  // ==========================================
   // Merchant Profile
   // ==========================================
 
@@ -409,7 +464,11 @@ export const authService = {
   async getProfile(): Promise<MerchantProfile> {
     const response = await api.get<ApiResponse<MerchantProfile>>('/merchant/profile');
     if (response.success && response.data) {
-      return response.data;
+      // Backend returns address as a jsonb object: convert it to a string for the settings form
+      const raw = response.data as unknown as Omit<MerchantProfile, 'address'> & {
+        address?: Record<string, unknown> | string | null;
+      };
+      return { ...raw, address: toAddressString(raw.address) };
     }
     throw new Error('فشل في الحصول على الملف الشخصي');
   },
@@ -421,11 +480,20 @@ export const authService = {
   async updateProfile(data: Partial<{
     businessNameAr: string;
     address: string;
-    contactEmail: string;
+    contactEmail: string | null;
     contactPhone: string;
     logo: string;
   }>): Promise<void> {
-    const response = await api.patch<ApiResponse>('/merchant/profile', data);
+    // Backend expects address as an object: merge street into the current address so other fields (city...) are kept
+    let address: Record<string, unknown> | undefined;
+    if (data.address) {
+      const current = await api.get<ApiResponse<{ address?: Record<string, unknown> | string | null }>>('/merchant/profile');
+      const currentAddress = current.data?.address;
+      address = currentAddress && typeof currentAddress === 'object'
+        ? { ...currentAddress, street: data.address }
+        : { street: data.address };
+    }
+    const response = await api.patch<ApiResponse>('/merchant/profile', { ...data, address });
     if (!response.success) {
       throw new Error(response.message || 'فشل في تحديث الملف الشخصي');
     }

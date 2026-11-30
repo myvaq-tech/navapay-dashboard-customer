@@ -59,6 +59,9 @@ export interface TransferRequest {
 // Wallet Service - متوافق مع النواة
 // ============================================
 
+// Backend has no merchant-wallet withdraw/deposit yet (/user/wallet/* works on the personal wallet): disabled until a merchant endpoint exists
+const MERCHANT_WALLET_TRANSFERS_ENABLED = false;
+
 export const walletService = {
   /**
    * Get merchant wallet info
@@ -174,6 +177,10 @@ export const walletService = {
     type?: 'credit' | 'debit';
   }): Promise<PaginatedResponse<WalletTransaction>> {
     try {
+      // 'default' is not a UUID (ParseUUIDPipe rejects it with 400): use the merchant wallet's real id
+      if (walletId === 'default') {
+        walletId = (await this.getWallet()).id;
+      }
       const response = await api.get<ApiResponse<{
         transactions: WalletTransaction[];
         pagination: {
@@ -182,7 +189,11 @@ export const walletService = {
           total: number;
           totalPages: number;
         };
-      }>>(`/wallets/${walletId}/transactions`, params);
+      }>>(`/wallets/${walletId}/transactions`, {
+        // Backend accepts page/limit (max 100); its type filter is an EntryType, not credit/debit
+        page: params?.page || 1,
+        limit: params?.limit ? Math.min(params.limit, 100) : undefined,
+      });
 
       if (response.success && response.data) {
         return {
@@ -253,6 +264,7 @@ export const walletService = {
    */
   async addBankAccount(data: {
     bankCode: string;
+    bankName?: string;
     accountNumber: string;
     accountHolder: string;
     nickname?: string;
@@ -311,6 +323,10 @@ export const walletService = {
     fees: number;
     netAmount: number;
   }> {
+    // Disabled: the backend withdraws from the owner's personal (USER) wallet, not the merchant wallet
+    if (!MERCHANT_WALLET_TRANSFERS_ENABLED) {
+      throw new Error('السحب من محفظة التاجر غير متاح حالياً');
+    }
     const response = await api.post<ApiResponse<{
       transactionId: string;
       internalReference: string;
@@ -320,10 +336,11 @@ export const walletService = {
       status: string;
       requiresApproval?: boolean;
     }>>('/user/wallet/withdraw', {
-      amount: data.amount.toString(),
-      bankAccountId: data.bankAccountId,
+      // Backend: { amount: number, destinationType, destinationId, description? }; pinToken is not accepted
+      amount: data.amount,
+      destinationType: 'bank_account',
+      destinationId: data.bankAccountId,
       description: data.description,
-      pinToken: data.pinToken,
     });
 
     if (response.success && response.data) {
@@ -353,6 +370,10 @@ export const walletService = {
     fees: number;
     netAmount: number;
   }> {
+    // Disabled: the backend deposits into the owner's personal (USER) wallet, not the merchant wallet
+    if (!MERCHANT_WALLET_TRANSFERS_ENABLED) {
+      throw new Error('الإيداع في محفظة التاجر غير متاح حالياً');
+    }
     const response = await api.post<ApiResponse<{
       transactionId: string;
       internalReference: string;
@@ -361,9 +382,10 @@ export const walletService = {
       netAmount: number;
       status: string;
     }>>('/user/wallet/deposit', {
-      amount: data.amount.toString(),
-      bankAccountId: data.bankAccountId,
-      bankCardId: data.bankCardId,
+      // Backend: { amount: number, sourceType, sourceId, description? }
+      amount: data.amount,
+      sourceType: data.bankCardId ? 'bank_card' : 'bank_account',
+      sourceId: data.bankCardId || data.bankAccountId,
     });
 
     if (response.success && response.data) {

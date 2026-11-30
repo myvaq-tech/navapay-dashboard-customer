@@ -46,6 +46,8 @@ export interface CreateInvoiceDto {
   dueDate: string;
   notes?: string;
   sendReminder?: boolean;
+  sendNow?: boolean;
+  status?: 'draft';
 }
 
 export interface UpdateInvoiceDto {
@@ -64,6 +66,53 @@ export interface UpdateInvoiceDto {
   status?: 'draft' | 'pending' | 'paid' | 'overdue' | 'cancelled';
 }
 
+// Manual mark-paid: the backend accepts cash or other only
+export interface MarkInvoicePaidDto {
+  method: 'cash' | 'other';
+  reference?: string;
+  note?: string;
+}
+
+// Backend returns invoices with string amounts (totalAmount...) and sent/viewed/expired statuses
+const normalizeInvoice = (inv: Invoice): Invoice => {
+  const raw = inv as unknown as {
+    status: string;
+    customerName: string | null;
+    subtotal: string | number;
+    taxAmount?: string;
+    discountAmount?: string;
+    totalAmount?: string;
+    dueDate: string | null;
+    paidAt: string | null;
+    paymentLinkToken?: string | null;
+    notes: string | null;
+  };
+  if (raw.totalAmount === undefined) return inv;
+  const isPastDue = !!raw.dueDate && new Date(raw.dueDate).getTime() < Date.now();
+  const statusMap: Record<string, Invoice['status']> = {
+    sent: isPastDue ? 'overdue' : 'pending',
+    viewed: isPastDue ? 'overdue' : 'pending',
+    expired: 'overdue',
+  };
+  return {
+    ...inv,
+    customerName: raw.customerName || '',
+    items: inv.items || [],
+    subtotal: Number(raw.subtotal),
+    tax: Number(raw.taxAmount),
+    discount: Number(raw.discountAmount),
+    total: Number(raw.totalAmount),
+    status: statusMap[raw.status] || (raw.status as Invoice['status']),
+    dueDate: raw.dueDate || '',
+    notes: raw.notes || undefined,
+    paymentLink: raw.paymentLinkToken ? `/api/v1/pay/${raw.paymentLinkToken}` : undefined,
+    paidAt: raw.paidAt || undefined,
+  };
+};
+
+// Backend max page size (ListInvoicesQueryDto: limit <= 100), used when filtering on the client
+const CLIENT_FILTER_FETCH_LIMIT = 100;
+
 export const invoicesService = {
   /**
    * List invoices
@@ -75,18 +124,68 @@ export const invoicesService = {
     status?: string;
     customerPhone?: string;
     search?: string;
-  }): Promise<PaginatedResponse<Invoice>> {
+  }): Promise<PaginatedResponse<Invoice> & { truncated?: boolean }> {
     try {
-      const response = await api.get<ApiResponse<Invoice[]> & { pagination?: any }>('/merchant/invoices', params);
-      if (response.success && response.data) {
-        return {
-          success: true,
-          data: response.data,
-          page: (response as any).pagination?.page || params?.page || 1,
-          total: (response as any).pagination?.total || response.data.length,
-          totalPages: (response as any).pagination?.totalPages || 1,
-        };
+      const page = params?.page || 1;
+      const limit = params?.limit || 20;
+      const search = params?.search?.trim().toLowerCase();
+      const fetchPage = (query: { page: number; limit: number; status?: string }) =>
+        api.get<ApiResponse<Invoice[]> & { pagination?: { page: number; total: number; totalPages: number } }>('/merchant/invoices', {
+          ...query,
+          customerPhone: params?.customerPhone,
+        });
+
+      // 'pending' / 'overdue' are UI statuses derived from sent/viewed/expired + due date, and the backend
+      // has no search: these are filtered here over the newest invoices (backend max page size) and
+      // paginated locally, so the totals always describe what is displayed
+      const needsClientFilter = params?.status === 'pending' || params?.status === 'overdue' || !!search;
+
+      if (!needsClientFilter) {
+        const response = await fetchPage({ page, limit, status: params?.status });
+        if (response.success && response.data) {
+          return {
+            success: true,
+            data: response.data.map(normalizeInvoice),
+            page: response.pagination?.page || page,
+            total: response.pagination?.total ?? response.data.length,
+            totalPages: response.pagination?.totalPages || 1,
+          };
+        }
+        return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
       }
+
+      const backendStatuses = ['draft', 'sent', 'viewed', 'paid', 'cancelled', 'expired'];
+      // Pending invoices are sent (or viewed by the customer) on the backend
+      const statusQueries: Array<string | undefined> = params?.status === 'pending'
+        ? ['sent', 'viewed']
+        : [params?.status && backendStatuses.includes(params.status) ? params.status : undefined];
+      const responses = await Promise.all(
+        statusQueries.map(status => fetchPage({ page: 1, limit: CLIENT_FILTER_FETCH_LIMIT, status })),
+      );
+      if (!responses.every(r => r.success && r.data)) {
+        return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+      }
+
+      const truncated = responses.some(r => (r.pagination?.total ?? 0) > (r.data?.length ?? 0));
+      const filtered = responses
+        .flatMap(r => r.data || [])
+        .map(normalizeInvoice)
+        .filter(inv =>
+          (!params?.status || params.status === 'all' || inv.status === params.status) &&
+          (!search ||
+            (inv.invoiceNumber || '').toLowerCase().includes(search) ||
+            inv.customerName.toLowerCase().includes(search) ||
+            (inv.customerPhone || '').includes(search)))
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+      return {
+        success: true,
+        data: filtered.slice((page - 1) * limit, page * limit),
+        page,
+        total: filtered.length,
+        totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
+        truncated,
+      };
     } catch {
       // API not available
     }
@@ -100,6 +199,58 @@ export const invoicesService = {
   async getById(id: string): Promise<Invoice> {
     const response = await api.get<ApiResponse<Invoice>>(`/merchant/invoices/${id}`);
     if (response.success && response.data) {
+      // Backend returns { invoice, items } with string amounts and different statuses
+      const raw = response.data as unknown as {
+        invoice?: {
+          id: string;
+          invoiceNumber: string;
+          customerName: string | null;
+          customerPhone: string;
+          status: string;
+          subtotal: string;
+          taxAmount: string;
+          discountAmount: string;
+          totalAmount: string;
+          dueDate: string | null;
+          paidAt: string | null;
+          paymentLinkToken: string | null;
+          notes: string | null;
+          createdAt: string;
+        };
+        items?: Array<{ description: string; quantity: string; unitPrice: string; total: string }>;
+      };
+      if (raw.invoice) {
+        const inv = raw.invoice;
+        const isPastDue = !!inv.dueDate && new Date(inv.dueDate).getTime() < Date.now();
+        const statusMap: Record<string, Invoice['status']> = {
+          sent: isPastDue ? 'overdue' : 'pending',
+          viewed: isPastDue ? 'overdue' : 'pending',
+          expired: 'overdue',
+        };
+        return {
+          id: inv.id,
+          invoiceNumber: inv.invoiceNumber,
+          customerName: inv.customerName || '',
+          customerPhone: inv.customerPhone,
+          items: (raw.items || []).map(item => ({
+            description: item.description,
+            quantity: Number(item.quantity),
+            unitPrice: Number(item.unitPrice),
+            price: Number(item.unitPrice),
+            amount: Number(item.total),
+          })),
+          subtotal: Number(inv.subtotal),
+          tax: Number(inv.taxAmount),
+          discount: Number(inv.discountAmount),
+          total: Number(inv.totalAmount),
+          status: statusMap[inv.status] || (inv.status as Invoice['status']),
+          dueDate: inv.dueDate || '',
+          notes: inv.notes || undefined,
+          paymentLink: inv.paymentLinkToken ? `/api/v1/pay/${inv.paymentLinkToken}` : undefined,
+          createdAt: inv.createdAt,
+          paidAt: inv.paidAt || undefined,
+        };
+      }
       return response.data;
     }
     throw new Error('Failed to get invoice');
@@ -110,7 +261,17 @@ export const invoicesService = {
    * POST /api/v1/merchant/invoices
    */
   async create(data: CreateInvoiceDto): Promise<Invoice> {
-    const response = await api.post<ApiResponse<Invoice>>('/merchant/invoices', data);
+    // Backend accepts taxAmount/discountAmount/sendImmediately and rejects customerEmail/tax/discount/sendReminder/sendNow/status
+    const response = await api.post<ApiResponse<Invoice>>('/merchant/invoices', {
+      customerPhone: data.customerPhone,
+      customerName: data.customerName || undefined,
+      items: data.items,
+      taxAmount: data.tax || undefined,
+      discountAmount: data.discount || undefined,
+      dueDate: data.dueDate || undefined,
+      notes: data.notes || undefined,
+      sendImmediately: data.sendNow || undefined,
+    });
     if (response.success && response.data) {
       return response.data;
     }
@@ -144,7 +305,7 @@ export const invoicesService = {
    * Send invoice
    * POST /api/v1/merchant/invoices/:id/send
    */
-  async sendReminder(id: string): Promise<void> {
+  async sendInvoice(id: string): Promise<void> {
     const response = await api.post<ApiResponse>(`/merchant/invoices/${id}/send`);
     if (!response.success) {
       throw new Error('Failed to send invoice');
@@ -152,13 +313,39 @@ export const invoicesService = {
   },
 
   /**
-   * Mark invoice as paid
-   * PUT /api/v1/merchant/invoices/:id
+   * Send payment reminder for an invoice
+   * POST /api/v1/merchant/reminders (relatedType: invoice); /send accepts drafts only
    */
-  async markAsPaid(id: string): Promise<Invoice> {
-    const response = await api.put<ApiResponse<Invoice>>(`/merchant/invoices/${id}`, { status: 'paid' });
+  async sendPaymentReminder(invoice: Pick<Invoice, 'id' | 'invoiceNumber' | 'customerName' | 'customerPhone' | 'total'>): Promise<void> {
+    const response = await api.post<ApiResponse>('/merchant/reminders', {
+      customerPhone: invoice.customerPhone,
+      customerName: invoice.customerName || undefined,
+      relatedType: 'invoice',
+      relatedId: invoice.id,
+      amount: invoice.total,
+      message: invoice.invoiceNumber
+        ? `تذكير بدفع الفاتورة ${invoice.invoiceNumber} بقيمة ${invoice.total} ل.س`
+        : `تذكير بدفع فاتورة بقيمة ${invoice.total} ل.س`,
+      // Backend requires sendAt in the future; the sender job runs every minute
+      sendAt: new Date(Date.now() + 60 * 1000).toISOString(),
+    });
+    if (!response.success) {
+      throw new Error('Failed to send reminder');
+    }
+  },
+
+  /**
+   * Mark invoice as paid
+   * POST /api/v1/merchant/invoices/:id/mark-paid (PUT does not accept status)
+   */
+  async markAsPaid(id: string, data: MarkInvoicePaidDto = { method: 'cash' }): Promise<Invoice> {
+    const response = await api.post<ApiResponse<Invoice>>(`/merchant/invoices/${id}/mark-paid`, {
+      method: data.method,
+      reference: data.reference || undefined,
+      note: data.note || undefined,
+    });
     if (response.success && response.data) {
-      return response.data;
+      return normalizeInvoice(response.data);
     }
     throw new Error('Failed to mark as paid');
   },

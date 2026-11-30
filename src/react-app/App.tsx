@@ -2,7 +2,7 @@ import { lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, Outlet } from "react-router";
 import MainLayout from "@/react-app/components/MainLayout";
 import { ToastProvider } from "@/react-app/contexts/ToastContext";
-import { AuthProvider } from "@/react-app/contexts/AuthContext";
+import { AuthProvider, ProtectedRoute } from "@/react-app/contexts/AuthContext";
 import PageLoader from "@/react-app/components/PageLoader";
 
 // Eager — auth pages & layout always needed immediately
@@ -71,8 +71,8 @@ export default function App() {
               {/* Customer-facing display - no sidebar */}
               <Route path="/pos/customer-display" element={<CustomerDisplay />} />
 
-              {/* Dashboard pages - always show sidebar */}
-              <Route element={<DashboardLayout />}>
+              {/* Dashboard pages - always show sidebar (login required) */}
+              <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
                 <Route path="/"                      element={<Dashboard />} />
                 <Route path="/pos"                   element={<POS />} />
                 <Route path="/pos/success"           element={<POSSuccess />} />

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, Copy, QrCode, Link as LinkIcon, X, Loader2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
-import { paymentLinksService, PaymentLink, CreatePaymentLinkDto } from '../services';
+import { paymentLinksService, PaymentLink, CreatePaymentLinkDto, toAbsoluteApiUrl } from '../services';
 import { useToast } from '@/react-app/contexts/ToastContext';
 
 export default function PaymentLinks() {
@@ -48,7 +48,7 @@ export default function PaymentLinks() {
   };
 
   const handleCopyLink = (url: string) => {
-    navigator.clipboard.writeText(url);
+    navigator.clipboard.writeText(toAbsoluteApiUrl(url));
     showToast('success', 'تم نسخ الرابط');
   };
 
@@ -185,6 +185,7 @@ export default function PaymentLinks() {
 function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const { showToast } = useToast();
   const [name, setName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [amountType, setAmountType] = useState<'fixed' | 'open'>('fixed');
   const [amount, setAmount] = useState('');
   const [expiryType, setExpiryType] = useState<'unlimited' | 'date' | 'single'>('unlimited');
@@ -192,10 +193,20 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
+    // Match backend validation before submitting
+    if (!/^[0-9+]+$/.test(customerPhone) || customerPhone.length > 20) {
+      showToast('error', 'رقم الهاتف يجب أن يحتوي أرقاماً و + فقط');
+      return;
+    }
+    if (amountType === 'fixed' && !(parseFloat(amount) >= 0.01)) {
+      showToast('error', 'المبلغ يجب ألا يقل عن 0.01');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const data: CreatePaymentLinkDto = {
         name,
+        customerPhone,
         amount: amountType === 'open' ? 'open' : parseFloat(amount),
         expiryType,
         expiresAt: expiryType === 'date' ? expiryDate : undefined
@@ -237,6 +248,19 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
           </div>
 
           <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              هاتف العميل <span className="text-error">*</span>
+            </label>
+            <input
+              type="tel"
+              value={customerPhone}
+              onChange={(e) => setCustomerPhone(e.target.value)}
+              placeholder="مثال: +963911111111"
+              className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10 font-numbers"
+            />
+          </div>
+
+          <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">نوع المبلغ</label>
             <div className="space-y-2">
               <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-primary-50/20">
@@ -269,6 +293,7 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
                   name="amountType"
                   checked={amountType === 'open'}
                   onChange={() => setAmountType('open')}
+                  disabled // Open amounts are not supported by the backend
                   className="w-4 h-4 text-primary"
                 />
                 <div className="flex-1">
@@ -290,7 +315,10 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
                   onChange={() => setExpiryType('unlimited')}
                   className="w-4 h-4 text-primary"
                 />
-                <span className="font-medium text-gray-900">بلا حد</span>
+                <div className="flex-1">
+                  <p className="font-medium text-gray-900">سنة واحدة</p>
+                  <p className="text-sm text-gray-500">الحد الأقصى للصلاحية بدون تاريخ محدد</p>
+                </div>
               </label>
 
               <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-primary-50/20">
@@ -307,6 +335,7 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
               {expiryType === 'date' && (
                 <input
                   type="date"
+                  min={new Date().toLocaleDateString('en-CA')}
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10"
@@ -321,7 +350,10 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
                   onChange={() => setExpiryType('single')}
                   className="w-4 h-4 text-primary"
                 />
-                <span className="font-medium text-gray-900">استخدام واحد فقط</span>
+                <div className="flex-1">
+                  <p className="font-medium text-gray-900">استخدام واحد فقط</p>
+                  <p className="text-sm text-gray-500">صالح لسنة واحدة أو حتى يتم الدفع</p>
+                </div>
               </label>
             </div>
           </div>
@@ -334,7 +366,7 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
           <Button
             fullWidth
             onClick={handleSubmit}
-            disabled={!name || (amountType === 'fixed' && !amount) || isSubmitting}
+            disabled={!name || !customerPhone || (amountType === 'fixed' && !amount) || isSubmitting}
             leftIcon={isSubmitting ? <Loader2 className="animate-spin" size={20} /> : undefined}
           >
             {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء الرابط'}

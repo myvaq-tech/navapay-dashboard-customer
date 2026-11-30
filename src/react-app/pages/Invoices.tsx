@@ -5,7 +5,7 @@ import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
-import { invoicesService, Invoice } from '@/react-app/services';
+import { invoicesService, Invoice, toAbsoluteApiUrl, getErrorMessage } from '@/react-app/services';
 
 type InvoiceStatus = 'all' | 'draft' | 'pending' | 'paid' | 'overdue' | 'cancelled';
 
@@ -27,6 +27,8 @@ export default function Invoices() {
   const [invoiceToCancel, setInvoiceToCancel] = useState<Invoice | null>(null);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  // Pending / overdue / search results are filtered from the newest 100 invoices only
+  const [isTruncated, setIsTruncated] = useState(false);
   const [_statusCounts, _setStatusCounts] = useState<Record<string, number>>({});
 
   const fetchInvoices = useCallback(async () => {
@@ -41,6 +43,7 @@ export default function Invoices() {
 
       setInvoices(response.data || []);
       setTotalPages(response.totalPages || 1);
+      setIsTruncated(!!response.truncated);
     } catch {
       showToast('error', 'فشل في تحميل الفواتير');
     } finally {
@@ -97,7 +100,7 @@ export default function Invoices() {
   ];
 
   const handleCopyPaymentLink = (invoice: Invoice) => {
-    const link = invoice.paymentLink || `https://navapay.app/pay/${invoice.id}`;
+    const link = invoice.paymentLink ? toAbsoluteApiUrl(invoice.paymentLink) : `https://navapay.app/pay/${invoice.id}`;
     navigator.clipboard.writeText(link);
     showToast('success', 'تم نسخ رابط الدفع إلى الحافظة');
     setShowActionsMenu(null);
@@ -105,10 +108,10 @@ export default function Invoices() {
 
   const handleSendReminder = async (invoice: Invoice) => {
     try {
-      await invoicesService.sendReminder(invoice.id);
-      showToast('success', `تم إرسال تذكير إلى ${invoice.customerName}`);
-    } catch {
-      showToast('error', 'فشل في إرسال التذكير');
+      await invoicesService.sendPaymentReminder(invoice);
+      showToast('success', `تم جدولة تذكير إلى ${invoice.customerName || invoice.customerPhone}`);
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إرسال التذكير'), 6000);
     }
   };
 
@@ -275,7 +278,7 @@ export default function Invoices() {
                         <p className="text-xs text-gray-400">
                           {invoice.status === 'paid' && invoice.paidAt
                             ? `دُفعت في ${formatDate(invoice.paidAt)}`
-                            : `تستحق في ${formatDate(invoice.dueDate)}`
+                            : invoice.dueDate ? `تستحق في ${formatDate(invoice.dueDate)}` : 'بدون تاريخ استحقاق'
                           }
                         </p>
                         {invoice.status === 'pending' && daysUntilDue >= 0 && (
@@ -283,7 +286,7 @@ export default function Invoices() {
                             {daysUntilDue === 0 ? 'تستحق اليوم' : `تستحق خلال ${daysUntilDue} يوم`}
                           </p>
                         )}
-                        {invoice.status === 'overdue' && (
+                        {invoice.status === 'overdue' && invoice.dueDate && (
                           <p className="text-xs text-error mt-1">
                             متأخرة {Math.abs(daysUntilDue)} يوم
                           </p>
@@ -347,7 +350,7 @@ export default function Invoices() {
                               <button
                                 onClick={async () => {
                                   try {
-                                    await invoicesService.sendReminder(invoice.id);
+                                    await invoicesService.sendInvoice(invoice.id);
                                     showToast('success', `تم إرسال الفاتورة إلى ${invoice.customerName}`);
                                     setShowActionsMenu(null);
                                     fetchInvoices();
@@ -379,6 +382,12 @@ export default function Invoices() {
               })
             )}
           </div>
+        )}
+
+        {isTruncated && (
+          <p className="mt-4 text-xs text-gray-400 text-center">
+            النتائج المعروضة مأخوذة من أحدث 100 فاتورة فقط
+          </p>
         )}
 
         {/* Pagination */}

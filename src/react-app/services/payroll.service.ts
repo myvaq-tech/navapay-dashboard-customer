@@ -19,7 +19,7 @@ export interface BulkTransfer {
   type: 'payroll' | 'suppliers' | 'refunds' | 'other';
   recipientsCount: number;
   totalAmount: number;
-  status: 'draft' | 'pending' | 'approved' | 'processing' | 'completed' | 'partial_failed';
+  status: 'draft' | 'pending' | 'approved' | 'processing' | 'completed' | 'partial_failed' | 'failed';
   createdAt: string;
   createdBy: string;
   approvedBy?: string;
@@ -92,10 +92,21 @@ export const payrollService = {
       const response = await api.get<ApiResponse<BulkTransfer[]> & { pagination?: any }>('/merchant/bulk-transfers', {
         page: params?.page || 1,
         limit: params?.limit || 20,
-        status: params?.status,
+        status: params?.status === 'partial_failed' ? 'partially_failed' : params?.status,
       });
 
       if (response.success && response.data) {
+        // Backend: string totalAmount, totalItems instead of recipientsCount, partially_failed instead of partial_failed
+        const statusMap: Record<string, BulkTransfer['status']> = { partially_failed: 'partial_failed' };
+        response.data = response.data.map(t => {
+          const raw = t as unknown as { status: string; totalAmount: string | number; totalItems?: number };
+          return {
+            ...t,
+            recipientsCount: t.recipientsCount ?? raw.totalItems ?? 0,
+            totalAmount: Number(raw.totalAmount),
+            status: statusMap[raw.status] || t.status,
+          };
+        });
         return {
           success: true,
           data: response.data,
@@ -117,6 +128,57 @@ export const payrollService = {
   async getById(id: string): Promise<BulkTransferDetails> {
     const response = await api.get<ApiResponse<BulkTransferDetails>>(`/merchant/bulk-transfers/${id}`);
     if (response.success && response.data) {
+      // Backend returns { bulkTransfer, items } with string amounts and different statuses
+      const raw = response.data as unknown as {
+        bulkTransfer?: {
+          id: string;
+          name: string;
+          type: BulkTransfer['type'];
+          status: string;
+          totalAmount: string;
+          totalItems: number;
+          createdAt: string;
+          createdBy: string | null;
+          approvedBy: string | null;
+          completedAt: string | null;
+        };
+        items?: Array<{
+          id: string;
+          recipientPhone: string;
+          recipientName: string | null;
+          amount: string;
+          status: string;
+          errorMessage: string | null;
+          processedAt: string | null;
+        }>;
+      };
+      if (raw.bulkTransfer) {
+        const bt = raw.bulkTransfer;
+        const statusMap: Record<string, BulkTransfer['status']> = { partially_failed: 'partial_failed' };
+        const itemStatusMap: Record<string, BulkTransferRecipient['status']> = { success: 'completed', processing: 'pending' };
+        const recipients: BulkTransferRecipient[] = (raw.items || []).map(item => ({
+          id: item.id,
+          name: item.recipientName || '',
+          phone: item.recipientPhone,
+          amount: Number(item.amount),
+          status: itemStatusMap[item.status] || (item.status as BulkTransferRecipient['status']),
+          processedAt: item.processedAt || undefined,
+          failureReason: item.errorMessage || undefined,
+        }));
+        return {
+          id: bt.id,
+          name: bt.name,
+          type: bt.type,
+          recipientsCount: bt.totalItems ?? recipients.length,
+          totalAmount: Number(bt.totalAmount),
+          status: statusMap[bt.status] || (bt.status as BulkTransfer['status']),
+          createdAt: bt.createdAt,
+          createdBy: bt.createdBy || '',
+          approvedBy: bt.approvedBy || undefined,
+          processedAt: bt.completedAt || undefined,
+          recipients,
+        };
+      }
       // النواة تُرجع items بدلاً من recipients
       const data = response.data;
       if (data.items && !data.recipients) {
@@ -132,7 +194,16 @@ export const payrollService = {
    * POST /api/v1/merchant/bulk-transfers
    */
   async create(data: CreateBulkTransferDto): Promise<BulkTransfer> {
-    const response = await api.post<ApiResponse<BulkTransfer>>('/merchant/bulk-transfers', data);
+    // Backend expects items: [{ recipientPhone, recipientName, amount }] instead of recipients
+    const response = await api.post<ApiResponse<BulkTransfer>>('/merchant/bulk-transfers', {
+      name: data.name,
+      type: data.type,
+      items: data.recipients?.map(r => ({
+        recipientPhone: r.phone,
+        recipientName: r.name || undefined,
+        amount: r.amount,
+      })),
+    });
     if (response.success && response.data) {
       return response.data;
     }
@@ -157,7 +228,12 @@ export const payrollService = {
    */
   async addItems(id: string, items: AddItemsDto['items']): Promise<BulkTransferRecipient[]> {
     const response = await api.post<ApiResponse<BulkTransferRecipient[]>>(`/merchant/bulk-transfers/${id}/items`, {
-      items,
+      // Backend expects { recipientPhone, recipientName, amount } instead of { name, phone }
+      items: items.map(r => ({
+        recipientPhone: r.phone,
+        recipientName: r.name || undefined,
+        amount: r.amount,
+      })),
     });
     if (response.success && response.data) {
       return response.data;

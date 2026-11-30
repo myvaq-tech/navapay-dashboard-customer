@@ -71,6 +71,8 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
 
     if (validRecipients.length === 0) {
       newErrors.recipients = 'يجب إضافة مستلم واحد على الأقل بمعلومات صحيحة';
+    } else if (validRecipients.some(r => !/^[0-9+]+$/.test(r.phone) || r.phone.length > 20 || r.amount < 0.01)) {
+      newErrors.recipients = 'رقم هاتف المستلم يجب أن يحتوي أرقاماً و + فقط، والمبلغ لا يقل عن 0.01';
     }
 
     setErrors(newErrors);

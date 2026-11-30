@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router';
 import { Plus, Trash2, Send, Loader2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
-import { invoicesService } from '../services';
+import { invoicesService, getErrorMessage } from '../services';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '@/react-app/contexts/ToastContext';
 
@@ -27,7 +27,8 @@ export default function CreateInvoice() {
   const [taxRate, setTaxRate] = useState(10);
   const [discount, setDiscount] = useState(0);
   const [notes, setNotes] = useState('');
-  const [sendReminder, setSendReminder] = useState(true);
+  // Automatic due-date reminders are not supported by the backend yet: the option is shown disabled
+  const [sendReminder, setSendReminder] = useState(false);
   const [sendNow, setSendNow] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -60,8 +61,26 @@ export default function CreateInvoice() {
     setItems(newItems);
   };
 
+  // Today's local date as YYYY-MM-DD (same format as the date input)
+  const todayDate = new Date().toLocaleDateString('en-CA');
+
   const handleSubmit = async (asDraft: boolean = false) => {
     if (isSubmitting) return;
+
+    // Match backend validation before submitting
+    if (!/^[0-9+]+$/.test(customerPhone) || customerPhone.length > 20) {
+      showToast('error', 'رقم الهاتف يجب أن يحتوي أرقاماً و + فقط');
+      return;
+    }
+    if (items.some(item => !item.description.trim() || item.quantity < 0.01 || item.price < 0)) {
+      showToast('error', 'كل عنصر يحتاج وصفاً وكمية لا تقل عن 0.01 وسعراً غير سالب');
+      return;
+    }
+    // Due date cannot be in the past (the backend does not check this)
+    if (dueDate && dueDate < todayDate) {
+      showToast('error', 'تاريخ الاستحقاق لا يمكن أن يكون في الماضي');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -74,20 +93,24 @@ export default function CreateInvoice() {
           quantity: item.quantity,
           unitPrice: item.price,
         })),
-        tax: taxRate,
+        tax: Math.round(calculateTotal().tax * 100) / 100,
         discount: discount || undefined,
         dueDate,
         notes: notes || undefined,
-        sendReminder,
         status: asDraft ? 'draft' as const : undefined,
         sendNow: !asDraft && sendNow,
       };
 
       await invoicesService.create(invoiceData);
-      showToast('success', asDraft ? 'تم حفظ الفاتورة كمسودة' : 'تم إنشاء الفاتورة بنجاح');
+      // Without "send now" the backend keeps the invoice as a draft
+      showToast('success', asDraft
+        ? 'تم حفظ الفاتورة كمسودة'
+        : sendNow
+          ? 'تم إنشاء الفاتورة وإرسالها للعميل'
+          : 'تم إنشاء الفاتورة كمسودة ولم تُرسل للعميل بعد');
       navigate('/invoices');
-    } catch {
-      showToast('error', 'فشل في إنشاء الفاتورة');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء الفاتورة'), 6000);
     } finally {
       setIsSubmitting(false);
     }
@@ -170,18 +193,20 @@ export default function CreateInvoice() {
                     <input
                       type="number"
                       value={item.quantity || ''}
-                      onChange={(e) => updateItem(index, 'quantity', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value) || 0)}
                       placeholder="الكمية"
                       className="w-20 px-3 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10 text-sm font-numbers"
-                      min="1"
+                      min="0.01"
+                      step="0.01"
                     />
                     <input
                       type="number"
                       value={item.price || ''}
-                      onChange={(e) => updateItem(index, 'price', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateItem(index, 'price', parseFloat(e.target.value) || 0)}
                       placeholder="السعر"
                       className="w-28 px-3 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10 text-sm font-numbers"
                       min="0"
+                      step="0.01"
                     />
                     <div className="w-28 px-3 py-2 bg-surface border border-gray-100 rounded-xl text-sm font-numbers text-gray-700 flex items-center">
                       {formatCurrency(item.quantity * item.price)}
@@ -207,6 +232,7 @@ export default function CreateInvoice() {
                 <input
                   type="date"
                   value={dueDate}
+                  min={todayDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10"
                 />
@@ -257,14 +283,18 @@ export default function CreateInvoice() {
 
             {/* Options */}
             <div className="space-y-3 mb-6 p-4 bg-surface rounded-xl">
-              <label className="flex items-center gap-3 cursor-pointer">
+              <label className="flex items-center gap-3 cursor-not-allowed opacity-60">
                 <input
                   type="checkbox"
                   checked={sendReminder}
                   onChange={(e) => setSendReminder(e.target.checked)}
+                  disabled
                   className="w-4 h-4 text-primary border-gray-300 rounded focus:ring-primary"
                 />
-                <span className="text-sm text-gray-700">إرسال تذكير تلقائي قبل الاستحقاق بيوم</span>
+                <span className="text-sm text-gray-700">
+                  إرسال تذكير تلقائي قبل الاستحقاق بيوم
+                  <span className="block text-xs text-gray-400">غير متاح حالياً — يمكنك إرسال تذكير يدوي من صفحة الفاتورة</span>
+                </span>
               </label>
               <label className="flex items-center gap-3 cursor-pointer">
                 <input

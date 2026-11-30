@@ -51,7 +51,15 @@ export default function Customers() {
         sortOrder: sortBy === 'name' ? 'ASC' : 'DESC',
       });
 
-      setCustomers(response.data || []);
+      // Backend has no sorting: sort the current page on the client
+      const sorted = [...(response.data || [])].sort((a, b) =>
+        sortBy === 'name'
+          ? a.name.localeCompare(b.name, 'ar')
+          : sortBy === 'totalSpent'
+            ? b.totalSpent - a.totalSpent
+            : new Date(b.lastTransactionAt || 0).getTime() - new Date(a.lastTransactionAt || 0).getTime()
+      );
+      setCustomers(sorted);
       setTotalPages(response.totalPages || 1);
     } catch {
       showToast('error', 'فشل في تحميل العملاء');
