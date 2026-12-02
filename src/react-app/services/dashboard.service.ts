@@ -4,6 +4,7 @@
  */
 
 import { api, ApiResponse } from './api';
+import { transactionsService } from './transactions.service';
 
 export interface TodayStats {
   sales: number;
@@ -50,7 +51,8 @@ export const dashboardService = {
     try {
       const response = await api.get<ApiResponse<TodayStats>>('/merchant/stats/today');
       if (response.success && response.data) {
-        return response.data;
+        // One of the two duplicated backend routes returns sales/averageTransaction as strings
+        return { ...response.data, sales: Number(response.data.sales), averageTransaction: Number(response.data.averageTransaction) };
       }
     } catch {
       // API not available
@@ -65,7 +67,8 @@ export const dashboardService = {
     try {
       const response = await api.get<ApiResponse<SalesDataPoint[]>>('/merchant/stats/sales', { period });
       if (response.success && response.data) {
-        return response.data;
+        // One duplicated backend route returns amount as a string and date as a full timestamp
+        return response.data.map(d => ({ ...d, date: String(d.date).slice(0, 10), amount: Number(d.amount) || 0 }));
       }
     } catch {
       // API not available
@@ -93,7 +96,9 @@ export const dashboardService = {
    */
   async getRecentTransactions(limit = 10): Promise<RecentTransaction[]> {
     try {
-      const response = await api.get<ApiResponse<RecentTransaction[]>>('/merchant/transactions', { limit, sort: 'recent' });
+      // Backend has no `sort` param (newest first by default) and returns { transactions, pagination };
+      // reuse the transactions mapper instead of duplicating it
+      const response = await transactionsService.list({ page: 1, limit });
       if (response.success && response.data) {
         return response.data;
       }

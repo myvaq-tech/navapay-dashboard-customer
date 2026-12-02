@@ -25,6 +25,8 @@ export default function Transactions() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
+  // Type / status / method / search results are filtered from the newest 100 payments in the period only
+  const [isTruncated, setIsTruncated] = useState(false);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
@@ -88,6 +90,7 @@ export default function Transactions() {
         setTransactions(transactionsResponse.data ?? []);
         setTotal(transactionsResponse.total);
         setTotalPages(transactionsResponse.totalPages);
+        setIsTruncated(!!transactionsResponse.truncated);
         setStats(statsResponse);
       } catch (error) {
         console.error('Failed to load transactions:', error);
@@ -117,7 +120,11 @@ export default function Transactions() {
     const badges = {
       completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700' },
       pending: { text: 'معلقة', class: 'bg-amber-50 text-warning' },
-      failed: { text: 'فاشلة', class: 'bg-red-50 text-error' }
+      failed: { text: 'فاشلة', class: 'bg-red-50 text-error' },
+      processing: { text: 'قيد المعالجة', class: 'bg-amber-50 text-warning' },
+      refunded: { text: 'مستردة', class: 'bg-gray-100 text-gray-600' },
+      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-gray-100 text-gray-600' },
+      cancelled: { text: 'ملغاة', class: 'bg-gray-100 text-gray-500' }
     };
     return badges[status];
   };
@@ -354,6 +361,7 @@ export default function Transactions() {
                 <div className="flex items-center justify-between">
                   <p className="text-sm text-gray-500">
                     عرض <span className="font-medium text-gray-700">{filteredTransactions.length}</span> من أصل <span className="font-medium text-gray-700">{total}</span> عملية
+                    {isTruncated && <span className="block text-xs text-gray-400 mt-1">النتائج المفلترة مأخوذة من أحدث 100 عملية في الفترة المحددة فقط</span>}
                   </p>
                   <div className="flex items-center gap-2">
                     <button
@@ -415,7 +423,11 @@ function TransactionDetailsModal({ transaction, onClose }: { transaction: Transa
     const badges = {
       completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700' },
       pending: { text: 'معلقة', class: 'bg-amber-50 text-warning' },
-      failed: { text: 'فاشلة', class: 'bg-red-50 text-error' }
+      failed: { text: 'فاشلة', class: 'bg-red-50 text-error' },
+      processing: { text: 'قيد المعالجة', class: 'bg-amber-50 text-warning' },
+      refunded: { text: 'مستردة', class: 'bg-gray-100 text-gray-600' },
+      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-gray-100 text-gray-600' },
+      cancelled: { text: 'ملغاة', class: 'bg-gray-100 text-gray-500' }
     };
     return badges[status];
   };

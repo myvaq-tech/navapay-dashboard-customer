@@ -109,10 +109,31 @@ export class ApiError extends Error {
   }
 }
 
+// Extract the backend error message (NestJS validation errors come as an array) with a localized prefix
+export const getErrorMessage = (error: unknown, fallback: string): string => {
+  if (error instanceof ApiError && error.statusCode === 0) {
+    return `${fallback}: تعذر الاتصال بالخادم`;
+  }
+  const raw = error instanceof ApiError ? (error.data?.message ?? error.message) : error instanceof Error ? error.message : '';
+  const detail = Array.isArray(raw) ? raw.join('، ') : String(raw || '');
+  return detail ? `${fallback}: ${detail}` : fallback;
+};
+
+// Turn a relative backend path (e.g. /api/v1/pay/<token>) into an absolute URL on the backend host
+export const toAbsoluteApiUrl = (path: string): string => {
+  if (/^https?:\/\//.test(path)) return path;
+  const base = /^https?:\/\//.test(API_BASE_URL) ? API_BASE_URL : window.location.origin;
+  return new URL(path, base).href;
+};
+
+// Public auth endpoints: a 401 there means wrong credentials, not an expired session, so no token refresh
+const PUBLIC_AUTH_ENDPOINTS = ['/auth/otp/', '/auth/register', '/auth/login', '/auth/refresh', '/auth/pin/reset/'];
+
 // HTTP Request Helper
 async function request<T>(
   endpoint: string,
   options: RequestInit = {},
+  isRetry = false,
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   const token = tokenManager.getAccessToken();
@@ -136,15 +157,16 @@ async function request<T>(
     const data = await response.json();
 
     // Handle token refresh on 401
-    if (response.status === 401 && tokenManager.getRefreshToken()) {
-      const refreshed = await refreshAccessToken();
+    // Retry once only: a 401 after a successful refresh is not an expired session (e.g. wrong PIN), so do not refresh again
+    if (response.status === 401 && !isRetry && tokenManager.getRefreshToken() && !PUBLIC_AUTH_ENDPOINTS.some(p => endpoint.startsWith(p))) {
+      const refreshed = await refreshAccessTokenOnce();
       if (refreshed) {
         // Retry original request
-        return request(endpoint, options);
+        return request<T>(endpoint, options, true);
       }
       // Refresh failed, clear tokens and redirect
       tokenManager.clearTokens();
-      window.location.href = '/login';
+      window.location.href = import.meta.env.BASE_URL + 'login';
       throw new ApiError('Session expired', 401);
     }
 
@@ -183,8 +205,9 @@ async function refreshAccessToken(): Promise<boolean> {
     if (!response.ok) return false;
 
     const data = await response.json();
-    if (data.accessToken) {
-      tokenManager.setTokens(data.accessToken, data.refreshToken || refreshToken);
+    const tokens = data.data || data; // Backend returns { success, data: { accessToken, refreshToken } }
+    if (tokens.accessToken) {
+      tokenManager.setTokens(tokens.accessToken, tokens.refreshToken || refreshToken);
       return true;
     }
     return false;
@@ -193,9 +216,22 @@ async function refreshAccessToken(): Promise<boolean> {
   }
 }
 
+// Only one refresh request at a time: the backend rotates refresh tokens and revokes all sessions when one is reused
+let refreshInFlight: Promise<boolean> | null = null;
+const refreshAccessTokenOnce = (): Promise<boolean> => {
+  if (!refreshInFlight) {
+    refreshInFlight = refreshAccessToken().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+};
+
 // Export API Methods
 export const api = {
   get: <T>(endpoint: string, params?: Record<string, any>) => {
+    // Drop undefined/null values so they are not sent as the string "undefined"
+    params = params && Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== null));
     const queryString = params
       ? '?' + new URLSearchParams(params as Record<string, string>).toString()
       : '';

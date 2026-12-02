@@ -3,7 +3,7 @@
  * APIs: transaction-categories.controller.ts -> /merchant/categories/*
  */
 
-import { api } from './api';
+import { api, ApiResponse } from './api';
 
 export interface Category {
   id: string;
@@ -36,7 +36,9 @@ export const categoriesService = {
    * GET /merchant/categories
    */
   async list() {
-    return api.get<Category[]>('/merchant/categories');
+    // Backend returns { success, data: Category[] }
+    const response = await api.get<ApiResponse<Category[]>>('/merchant/categories');
+    return response.data || [];
   },
 
   /**
@@ -44,7 +46,9 @@ export const categoriesService = {
    * GET /categories/system
    */
   async getSystem() {
-    return api.get<Category[]>('/categories/system');
+    // Backend returns { success, data: Category[] }
+    const response = await api.get<ApiResponse<Category[]>>('/categories/system');
+    return response.data || [];
   },
 
   /**

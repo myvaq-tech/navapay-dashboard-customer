@@ -285,16 +285,17 @@ export const posService = {
       const response = await api.get<ApiResponse<{
         totalRevenue?: number;
         totalSales?: number;
+        sales?: number | string; // Backend returns sales (number or string depending on the route)
         totalTransactions?: number;
         transactionsCount?: number;
       }>>('/merchant/stats/today');
 
       if (response.success && response.data) {
         return {
-          totalSales: response.data.totalRevenue || response.data.totalSales || 0,
+          totalSales: Number(response.data.sales ?? response.data.totalRevenue ?? response.data.totalSales ?? 0),
           totalTransactions: response.data.totalTransactions || response.data.transactionsCount || 0,
           totalRefunds: 0, // النواة لا توفر هذا الحقل
-          netSales: response.data.totalRevenue || response.data.totalSales || 0,
+          netSales: Number(response.data.sales ?? response.data.totalRevenue ?? response.data.totalSales ?? 0),
         };
       }
     } catch {

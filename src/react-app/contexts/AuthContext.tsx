@@ -6,7 +6,8 @@
  */
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { authService, tokenManager, PinLoginRequest, LoginResponse, MerchantProfile, OtpResponse, OtpVerifyResponse, AuthResponse } from '../services';
+import { Navigate } from 'react-router';
+import { authService, tokenManager, PinLoginRequest, LoginResponse, OtpResponse, OtpVerifyResponse, AuthResponse } from '../services';
 
 interface User {
   id: string;
@@ -26,6 +27,7 @@ interface Merchant {
   logo?: string;
   address?: string;
   phone?: string;
+  contactEmail?: string;
 }
 
 interface AuthContextType {
@@ -43,7 +45,8 @@ interface AuthContextType {
   // PIN Login (for employees)
   loginWithPin: (credentials: PinLoginRequest) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (data: Partial<MerchantProfile>) => Promise<void>;
+  updateProfile: (data: Parameters<typeof authService.updateProfile>[0]) => Promise<void>;
+  updateUserProfile: (data: { fullName?: string; email?: string | null }) => Promise<void>;
   hasPermission: (permission: string) => boolean;
   isEnterprise: boolean;
 }
@@ -67,6 +70,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setMerchant(storedMerchant as Merchant);
         }
 
+        try {
+          const profile = await authService.getUserProfile();
+          setUser(prev => {
+            if (!prev) return prev;
+            const updated: User = {
+              ...prev,
+              name: profile.fullName || profile.fullNameAr || prev.name,
+              phone: profile.phone,
+              email: profile.email || undefined,
+            };
+            tokenManager.setUserData(updated);
+            return updated;
+          });
+        } catch (error) {
+          console.error('User profile fetch failed, using stored data:', error);
+        }
+
         // Try to load merchant profile
         try {
           const profile = await authService.getProfile();
@@ -74,10 +94,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             id: profile.id,
             name: profile.businessNameAr || profile.businessName,
             type: profile.businessType,
-            plan: 'enterprise', // Will be determined by backend
+            plan: profile.planType || 'enterprise', // Plan from the backend (planType)
             logo: profile.logoUrl,
             address: profile.address,
             phone: profile.contactPhone,
+            contactEmail: profile.contactEmail,
           };
           setMerchant(merchantData);
           tokenManager.setMerchantData(merchantData);
@@ -132,10 +153,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           id: profile.id,
           name: profile.businessNameAr || profile.businessName,
           type: profile.businessType,
-          plan: 'enterprise',
+          plan: profile.planType || 'enterprise',
           logo: profile.logoUrl,
           address: profile.address,
           phone: profile.contactPhone,
+          contactEmail: profile.contactEmail,
         };
         setMerchant(merchantData);
         tokenManager.setMerchantData(merchantData);
@@ -183,10 +205,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           id: profile.id,
           name: profile.businessNameAr || profile.businessName,
           type: profile.businessType,
-          plan: 'enterprise',
+          plan: profile.planType || 'enterprise',
           logo: profile.logoUrl,
           address: profile.address,
           phone: profile.contactPhone,
+          contactEmail: profile.contactEmail,
         };
         setMerchant(merchantData);
         tokenManager.setMerchantData(merchantData);
@@ -254,22 +277,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const updateProfile = useCallback(async (data: Partial<MerchantProfile>) => {
+  const updateProfile = useCallback(async (data: Parameters<typeof authService.updateProfile>[0]) => {
     await authService.updateProfile(data);
     // Reload profile
     try {
       const profile = await authService.getProfile();
-      setMerchant((prev) =>
-        prev
-          ? {
-              ...prev,
-              name: profile.businessNameAr || profile.businessName || prev.name,
-            }
-          : null,
-      );
+      setMerchant((prev) => {
+        if (!prev) return null;
+        const updated: Merchant = {
+          ...prev,
+          name: profile.businessNameAr || profile.businessName || prev.name,
+          type: profile.businessType,
+          plan: profile.planType || prev.plan,
+          logo: profile.logoUrl,
+          address: profile.address,
+          phone: profile.contactPhone,
+          contactEmail: profile.contactEmail,
+        };
+        tokenManager.setMerchantData(updated);
+        return updated;
+      });
+      // Sidebar and header read the store name from user.merchantName: update it immediately
+      setUser((prev) => {
+        if (!prev) return null;
+        const updated: User = { ...prev, merchantName: profile.businessNameAr || profile.businessName || prev.merchantName };
+        tokenManager.setUserData(updated);
+        return updated;
+      });
     } catch (error) {
       console.error('Profile reload after update failed:', error);
     }
+  }, []);
+
+  const updateUserProfile = useCallback(async (data: { fullName?: string; email?: string | null }) => {
+    await authService.updateUserProfile(data);
+    const profile = await authService.getUserProfile();
+    setUser((prev) => {
+      if (!prev) return null;
+      const updated: User = {
+        ...prev,
+        name: profile.fullName || profile.fullNameAr || prev.name,
+        phone: profile.phone,
+        email: profile.email || undefined,
+      };
+      tokenManager.setUserData(updated);
+      return updated;
+    });
   }, []);
 
   const hasPermission = useCallback(
@@ -296,6 +349,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     loginWithPin,
     logout,
     updateProfile,
+    updateUserProfile,
     hasPermission,
     // TEST MODE: All features unlocked. In production, gate by: merchant?.plan === 'enterprise' || user?.plan === 'enterprise'
     isEnterprise: true,
@@ -335,9 +389,8 @@ export function ProtectedRoute({
   }
 
   if (!isAuthenticated) {
-    // Redirect to login
-    window.location.href = '/login';
-    return null;
+    // Redirect to login via the router (basename /merchant is added automatically; no full page reload)
+    return <Navigate to="/login" replace />;
   }
 
   if (requiredPermission && !hasPermission(requiredPermission)) {

@@ -31,6 +31,7 @@ export interface PaymentLink {
 
 export interface CreatePaymentLinkDto {
   name: string;
+  customerPhone?: string;
   amount: number | 'open';
   description?: string;
   expiryType?: 'unlimited' | 'date' | 'single';
@@ -138,12 +139,14 @@ export const paymentLinksService = {
       invoice: any;
       paymentUrl: string;
     }>>('/merchant/payment-links', {
-      name: data.name,
+      // Backend accepts only: amount (required), customerPhone (required), customerName, description, expiresInHours
+      customerPhone: data.customerPhone,
       description: data.description || data.name,
-      amount: data.amount === 'open' ? null : data.amount,
-      allowCustomAmount: data.amount === 'open',
-      expiryType: data.expiryType || 'unlimited',
-      expiresAt: data.expiresAt || undefined,
+      amount: data.amount === 'open' ? undefined : data.amount,
+      // Without an expiry date the link is valid for 1 year (the backend defaults to 24 hours when omitted)
+      expiresInHours: data.expiryType === 'date' && data.expiresAt
+        ? Math.max(1, Math.ceil((new Date(`${data.expiresAt}T23:59:59`).getTime() - Date.now()) / 3600000))
+        : 24 * 365,
     });
 
     if (response.success && response.data) {

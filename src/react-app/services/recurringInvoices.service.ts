@@ -55,6 +55,56 @@ export const recurringInvoicesService = {
   }): Promise<PaginatedResponse<RecurringInvoice>> {
     try {
       const response = await api.get<PaginatedResponse<RecurringInvoice>>('/merchant/recurring-invoices', params);
+      // Backend returns RecurringPayment rows (nextExecutionDate, recipientPhone, string amount) with completed/cancelled statuses
+      const raw = response as unknown as {
+        success: boolean;
+        data?: Array<{
+          id: string;
+          name: string;
+          recipientId: string | null;
+          recipientPhone: string;
+          amount: string;
+          frequency: RecurringInvoice['frequency'];
+          status: string;
+          startDate: string;
+          endDate: string | null;
+          nextExecutionDate: string;
+          lastExecutedAt: string | null;
+          executionCount: number;
+          autoPay: boolean;
+          notifyBeforeDays: number;
+          createdAt: string;
+        }>;
+        pagination?: { page: number | string; limit: number | string; total: number };
+      };
+      if (raw.success && raw.data && raw.pagination) {
+        const statusMap: Record<string, RecurringInvoice['status']> = { completed: 'ended', cancelled: 'ended' };
+        const limit = Number(raw.pagination.limit) || 20;
+        return {
+          success: true,
+          data: raw.data.map((r): RecurringInvoice => ({
+            id: r.id,
+            name: r.name,
+            customerId: r.recipientId || '',
+            customerName: r.recipientPhone,
+            customerPhone: r.recipientPhone,
+            amount: Number(r.amount),
+            frequency: r.frequency,
+            status: statusMap[r.status] || (r.status as RecurringInvoice['status']),
+            startDate: r.startDate,
+            endDate: r.endDate || undefined,
+            nextDate: r.nextExecutionDate,
+            lastGeneratedAt: r.lastExecutedAt || undefined,
+            invoicesGenerated: r.executionCount,
+            sendAuto: r.autoPay,
+            sendReminder: r.notifyBeforeDays > 0,
+            createdAt: r.createdAt,
+          })),
+          page: Number(raw.pagination.page) || 1,
+          total: raw.pagination.total,
+          totalPages: Math.ceil(raw.pagination.total / limit),
+        };
+      }
       return response;
     } catch {
       // API not available

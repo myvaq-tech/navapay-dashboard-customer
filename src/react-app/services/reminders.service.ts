@@ -12,7 +12,7 @@ export interface Reminder {
   amount: number;
   currency: string;
   message?: string;
-  status: 'pending' | 'sent' | 'paid' | 'cancelled';
+  status: 'pending' | 'sent' | 'paid' | 'cancelled' | 'failed';
   dueDate?: string;
   createdAt: string;
   updatedAt: string;
@@ -42,12 +42,36 @@ export const remindersService = {
    * GET /merchant/reminders
    */
   async list(params?: { page?: number; limit?: number; status?: string; customerPhone?: string }) {
-    return api.get<RemindersListResponse>('/merchant/reminders', {
+    const response = await api.get<RemindersListResponse>('/merchant/reminders', {
       page: params?.page || 1,
       limit: params?.limit || 20,
-      ...(params?.status && { status: params.status }),
+      ...(params?.status && { status: params.status === 'pending' ? 'scheduled' : params.status }),
       ...(params?.customerPhone && { customerPhone: params.customerPhone }),
     });
+    // Backend returns { success, data, pagination } with amount as a numeric string and status 'scheduled'
+    const raw = response as unknown as {
+      success: boolean;
+      data?: Array<Omit<Reminder, 'amount' | 'status'> & { amount: string | number; status: string }>;
+      pagination?: { page: number | string; limit: number | string; total: number };
+    };
+    if (raw.success && Array.isArray(raw.data)) {
+      const limit = Number(raw.pagination?.limit) || params?.limit || 20;
+      const total = raw.pagination?.total ?? raw.data.length;
+      return {
+        reminders: raw.data.map((r): Reminder => ({
+          ...r,
+          amount: Number(r.amount),
+          status: r.status === 'scheduled' ? 'pending' : (r.status as Reminder['status']),
+        })),
+        pagination: {
+          page: Number(raw.pagination?.page) || 1,
+          limit,
+          total,
+          totalPages: Math.ceil(total / limit),
+        },
+      };
+    }
+    return response;
   },
 
   /**
@@ -63,7 +87,13 @@ export const remindersService = {
    * POST /merchant/reminders
    */
   async create(data: CreateReminderDto) {
-    return api.post<Reminder>('/merchant/reminders', data);
+    // Backend requires message and a future sendAt, and rejects unknown fields (currency, dueDate)
+    return api.post<Reminder>('/merchant/reminders', {
+      customerPhone: data.customerPhone,
+      amount: data.amount,
+      message: data.message || 'تذكير بدفعة مستحقة',
+      sendAt: new Date(Date.now() + 60 * 1000).toISOString(),
+    });
   },
 
   /**

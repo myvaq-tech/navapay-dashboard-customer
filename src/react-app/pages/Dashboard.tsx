@@ -11,6 +11,7 @@ import {
   dashboardService,
   walletService,
   invoicesService,
+  getErrorMessage,
   TodayStats,
   SalesDataPoint
 } from '@/react-app/services';
@@ -47,7 +48,9 @@ interface RecentTransaction {
 
 interface PendingInvoice {
   id: string;
+  invoiceNumber: string;
   customerName: string;
+  customerPhone: string;
   amount: number;
   status: string;
   dueDate: string;
@@ -56,7 +59,7 @@ interface PendingInvoice {
 const quickActions = [
   { label: 'POS جديد', icon: CreditCard, path: '/pos', color: 'bg-primary-50 text-primary' },
   { label: 'فاتورة', icon: FileText, path: '/invoices/create', color: 'bg-accent-50 text-accent-700' },
-  { label: 'تحويل', icon: Send, path: '/payroll/create', color: 'bg-purple-50 text-purple-600' },
+  { label: 'تحويل', icon: Send, path: '/payroll', color: 'bg-purple-50 text-purple-600' },
   { label: 'عميل', icon: UserPlus, path: '/customers', color: 'bg-orange-50 text-orange-600' },
 ];
 
@@ -67,8 +70,9 @@ export default function Dashboard() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [walletBalance, setWalletBalance] = useState(0);
-  const [todayStats, setTodayStats] = useState<TodayStats>(mockTodayStats);
-  const [salesData, setSalesData] = useState<SalesDataPoint[]>(mockSalesData);
+  // Same shape as the mock data but zeroed, so no fake numbers show before or without a backend response
+  const [todayStats, setTodayStats] = useState<TodayStats>({ ...mockTodayStats, sales: 0, salesChange: 0, transactionsCount: 0, transactionsChange: 0, averageTransaction: 0, newCustomers: 0 });
+  const [salesData, setSalesData] = useState<SalesDataPoint[]>(mockSalesData.map((d) => ({ ...d, amount: 0 })));
   const [recentTransactions, setRecentTransactions] = useState<RecentTransaction[]>([]);
   const [pendingInvoices, setPendingInvoices] = useState<PendingInvoice[]>([]);
   const [pendingInvoicesCount, setPendingInvoicesCount] = useState(0);
@@ -81,7 +85,7 @@ export default function Dashboard() {
           walletService.getWallet(),
           dashboardService.getTodayStats(),
           dashboardService.getSalesData('7d'),
-          invoicesService.list({ status: 'pending', limit: 5 }),
+          invoicesService.list({ limit: 100 }),
         ]);
 
         if (walletData.status === 'fulfilled') {
@@ -97,15 +101,19 @@ export default function Dashboard() {
         }
 
         if (invoicesData.status === 'fulfilled') {
-          const mapped = (invoicesData.value.data || []).map((inv) => ({
+          // Backend has no 'pending' status; open invoices are sent/viewed (pending/overdue after normalization)
+          const openStatuses: string[] = ['sent', 'viewed', 'pending', 'overdue'];
+          const mapped = (invoicesData.value.data || []).filter((inv) => openStatuses.includes(inv.status)).map((inv) => ({
             id: inv.id,
+            invoiceNumber: inv.invoiceNumber,
             customerName: inv.customerName,
-            amount: inv.total,
+            customerPhone: inv.customerPhone,
+            amount: inv.total ?? Number((inv as unknown as { totalAmount?: string }).totalAmount || 0),
             status: inv.status,
             dueDate: inv.dueDate,
           }));
           setPendingInvoices(mapped);
-          setPendingInvoicesCount(invoicesData.value.total || 0);
+          setPendingInvoicesCount(mapped.length);
         }
 
         try {
@@ -144,12 +152,12 @@ export default function Dashboard() {
     });
   };
 
-  const handleSendReminder = async (invoiceId: string) => {
+  const handleSendReminder = async (invoice: PendingInvoice) => {
     try {
-      await invoicesService.sendReminder(invoiceId);
-      showToast('success', 'تم إرسال التذكير بنجاح');
-    } catch {
-      showToast('error', 'فشل في إرسال التذكير');
+      await invoicesService.sendPaymentReminder({ ...invoice, total: invoice.amount });
+      showToast('success', `تم جدولة تذكير إلى ${invoice.customerName || invoice.customerPhone}`);
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إرسال التذكير'), 6000);
     }
   };
 
@@ -297,7 +305,7 @@ export default function Dashboard() {
               recentTransactions.map((transaction) => (
                 <div
                   key={transaction.id}
-                  onClick={() => navigate(`/transactions/${transaction.id}`)}
+                  onClick={() => navigate('/transactions')}
                   className="flex items-center justify-between p-3 hover:bg-primary-50/50 rounded-xl cursor-pointer transition-all duration-200"
                 >
                   <div className="flex items-center gap-3">
@@ -356,7 +364,10 @@ export default function Dashboard() {
                 let statusText = '';
                 let statusColor = '';
 
-                if (invoice.status === 'overdue' || daysUntilDue < 0) {
+                if (!invoice.dueDate) {
+                  statusText = invoice.status === 'overdue' ? 'متأخرة' : 'بدون تاريخ استحقاق';
+                  statusColor = invoice.status === 'overdue' ? 'text-error bg-red-50' : 'text-gray-500 bg-gray-50';
+                } else if (invoice.status === 'overdue' || daysUntilDue < 0) {
                   statusText = `متأخرة ${Math.abs(daysUntilDue)} يوم`;
                   statusColor = 'text-error bg-red-50';
                 } else if (daysUntilDue === 0) {
@@ -382,7 +393,7 @@ export default function Dashboard() {
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <p className="text-xs text-gray-400">{invoice.id}</p>
+                      <p className="text-xs text-gray-400">{invoice.invoiceNumber || invoice.id}</p>
                       <p className="font-bold text-gray-900 font-numbers text-sm">{formatCurrency(invoice.amount)}</p>
                     </div>
                     <div className="flex gap-2 mt-3">
@@ -390,7 +401,7 @@ export default function Dashboard() {
                         size="sm"
                         variant="outline"
                         fullWidth
-                        onClick={() => handleSendReminder(invoice.id)}
+                        onClick={() => handleSendReminder(invoice)}
                       >
                         تذكير
                       </Button>

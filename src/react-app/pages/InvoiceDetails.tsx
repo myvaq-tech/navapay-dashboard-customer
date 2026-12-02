@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Send, Copy, FileDown, X, Check } from 'lucide-react';
+import { Send, Copy, FileDown, X, Check, CheckCircle } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { invoicesService, Invoice } from '../services';
+import { invoicesService, Invoice, toAbsoluteApiUrl, getErrorMessage, MarkInvoicePaidDto } from '../services';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 
@@ -17,6 +17,9 @@ export default function InvoiceDetails() {
   const [isLoading, setIsLoading] = useState(true);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [showMarkPaidModal, setShowMarkPaidModal] = useState(false);
+  const [isMarkingPaid, setIsMarkingPaid] = useState(false);
+  const [markPaidForm, setMarkPaidForm] = useState<MarkInvoicePaidDto>({ method: 'cash', reference: '', note: '' });
 
   // Load invoice
   useEffect(() => {
@@ -116,7 +119,7 @@ export default function InvoiceDetails() {
   ];
 
   const handleCopyLink = () => {
-    const link = `https://pay.navapay.com/invoice/${invoice.id}`;
+    const link = invoice.paymentLink ? toAbsoluteApiUrl(invoice.paymentLink) : `https://pay.navapay.com/invoice/${invoice.id}`;
     navigator.clipboard.writeText(link);
     showToast('success', 'تم نسخ رابط الدفع');
   };
@@ -126,7 +129,7 @@ export default function InvoiceDetails() {
     try {
       await invoicesService.cancel(invoice.id);
       setShowCancelModal(false);
-      showToast('warning', `تم إلغاء الفاتورة ${invoice.id}`);
+      showToast('warning', `تم إلغاء الفاتورة ${invoice.invoiceNumber || invoice.id}`);
       navigate('/invoices');
     } catch (error) {
       console.error('Failed to cancel invoice:', error);
@@ -136,13 +139,30 @@ export default function InvoiceDetails() {
     }
   };
 
+  // Mark the invoice as paid manually (cash / other); the backend rejects draft, paid and cancelled invoices
+  const handleMarkPaid = async () => {
+    setIsMarkingPaid(true);
+    try {
+      await invoicesService.markAsPaid(invoice.id, markPaidForm);
+      setShowMarkPaidModal(false);
+      showToast('success', `تم تعليم الفاتورة ${invoice.invoiceNumber || invoice.id} كمدفوعة`);
+      // Reload to get the items and the updated paid date
+      setInvoice(await invoicesService.getById(invoice.id));
+    } catch (error) {
+      console.error('Failed to mark invoice as paid:', error);
+      showToast('error', getErrorMessage(error, 'فشل في تعليم الفاتورة كمدفوعة'), 6000);
+    } finally {
+      setIsMarkingPaid(false);
+    }
+  };
+
   const handleSendReminder = async () => {
     try {
-      await invoicesService.sendReminder(invoice.id);
-      showToast('success', `تم إرسال تذكير إلى ${invoice.customerName}`);
+      await invoicesService.sendPaymentReminder(invoice);
+      showToast('success', `تم جدولة تذكير إلى ${invoice.customerName || invoice.customerPhone}`);
     } catch (error) {
       console.error('Failed to send reminder:', error);
-      showToast('error', 'فشل في إرسال التذكير');
+      showToast('error', getErrorMessage(error, 'فشل في إرسال التذكير'), 6000);
     }
   };
 
@@ -153,7 +173,7 @@ export default function InvoiceDetails() {
       <div className="glass-card mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h1 className="text-3xl font-bold text-gray-900">{invoice.id}</h1>
+            <h1 className="text-3xl font-bold text-gray-900">{invoice.invoiceNumber || invoice.id}</h1>
             <span className={`px-3 py-1 rounded-lg text-sm font-medium ${badge.class}`}>
               {badge.text}
             </span>
@@ -179,7 +199,7 @@ export default function InvoiceDetails() {
           {/* Left: Invoice Details */}
           <div className="lg:col-span-2 space-y-6">
             {/* Status Alert */}
-            {invoice.status === 'pending' && daysUntilDue >= 0 && (
+            {invoice.status === 'pending' && !!invoice.dueDate && daysUntilDue >= 0 && (
               <div className="bg-warning/10 border border-warning/20 rounded-xl p-4">
                 <p className="text-warning font-medium">
                   {daysUntilDue === 0
@@ -190,7 +210,7 @@ export default function InvoiceDetails() {
               </div>
             )}
 
-            {invoice.status === 'overdue' && (
+            {invoice.status === 'overdue' && !!invoice.dueDate && (
               <div className="bg-error/10 border border-error/20 rounded-xl p-4">
                 <p className="text-error font-medium">
                   ❌ متأخرة {Math.abs(daysUntilDue)} يوم
@@ -212,7 +232,7 @@ export default function InvoiceDetails() {
                 </div>
                 <div className="text-left">
                   <h2 className="text-2xl font-bold text-gray-900 mb-2">فاتورة</h2>
-                  <p className="text-sm text-gray-500 font-mono">{invoice.id}</p>
+                  <p className="text-sm text-gray-500 font-mono">{invoice.invoiceNumber || invoice.id}</p>
                   <p className="text-sm text-gray-500">
                     {formatDate(invoice.createdAt)}
                   </p>
@@ -234,7 +254,7 @@ export default function InvoiceDetails() {
                   </p>
                   <p className="text-sm text-gray-900">
                     <span className="text-gray-500">تاريخ الاستحقاق: </span>
-                    {formatDate(invoice.dueDate)}
+                    {invoice.dueDate ? formatDate(invoice.dueDate) : 'بدون تاريخ استحقاق'}
                   </p>
                   {invoice.paidAt && (
                     <p className="text-sm text-accent-700">
@@ -361,6 +381,17 @@ export default function InvoiceDetails() {
                   </Button>
                 )}
 
+                {(invoice.status === 'pending' || invoice.status === 'overdue') && (
+                  <Button
+                    fullWidth
+                    variant="outline"
+                    leftIcon={<CheckCircle size={20} />}
+                    onClick={() => setShowMarkPaidModal(true)}
+                  >
+                    تعليم كمدفوعة
+                  </Button>
+                )}
+
                 <Button
                   fullWidth
                   variant="outline"
@@ -402,7 +433,7 @@ export default function InvoiceDetails() {
           <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 animate-scaleIn" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-xl font-bold text-gray-900 mb-4">إلغاء الفاتورة</h3>
             <p className="text-gray-500 mb-6">
-              هل أنت متأكد من إلغاء الفاتورة <span className="font-mono font-medium">{invoice.id}</span>؟
+              هل أنت متأكد من إلغاء الفاتورة <span className="font-mono font-medium">{invoice.invoiceNumber || invoice.id}</span>؟
               لن يتمكن العميل من دفعها بعد الإلغاء.
             </p>
             <div className="flex gap-3">
@@ -421,6 +452,72 @@ export default function InvoiceDetails() {
                 disabled={isCancelling}
               >
                 {isCancelling ? 'جاري الإلغاء...' : 'تأكيد الإلغاء'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mark Paid Modal */}
+      {showMarkPaidModal && (
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => !isMarkingPaid && setShowMarkPaidModal(false)}>
+          <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 animate-scaleIn" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-xl font-bold text-gray-900 mb-4">تعليم الفاتورة كمدفوعة</h3>
+            <p className="text-gray-500 mb-4">
+              استخدم هذا الخيار إذا دفع العميل الفاتورة <span className="font-mono font-medium">{invoice.invoiceNumber || invoice.id}</span> خارج NavaPay.
+              لن يتمكن العميل من دفعها عبر الرابط بعد ذلك.
+            </p>
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">طريقة الدفع</label>
+                <select
+                  value={markPaidForm.method}
+                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, method: e.target.value as MarkInvoicePaidDto['method'] })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
+                  disabled={isMarkingPaid}
+                >
+                  <option value="cash">نقداً</option>
+                  <option value="other">أخرى</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">رقم المرجع / الإيصال (اختياري)</label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={markPaidForm.reference || ''}
+                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, reference: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
+                  disabled={isMarkingPaid}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">ملاحظة (اختياري)</label>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={markPaidForm.note || ''}
+                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, note: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                  disabled={isMarkingPaid}
+                />
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <Button
+                fullWidth
+                variant="outline"
+                onClick={() => setShowMarkPaidModal(false)}
+                disabled={isMarkingPaid}
+              >
+                تراجع
+              </Button>
+              <Button
+                fullWidth
+                onClick={handleMarkPaid}
+                disabled={isMarkingPaid}
+              >
+                {isMarkingPaid ? 'جاري الحفظ...' : 'تأكيد الدفع'}
               </Button>
             </div>
           </div>

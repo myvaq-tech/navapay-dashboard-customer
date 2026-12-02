@@ -6,7 +6,7 @@ import EmptyState from '@/react-app/components/EmptyState';
 import LoadingSpinner, { SkeletonList } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { useLoading } from '@/react-app/hooks/useLoading';
-import { walletService, Wallet as WalletType, WalletTransaction, BankAccount } from '@/react-app/services';
+import { walletService, Wallet as WalletType, WalletTransaction, BankAccount, getErrorMessage } from '@/react-app/services';
 
 export default function Wallet() {
   const { showToast } = useToast();
@@ -59,7 +59,7 @@ export default function Wallet() {
     };
   };
 
-  const handleAddAccount = async (data: { bankCode: string; accountNumber: string; accountHolder: string }) => {
+  const handleAddAccount = async (data: { bankCode: string; bankName: string; accountNumber: string; accountHolder: string }) => {
     try {
       const newAccount = await walletService.addBankAccount(data);
       setBankAccounts([...bankAccounts, newAccount]);
@@ -71,26 +71,36 @@ export default function Wallet() {
   };
 
   const handleDeposit = async (amount: number, bankAccountId: string) => {
+    // Backend minimum deposit is 10,000 SYP
+    if (!(amount >= 10000)) {
+      showToast('error', `الحد الأدنى للإيداع ${formatCurrency(10000)}`);
+      return;
+    }
     try {
       await walletService.deposit({ amount, bankAccountId });
       showToast('success', `تم إنشاء طلب إيداع بقيمة ${formatCurrency(amount)}`);
       setShowDepositModal(false);
       const walletData = await walletService.getWallet();
       setWallet(walletData);
-    } catch {
-      showToast('error', 'فشل في إنشاء طلب الإيداع');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء طلب الإيداع'), 6000);
     }
   };
 
   const handleWithdraw = async (amount: number, bankAccountId: string) => {
+    // Backend minimum withdrawal is 50,000 SYP
+    if (!(amount >= 50000)) {
+      showToast('error', `الحد الأدنى للسحب ${formatCurrency(50000)}`);
+      return;
+    }
     try {
       await walletService.transferToBank({ amount, bankAccountId });
       showToast('success', `تم إنشاء طلب سحب بقيمة ${formatCurrency(amount)}`);
       setShowWithdrawModal(false);
       const walletData = await walletService.getWallet();
       setWallet(walletData);
-    } catch {
-      showToast('error', 'فشل في إنشاء طلب السحب');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء طلب السحب'), 6000);
     }
   };
 
@@ -133,16 +143,20 @@ export default function Wallet() {
               className="flex-1 bg-white/10 border-white/20 hover:bg-white/20 text-white"
               leftIcon={<ArrowUpFromLine size={20} />}
               onClick={() => setShowWithdrawModal(true)}
+              disabled
+              title="غير متاح حالياً: لا يوجد سحب لمحفظة التاجر في النواة بعد"
             >
-              سحب
+              سحب (قريباً)
             </Button>
             <Button
               variant="outline"
               className="flex-1 bg-white/10 border-white/20 hover:bg-white/20 text-white"
               leftIcon={<ArrowDownToLine size={20} />}
               onClick={() => setShowDepositModal(true)}
+              disabled
+              title="غير متاح حالياً: لا يوجد إيداع لمحفظة التاجر في النواة بعد"
             >
-              إيداع
+              إيداع (قريباً)
             </Button>
           </div>
         </div>
@@ -462,15 +476,16 @@ function AddAccountModal({
   onSubmit,
 }: {
   onClose: () => void;
-  onSubmit: (data: { bankCode: string; accountNumber: string; accountHolder: string }) => Promise<void>;
+  onSubmit: (data: { bankCode: string; bankName: string; accountNumber: string; accountHolder: string }) => Promise<void>;
 }) {
   const { isLoading, withLoading } = useLoading();
   const [bankCode, setBankCode] = useState('');
+  const [bankName, setBankName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountHolder, setAccountHolder] = useState('');
 
   const handleSubmit = async () => {
-    await withLoading(onSubmit({ bankCode, accountNumber, accountHolder }));
+    await withLoading(onSubmit({ bankCode, bankName, accountNumber, accountHolder }));
   };
 
   return (
@@ -490,7 +505,7 @@ function AddAccountModal({
             </label>
             <select
               value={bankCode}
-              onChange={(e) => setBankCode(e.target.value)}
+              onChange={(e) => { setBankCode(e.target.value); setBankName(e.target.selectedOptions[0]?.text || ''); }}
               className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 transition-all"
             >
               <option value="">اختر البنك</option>

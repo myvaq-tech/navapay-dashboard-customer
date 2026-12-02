@@ -74,6 +74,28 @@ export const WEBHOOK_EVENTS = {
   INVOICE_OVERDUE: 'invoice.overdue',
   TRANSFER_COMPLETED: 'transfer.completed',
   TRANSFER_FAILED: 'transfer.failed',
+  REFUND_COMPLETED: 'refund.completed',
+  PAYMENT_CANCELLED: 'payment.cancelled',
+};
+
+// Events accepted by the backend (WebhookEventType); anything else is rejected with 400
+const BACKEND_WEBHOOK_EVENTS = [
+  'payment.created', 'payment.processing', 'payment.completed', 'payment.failed', 'payment.cancelled', 'payment.expired',
+  'refund.created', 'refund.processing', 'refund.completed', 'refund.failed',
+  'transfer.created', 'transfer.completed', 'transfer.failed',
+  'merchant.verified', 'merchant.suspended', 'merchant.activated',
+  'checkout.session.created', 'checkout.session.completed', 'checkout.session.expired',
+];
+
+// Keep only backend-supported events. An empty result after filtering is an error,
+// because the backend would otherwise create a webhook that never fires.
+const filterWebhookEvents = (events?: string[]): string[] | undefined => {
+  if (!events) return undefined;
+  const supported = events.filter(e => BACKEND_WEBHOOK_EVENTS.includes(e));
+  if (events.length > 0 && supported.length === 0) {
+    throw new Error('None of the selected webhook events are supported by the server');
+  }
+  return supported;
 };
 
 // Available API permissions
@@ -148,7 +170,7 @@ export const developersService = {
    * Create webhook
    */
   async createWebhook(data: CreateWebhookDto): Promise<Webhook> {
-    const response = await api.post<ApiResponse<Webhook>>('/merchant/webhooks', data);
+    const response = await api.post<ApiResponse<Webhook>>('/merchant/webhooks', { ...data, events: filterWebhookEvents(data.events) });
     if (response.success && response.data) {
       return response.data;
     }
@@ -159,7 +181,7 @@ export const developersService = {
    * Update webhook
    */
   async updateWebhook(id: string, data: UpdateWebhookDto): Promise<Webhook> {
-    const response = await api.patch<ApiResponse<Webhook>>(`/merchant/webhooks/${id}`, data);
+    const response = await api.patch<ApiResponse<Webhook>>(`/merchant/webhooks/${id}`, { ...data, events: filterWebhookEvents(data.events) });
     if (response.success && response.data) {
       return response.data;
     }
@@ -187,6 +209,13 @@ export const developersService = {
     throw new Error('Failed to toggle webhook');
   },
 
+  /**
+   * Events in the list that the backend does not support (they are removed from the request)
+   */
+  getUnsupportedWebhookEvents(events?: string[]): string[] {
+    return (events || []).filter(e => !BACKEND_WEBHOOK_EVENTS.includes(e));
+  },
+
   // ==================== API Logs ====================
 
   /**
@@ -200,6 +229,25 @@ export const developersService = {
   }): Promise<PaginatedResponse<ApiLog>> {
     try {
       const response = await api.get<PaginatedResponse<ApiLog>>('/merchant/api-logs', params);
+      // Backend returns { success, data, pagination } with `path` / `durationMs` instead of `endpoint` / `responseTimeMs`
+      const raw = response as unknown as {
+        success: boolean;
+        data?: Array<ApiLog & { path?: string; durationMs?: number }>;
+        pagination?: { page: number; total: number; totalPages: number };
+      };
+      if (raw.success && Array.isArray(raw.data)) {
+        return {
+          success: true,
+          data: raw.data.map((log): ApiLog => ({
+            ...log,
+            endpoint: log.endpoint ?? log.path ?? '',
+            responseTimeMs: log.responseTimeMs ?? log.durationMs ?? 0,
+          })),
+          page: raw.pagination?.page ?? response.page ?? 1,
+          total: raw.pagination?.total ?? response.total ?? raw.data.length,
+          totalPages: raw.pagination?.totalPages ?? response.totalPages ?? 1,
+        };
+      }
       return response;
     } catch {
       // API not available

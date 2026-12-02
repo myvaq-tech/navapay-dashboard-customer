@@ -225,7 +225,7 @@ export default function CustomerDetails() {
                   <p className="text-sm text-gray-700">متوسط العملية</p>
                 </div>
                 <p className="text-2xl font-bold text-accent font-numbers">
-                  {formatCurrency(customer.totalSpent / customer.transactionsCount)}
+                  {formatCurrency(customer.transactionsCount > 0 ? customer.totalSpent / customer.transactionsCount : 0)}
                 </p>
               </div>
             </div>

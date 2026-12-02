@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router';
 import Button from '@/react-app/components/Button';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { getErrorMessage } from '../services';
 
 type Tab = 'profile' | 'store' | 'security' | 'notifications' | 'billing' | 'receipt';
 
@@ -81,7 +82,8 @@ export default function Settings() {
 }
 
 function ProfileSettings() {
-  const { user, updateProfile } = useAuth();
+  const { user, updateUserProfile } = useAuth();
+  const { showToast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: user?.name || '',
@@ -89,16 +91,39 @@ function ProfileSettings() {
     phone: user?.phone || ''
   });
 
+  // User data is refreshed from the backend (/users/me) after render: sync the form when it arrives
+  useEffect(() => {
+    if (!user) return;
+    setFormData({
+      name: user.name || '',
+      email: user.email || '',
+      phone: user.phone || '',
+    });
+  }, [user]);
+
   const handleSave = async () => {
+    // Match backend validation (UpdateProfileDto: fullName 2-100 chars, valid email)
+    const name = formData.name.trim();
+    if (name.length < 2 || name.length > 100) {
+      showToast('error', 'الاسم يجب أن يكون من 2 إلى 100 حرف');
+      return;
+    }
+    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      showToast('error', 'البريد الإلكتروني غير صالح');
+      return;
+    }
     setIsLoading(true);
     try {
-      await updateProfile({
-        businessNameAr: formData.name,
-        contactEmail: formData.email || undefined,
-        contactPhone: formData.phone || undefined,
+      // User profile (PATCH /users/me), not the store profile
+      await updateUserProfile({
+        fullName: name,
+        // null clears the email (backend: @IsOptional() @IsEmail(), nullable column)
+        email: formData.email.trim() || null,
       });
+      showToast('success', 'تم حفظ الملف الشخصي');
     } catch (error) {
       console.error('Failed to update profile:', error);
+      showToast('error', getErrorMessage(error, 'فشل في حفظ الملف الشخصي'), 6000);
     } finally {
       setIsLoading(false);
     }
@@ -120,7 +145,8 @@ function ProfileSettings() {
                 {formData.name.charAt(0)}
               </span>
             </div>
-            <button className="absolute bottom-0 right-0 w-8 h-8 bg-white border border-gray-200 rounded-full flex items-center justify-center hover:bg-gray-50 transition-colors shadow-sm">
+            {/* Backend has no user avatar yet (no field and no upload endpoint) */}
+            <button disabled className="absolute bottom-0 right-0 w-8 h-8 bg-white border border-gray-200 rounded-full flex items-center justify-center opacity-50 cursor-not-allowed shadow-sm">
               <Camera size={16} className="text-gray-600" />
             </button>
           </div>
@@ -171,13 +197,15 @@ function ProfileSettings() {
             </label>
             <div className="relative">
               <Phone className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+              {/* Phone is the login identity and is not accepted by PATCH /users/me */}
               <input
                 type="tel"
                 value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className="w-full pr-10 pl-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/10 focus:border-primary bg-gray-50/50 font-numbers transition-all"
+                readOnly
+                className="w-full pr-10 pl-4 py-2.5 border border-gray-200 rounded-xl bg-gray-100 text-gray-500 cursor-not-allowed font-numbers transition-all"
               />
             </div>
+            <p className="text-xs text-gray-400 mt-1">رقم الجوال مرتبط بتسجيل الدخول ولا يمكن تعديله</p>
           </div>
         </div>
 
@@ -196,29 +224,68 @@ function ProfileSettings() {
   );
 }
 
+// Legacy English business type values (registration from the dashboard stores the Arabic text directly)
+const businessTypeLabels: Record<string, string> = {
+  retail: 'تجزئة',
+  restaurant: 'مطعم',
+  service: 'خدمات',
+  wholesale: 'جملة',
+  other: 'أخرى',
+};
+
 function StoreSettings() {
   const { merchant, updateProfile } = useAuth();
+  const { showToast } = useToast();
   const [isLoading, setIsLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: merchant?.name || '',
-    type: merchant?.type || 'retail',
-    email: '',
-    phone: '',
-    address: ''
+    type: merchant?.type || '',
+    email: merchant?.contactEmail || '',
+    phone: merchant?.phone || '',
+    address: typeof merchant?.address === 'string' ? merchant.address : ''
   });
 
+  // Merchant profile is loaded from the backend after render (stored data may be stale): sync the form when it arrives
+  useEffect(() => {
+    if (!merchant) return;
+    setFormData((prev) => ({
+      ...prev,
+      name: merchant.name || '',
+      type: merchant.type || prev.type,
+      email: merchant.contactEmail || '',
+      phone: merchant.phone || '',
+      address: typeof merchant.address === 'string' ? merchant.address : '',
+    }));
+  }, [merchant]);
+
   const handleSave = async () => {
+    // Match backend validation (UpdateMerchantDto: businessNameAr 2-100, contactPhone, contactEmail)
+    const name = formData.name.trim();
+    if (name.length < 2 || name.length > 100) {
+      showToast('error', 'اسم المتجر يجب أن يكون من 2 إلى 100 حرف');
+      return;
+    }
+    if (formData.phone && !/^\+?[0-9]{10,15}$/.test(formData.phone)) {
+      showToast('error', 'رقم الهاتف يجب أن يكون من 10 إلى 15 رقماً ويمكن أن يبدأ بـ +');
+      return;
+    }
+    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      showToast('error', 'البريد الإلكتروني غير صالح');
+      return;
+    }
     setIsLoading(true);
     try {
       await updateProfile({
-        businessNameAr: formData.name,
-        businessType: formData.type,
-        contactEmail: formData.email || undefined,
+        businessNameAr: name,
+        // null clears the contact email (backend: @IsOptional() @IsEmail(), nullable column)
+        contactEmail: formData.email.trim() || null,
         contactPhone: formData.phone || undefined,
         address: formData.address || undefined,
       });
+      showToast('success', 'تم حفظ بيانات المتجر');
     } catch (error) {
       console.error('Failed to update store:', error);
+      showToast('error', getErrorMessage(error, 'فشل في حفظ بيانات المتجر'), 6000);
     } finally {
       setIsLoading(false);
     }
@@ -234,8 +301,13 @@ function StoreSettings() {
       <div className="p-6 space-y-6">
         {/* Store Logo */}
         <div className="flex items-center gap-6">
-          <div className="w-24 h-24 bg-primary-50/50 rounded-2xl flex items-center justify-center border-2 border-dashed border-primary-200">
-            <Store size={32} className="text-primary" />
+          <div className="w-24 h-24 bg-primary-50/50 rounded-2xl flex items-center justify-center border-2 border-dashed border-primary-200 overflow-hidden">
+            {/* Logo from the backend (logoUrl) when set; uploading is not supported (the backend accepts a URL only, no upload endpoint) */}
+            {merchant?.logo ? (
+              <img src={merchant.logo} alt="شعار المتجر" className="w-full h-full object-cover" />
+            ) : (
+              <Store size={32} className="text-primary" />
+            )}
           </div>
           <div>
             <h3 className="font-bold text-gray-900 mb-1">شعار المتجر</h3>
@@ -264,17 +336,14 @@ function StoreSettings() {
             <label className="block text-sm font-medium text-gray-700 mb-2">
               نوع النشاط
             </label>
-            <select
-              value={formData.type}
-              onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/10 focus:border-primary bg-gray-50/50 transition-all"
-            >
-              <option value="retail">تجزئة</option>
-              <option value="restaurant">مطعم</option>
-              <option value="service">خدمات</option>
-              <option value="wholesale">جملة</option>
-              <option value="other">أخرى</option>
-            </select>
+            {/* businessType cannot be updated (not in UpdateMerchantDto) and is free text from registration: read-only */}
+            <input
+              type="text"
+              value={businessTypeLabels[formData.type] || formData.type || '-'}
+              readOnly
+              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-100 text-gray-500 cursor-not-allowed transition-all"
+            />
+            <p className="text-xs text-gray-400 mt-1">نوع النشاط يُحدد عند التسجيل ولا يمكن تعديله</p>
           </div>
 
           <div>
@@ -363,9 +432,9 @@ function SecuritySettings() {
       const result = await authService.logoutAll();
       showToast('success', `تم إنهاء ${result.terminatedSessions} جلسة`);
       // Redirect to login since all sessions are terminated
-      window.location.href = '/login';
+      window.location.href = import.meta.env.BASE_URL + 'login';
     } catch {
-      showToast('error', 'فشل في إنه��ء الجلسات');
+      showToast('error', 'فشل في إنهاء الجلسات');
     } finally {
       setIsEndingSessions(false);
     }
@@ -392,14 +461,11 @@ function SecuritySettings() {
           </div>
         </div>
 
-        {/* Two-Factor Authentication */}
+        {/* OTP Login: the backend requires OTP only for phone login; email and password login has no OTP */}
         <div className="p-4 bg-primary-50/20 rounded-xl">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-bold text-gray-900 mb-1">المصادقة الثنائية</h3>
-              <p className="text-sm text-gray-500">حسابك محمي عبر رمز OTP يُرسل برسالة SMS</p>
-            </div>
-            <span className="px-3 py-1 bg-accent-50 text-accent-700 rounded-lg text-sm font-medium">مُفعّل عبر SMS</span>
+          <div>
+            <h3 className="font-bold text-gray-900 mb-1">رمز التحقق عند الدخول</h3>
+            <p className="text-sm text-gray-500">تسجيل الدخول برقم الجوال يتطلب رمز OTP يُرسل برسالة SMS</p>
           </div>
         </div>
 

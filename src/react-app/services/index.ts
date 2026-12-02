@@ -26,12 +26,12 @@ export { remindersService } from './reminders.service';
 export { categoriesService } from './categories.service';
 
 // Re-export types
-export type { PinLoginRequest, LoginResponse, MerchantProfile, OtpResponse, OtpVerifyResponse, AuthResponse } from './auth.service';
+export type { PinLoginRequest, LoginResponse, MerchantProfile, UserProfile, OtpResponse, OtpVerifyResponse, AuthResponse } from './auth.service';
 export type { TodayStats, SalesDataPoint, InvoiceStats, RecentTransaction } from './dashboard.service';
 export type { Customer, CreateCustomerDto, UpdateCustomerDto, CustomerTransaction } from './customers.service';
 export type { SalesReport, DailyReport, MonthlyReport, YearlyReport, TransactionExport } from './reports.service';
 export type { Wallet, WalletTransaction, BankAccount, TransferRequest } from './wallet.service';
-export type { Invoice, InvoiceItem, CreateInvoiceDto, UpdateInvoiceDto } from './invoices.service';
+export type { Invoice, InvoiceItem, CreateInvoiceDto, UpdateInvoiceDto, MarkInvoicePaidDto } from './invoices.service';
 export type { Employee, CreateEmployeeDto, UpdateEmployeeDto } from './employees.service';
 export type { Branch, BranchStats, CreateBranchDto, UpdateBranchDto } from './branches.service';
 export type { ApiKey, ApiKeyWithSecret, Webhook, ApiLog, CreateApiKeyDto, CreateWebhookDto, UpdateWebhookDto } from './developers.service';

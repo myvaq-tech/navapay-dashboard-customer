@@ -58,7 +58,26 @@ export const customersService = {
     sortOrder?: 'ASC' | 'DESC';
   }): Promise<PaginatedResponse<Customer>> {
     try {
-      const response = await api.get<PaginatedResponse<Customer>>('/merchant/customers', params);
+      const response = await api.get<PaginatedResponse<Customer>>('/merchant/customers', {
+        page: params?.page,
+        limit: params?.limit,
+        search: params?.search,
+      });
+      // Backend returns { success, data, pagination } and totalSpent as a numeric string
+      const raw = response as unknown as {
+        success: boolean;
+        data?: Array<Omit<Customer, 'totalSpent'> & { totalSpent: string | number }>;
+        pagination?: { page: number; limit: number; total: number; totalPages: number };
+      };
+      if (raw.success && raw.data && raw.pagination) {
+        return {
+          success: true,
+          data: raw.data.map((c): Customer => ({ ...c, totalSpent: Number(c.totalSpent) })),
+          page: raw.pagination.page,
+          total: raw.pagination.total,
+          totalPages: raw.pagination.totalPages,
+        };
+      }
       return response;
     } catch {
       // API not available

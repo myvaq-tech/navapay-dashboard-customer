@@ -24,7 +24,8 @@ export default function TransactionCategories() {
         categoriesService.list(),
         categoriesService.getSystem(),
       ]);
-      if (Array.isArray(merchantRes)) setCategories(merchantRes);
+      // Backend also returns system categories in the merchant list: show them only once, in the system section
+      if (Array.isArray(merchantRes)) setCategories(merchantRes.filter((cat) => !cat.isSystem));
       if (Array.isArray(systemRes)) setSystemCategories(systemRes);
     } catch {
       // Silent — show empty
