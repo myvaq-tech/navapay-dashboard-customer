@@ -1,29 +1,39 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
-import { Bell, Check, CheckCheck, Trash2, DollarSign, FileText, RefreshCw, AlertCircle } from 'lucide-react';
+import { Bell, Check, CheckCheck, Trash2, DollarSign, FileText, RefreshCw, AlertCircle, ShieldAlert, Megaphone } from 'lucide-react';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
-import { notificationsService, Notification } from '../services';
+import { useToast } from '@/react-app/contexts/ToastContext';
+import { notificationsService, Notification, getErrorMessage } from '../services';
 
 export default function Notifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [isLoading, setIsLoading] = useState(true);
+  // Backend pagination total (may exceed the loaded page)
+  const [totalCount, setTotalCount] = useState(0);
+  const { showToast } = useToast();
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     setIsLoading(true);
     try {
       const response = await notificationsService.list({ limit: 100 });
       setNotifications(response.data || []);
+      setTotalCount(response.total ?? (response.data || []).length);
+      // The service returns success: false instead of throwing when the request fails
+      if (!response.success) {
+        showToast('error', 'فشل في تحميل الإشعارات');
+      }
     } catch (error) {
       console.error('Failed to fetch notifications:', error);
+      showToast('error', getErrorMessage(error, 'فشل في تحميل الإشعارات'));
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchNotifications();
-  }, []);
+  }, [fetchNotifications]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
   const filteredNotifications = filter === 'unread'
@@ -38,6 +48,7 @@ export default function Notifications() {
       );
     } catch (error) {
       console.error('Failed to mark as read:', error);
+      showToast('error', getErrorMessage(error, 'فشل في تحديد الإشعار كمقروء'));
     }
   };
 
@@ -49,6 +60,7 @@ export default function Notifications() {
       );
     } catch (error) {
       console.error('Failed to mark all as read:', error);
+      showToast('error', getErrorMessage(error, 'فشل في تحديد الكل كمقروء'));
     }
   };
 
@@ -56,8 +68,10 @@ export default function Notifications() {
     try {
       await notificationsService.delete(id);
       setNotifications(prev => prev.filter(n => n.id !== id));
+      setTotalCount(prev => Math.max(0, prev - 1));
     } catch (error) {
       console.error('Failed to delete notification:', error);
+      showToast('error', getErrorMessage(error, 'فشل في حذف الإشعار'));
     }
   };
 
@@ -71,6 +85,15 @@ export default function Notifications() {
         return <RefreshCw size={20} className="text-error" />;
       case 'system':
         return <AlertCircle size={20} className="text-primary" />;
+      // Backend NotificationType values
+      case 'transaction':
+        return <DollarSign size={20} className="text-accent-700" />;
+      case 'security':
+        return <ShieldAlert size={20} className="text-error" />;
+      case 'marketing':
+        return <Megaphone size={20} className="text-purple-600" />;
+      default:
+        return <Bell size={20} className="text-primary" />;
     }
   };
 
@@ -83,6 +106,15 @@ export default function Notifications() {
       case 'refund':
         return 'bg-error/10';
       case 'system':
+        return 'bg-primary/10';
+      // Backend NotificationType values
+      case 'transaction':
+        return 'bg-accent-50';
+      case 'security':
+        return 'bg-error/10';
+      case 'marketing':
+        return 'bg-purple-50';
+      default:
         return 'bg-primary/10';
     }
   };
@@ -101,7 +133,7 @@ export default function Notifications() {
     if (diffDays === 1) return 'أمس';
     if (diffDays < 7) return `منذ ${diffDays} أيام`;
 
-    return date.toLocaleDateString('ar-SY', {
+    return date.toLocaleDateString('ar-SY-u-nu-latn', {
       day: 'numeric',
       month: 'short'
     });
@@ -146,7 +178,7 @@ export default function Notifications() {
                   : 'text-gray-500 hover:text-gray-900'
               }`}
             >
-              الكل ({notifications.length})
+              الكل ({Math.max(totalCount, notifications.length)})
             </button>
             <button
               onClick={() => setFilter('unread')}

@@ -13,7 +13,7 @@ interface AddEmployeeModalProps {
     role: 'admin' | 'manager' | 'cashier' | 'accountant';
     branch: string;
     pin: string;
-  }) => void;
+  }) => void | boolean | Promise<void | boolean>;
 }
 
 export default function AddEmployeeModal({ isOpen, onClose, onSubmit }: AddEmployeeModalProps) {
@@ -33,6 +33,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit }: AddEmplo
   });
 
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     const fetchBranches = async () => {
@@ -78,14 +79,21 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit }: AddEmplo
     return !newErrors.name && !newErrors.phone && !newErrors.pin;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (validateForm()) {
-      onSubmit(formData);
-      setFormData({ name: '', phone: '', email: '', role: 'cashier', branch: '', pin: '' });
-      setErrors({ name: '', phone: '', pin: '' });
-      onClose();
+      setIsSubmitting(true);
+      try {
+        // Keep the entered data when creation fails (onSubmit returns false) so the user can fix and retry
+        const result = await onSubmit(formData);
+        if (result === false) return;
+        setFormData({ name: '', phone: '', email: '', role: 'cashier', branch: '', pin: '' });
+        setErrors({ name: '', phone: '', pin: '' });
+        onClose();
+      } finally {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -247,7 +255,7 @@ export default function AddEmployeeModal({ isOpen, onClose, onSubmit }: AddEmplo
             <Button type="button" variant="outline" onClick={handleClose} fullWidth>
               إلغاء
             </Button>
-            <Button type="submit" fullWidth>
+            <Button type="submit" fullWidth disabled={isSubmitting}>
               إضافة الموظف
             </Button>
           </div>

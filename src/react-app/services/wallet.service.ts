@@ -196,9 +196,28 @@ export const walletService = {
       });
 
       if (response.success && response.data) {
+        // Backend returns ledger movements: direction (credit/debit) instead of type, and amounts as strings
+        const movements = response.data.transactions as unknown as Array<{
+          id: string;
+          entryId?: string;
+          direction?: 'credit' | 'debit';
+          type?: 'credit' | 'debit';
+          amount: string | number;
+          balanceAfter?: string | number | null;
+          description: string | null;
+          createdAt: string;
+        }>;
         return {
           success: true,
-          data: response.data.transactions,
+          data: movements.map((m): WalletTransaction => ({
+            id: m.id,
+            type: m.direction ?? m.type ?? 'debit',
+            amount: Number(m.amount) || 0,
+            balanceAfter: m.balanceAfter !== undefined && m.balanceAfter !== null ? Number(m.balanceAfter) : undefined,
+            description: m.description || '',
+            reference: m.entryId,
+            createdAt: m.createdAt,
+          })),
           page: response.data.pagination.page,
           total: response.data.pagination.total,
           totalPages: response.data.pagination.totalPages,
@@ -254,6 +273,27 @@ export const walletService = {
       }
     } catch {
       // API not available
+    }
+    return [];
+  },
+
+  /**
+   * Supported banks list
+   * GET /api/v1/banking/banks → [{ code, name, nameAr, swift }]
+   */
+  async getSupportedBanks(): Promise<Array<{ code: string; name: string }>> {
+    try {
+      const response = await api.get<ApiResponse<Array<{
+        code: string;
+        name: string;
+        nameAr?: string;
+        swift?: string;
+      }>>>('/banking/banks');
+      if (response.success && Array.isArray(response.data)) {
+        return response.data.map(b => ({ code: b.code, name: b.nameAr || b.name }));
+      }
+    } catch {
+      // API not available — الصفحة تستخدم القائمة الثابتة
     }
     return [];
   },

@@ -157,7 +157,20 @@ export const branchesService = {
     try {
       const response = await api.get<ApiResponse<BranchStats>>(`/merchant/branches/${id}/stats`);
       if (response.success && response.data) {
-        return response.data;
+        // النواة تُرجع { totalSales (نص، صافي المبيعات المكتملة لكل الفترات), transactionsCount, employeesCount (النشطون) }
+        const raw = response.data as unknown as {
+          totalSales?: string | number;
+          transactionsCount?: number;
+          employeesCount?: number;
+        };
+        return {
+          todaySales: 0,
+          todayTransactions: 0,
+          monthSales: Number(raw.totalSales) || 0,
+          monthTransactions: Number(raw.transactionsCount) || 0,
+          employeesCount: Number(raw.employeesCount) || 0,
+          activeEmployees: Number(raw.employeesCount) || 0,
+        };
       }
     } catch {
       // API not available

@@ -42,9 +42,21 @@ interface RecentTransaction {
   type: string;
   amount: number;
   customerName: string;
+  customerPhone?: string;
   method: string;
+  status?: string;
   createdAt: string;
 }
+
+// Transaction status labels for non-completed rows
+const transactionStatusLabels: Record<string, string> = {
+  pending: 'معلقة',
+  processing: 'قيد المعالجة',
+  failed: 'فاشلة',
+  cancelled: 'ملغاة',
+  refunded: 'مستردة',
+  partially_refunded: 'مستردة جزئياً',
+};
 
 interface PendingInvoice {
   id: string;
@@ -85,7 +97,8 @@ export default function Dashboard() {
           walletService.getWallet(),
           dashboardService.getTodayStats(),
           dashboardService.getSalesData('7d'),
-          invoicesService.list({ limit: 100 }),
+          // Open invoices via the backend status filter (sent/viewed, plus expired shown as overdue)
+          Promise.all(['sent', 'viewed', 'expired'].map((status) => invoicesService.list({ status, limit: 100 }))),
         ]);
 
         if (walletData.status === 'fulfilled') {
@@ -103,7 +116,12 @@ export default function Dashboard() {
         if (invoicesData.status === 'fulfilled') {
           // Backend has no 'pending' status; open invoices are sent/viewed (pending/overdue after normalization)
           const openStatuses: string[] = ['sent', 'viewed', 'pending', 'overdue'];
-          const mapped = (invoicesData.value.data || []).filter((inv) => openStatuses.includes(inv.status)).map((inv) => ({
+          const okResponses = invoicesData.value.filter((r) => r.success);
+          const mapped = okResponses
+            .flatMap((r) => r.data || [])
+            .filter((inv) => openStatuses.includes(inv.status))
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+            .map((inv) => ({
             id: inv.id,
             invoiceNumber: inv.invoiceNumber,
             customerName: inv.customerName,
@@ -113,7 +131,8 @@ export default function Dashboard() {
             dueDate: inv.dueDate,
           }));
           setPendingInvoices(mapped);
-          setPendingInvoicesCount(mapped.length);
+          // Backend pagination totals, so the count is not capped by the page size
+          setPendingInvoicesCount(okResponses.reduce((sum, r) => sum + (r.total ?? (r.data || []).length), 0));
         }
 
         try {
@@ -133,7 +152,7 @@ export default function Dashboard() {
   }, [showToast]);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const getGreeting = () => {
@@ -144,7 +163,7 @@ export default function Dashboard() {
   };
 
   const getCurrentDate = () => {
-    return new Date().toLocaleDateString('ar-SY', {
+    return new Date().toLocaleDateString('ar-SY-u-nu-latn', {
       weekday: 'long',
       year: 'numeric',
       month: 'long',
@@ -201,6 +220,8 @@ export default function Dashboard() {
           title="عمليات اليوم"
           value={todayStats.transactionsCount.toString()}
           icon={<Receipt size={24} />}
+          change={todayStats.transactionsChange}
+          trend={todayStats.transactionsChange >= 0 ? 'up' : 'down'}
           onClick={() => navigate('/transactions')}
         />
         <StatCard
@@ -302,7 +323,12 @@ export default function Dashboard() {
             {recentTransactions.length === 0 ? (
               <p className="text-gray-400 text-center py-8 text-sm">لا توجد عمليات حديثة</p>
             ) : (
-              recentTransactions.map((transaction) => (
+              recentTransactions.map((transaction) => {
+                // Only completed payments are income; other statuses are shown neutral with their label
+                const isCompleted = !transaction.status || transaction.status === 'completed';
+                const isIncome = transaction.type === 'payment' && isCompleted;
+                const statusLabel = !isCompleted ? transactionStatusLabels[transaction.status as string] || transaction.status : '';
+                return (
                 <div
                   key={transaction.id}
                   onClick={() => navigate('/transactions')}
@@ -310,33 +336,36 @@ export default function Dashboard() {
                 >
                   <div className="flex items-center gap-3">
                     <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${
-                      transaction.type === 'payment' ? 'bg-accent-50 text-accent' : 'bg-red-50 text-error'
+                      isIncome ? 'bg-accent-50 text-accent' : transaction.type === 'payment' ? 'bg-gray-50 text-gray-400' : 'bg-red-50 text-error'
                     }`}>
                       {transaction.type === 'payment' ? '↓' : '↑'}
                     </div>
                     <div>
-                      <p className="font-medium text-gray-900 text-sm">{transaction.customerName}</p>
+                      <p className="font-medium text-gray-900 text-sm">{transaction.customerName || transaction.customerPhone || 'عميل'}</p>
                       <p className="text-xs text-gray-400">
                         {transaction.method === 'nfc' ? 'NFC' :
-                         transaction.method === 'qr' ? 'QR' : 'رقم الجوال'}
+                         transaction.method === 'qr' ? 'QR' :
+                         transaction.method === 'link' ? 'رابط دفع' : 'رقم الجوال'}
+                        {statusLabel && <span className="mr-1 text-warning">• {statusLabel}</span>}
                       </p>
                     </div>
                   </div>
                   <div className="text-left">
                     <p className={`font-bold font-numbers text-sm ${
-                      transaction.type === 'payment' ? 'text-accent' : 'text-error'
+                      isIncome ? 'text-accent' : transaction.type === 'payment' ? 'text-gray-400' : 'text-error'
                     }`}>
-                      {transaction.type === 'payment' ? '+' : '-'}{formatCurrency(transaction.amount)}
+                      {isIncome ? '+' : transaction.type === 'payment' ? '' : '-'}{formatCurrency(transaction.amount)}
                     </p>
                     <p className="text-xs text-gray-400">
-                      {new Date(transaction.createdAt).toLocaleTimeString('ar-SY', {
+                      {new Date(transaction.createdAt).toLocaleTimeString('ar-SY-u-nu-latn', {
                         hour: '2-digit',
                         minute: '2-digit'
                       })}
                     </p>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -387,7 +416,7 @@ export default function Dashboard() {
                     className="border border-gray-100 rounded-xl p-4 hover:border-primary-200 hover:shadow-sm transition-all duration-200"
                   >
                     <div className="flex items-center justify-between mb-2">
-                      <p className="font-medium text-gray-900 text-sm">{invoice.customerName}</p>
+                      <p className="font-medium text-gray-900 text-sm">{invoice.customerName || invoice.customerPhone}</p>
                       <span className={`text-xs font-medium px-2 py-1 rounded-lg ${statusColor}`}>
                         {statusText}
                       </span>

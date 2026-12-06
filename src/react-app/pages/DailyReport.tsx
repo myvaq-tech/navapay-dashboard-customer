@@ -4,19 +4,24 @@ import { Calendar, TrendingUp, DollarSign, Receipt, RefreshCw, Download, Chevron
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Button from '@/react-app/components/Button';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
-import { reportsService, DailyReport as DailyReportData } from '../services';
+import { reportsService, DailyReport as DailyReportData, getErrorMessage } from '../services';
+import { useToast } from '../contexts/ToastContext';
 
 export default function DailyReport() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [reportData, setReportData] = useState<DailyReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Largest completed payment of the day (from /merchant/reports/sales highestTransaction for the same day)
+  const [highestTransaction, setHighestTransaction] = useState<number | null>(null);
+  const { showToast } = useToast();
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateForApi = (date: Date) => {
-    return date.toISOString().split('T')[0];
+    // Local calendar date; toISOString() would shift to the previous day for timezones ahead of UTC
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   };
 
   useEffect(() => {
@@ -24,8 +29,13 @@ export default function DailyReport() {
       setIsLoading(true);
       try {
         const dateStr = formatDateForApi(selectedDate);
-        const data = await reportsService.getDailyReport(dateStr);
+        const [data, salesRange] = await Promise.all([
+          reportsService.getDailyReport(dateStr),
+          // Same day as a sales range (from day start to day end) to get highestTransaction
+          reportsService.getSalesReport(dateStr, dateStr),
+        ]);
         setReportData(data);
+        setHighestTransaction(salesRange.transactionsCount > 0 ? salesRange.highestTransaction ?? null : null);
       } catch (error) {
         console.error('Failed to fetch daily report:', error);
       } finally {
@@ -65,8 +75,13 @@ export default function DailyReport() {
     transactions: item.count
   })) || [];
 
-  // Payment methods - not provided by the daily report API yet, default to empty
-  const paymentMethods: Array<{ method: string; amount: number; count: number }> = [];
+  // Payment methods from the daily report (byPaymentMethod)
+  const paymentMethods: Array<{ method: string; amount: number; count: number }> = reportData?.paymentMethods || [];
+
+  // Peak / first / last hour from the hourly breakdown (the API gives hours, not exact times)
+  const activeHours = (reportData?.hourlyBreakdown || []).filter(h => h.count > 0);
+  const peakHour = activeHours.length ? activeHours.reduce((best, h) => (h.amount > best.amount ? h : best), activeHours[0]) : null;
+  const formatHourRange = (hour: number) => `${String(hour).padStart(2, '0')}:00 - ${String((hour + 1) % 24).padStart(2, '0')}:00`;
 
   // Top products - not provided by the daily report API yet, default to empty
   const topProducts: Array<{ name: string; quantity: number; sales: number }> = [];
@@ -86,7 +101,7 @@ export default function DailyReport() {
               <div>
                 <h1 className="text-3xl font-bold text-gray-900">التقرير اليومي</h1>
                 <p className="text-gray-500">
-                  {selectedDate.toLocaleDateString('ar-SY', {
+                  {selectedDate.toLocaleDateString('ar-SY-u-nu-latn', {
                     weekday: 'long',
                     year: 'numeric',
                     month: 'long',
@@ -131,6 +146,7 @@ export default function DailyReport() {
                     reportsService.downloadFile(result.data, result.filename, 'csv');
                   } catch (error) {
                     console.error('Failed to export:', error);
+                    showToast('error', getErrorMessage(error, 'فشل في تصدير التقرير'));
                   }
                 }}
               >
@@ -237,7 +253,7 @@ export default function DailyReport() {
               {paymentMethods.map((method, index) => (
                 <div key={method.method} className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index] }} />
+                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
                     <span className="text-sm text-gray-700">{method.method}</span>
                   </div>
                   <div className="text-left">
@@ -291,24 +307,23 @@ export default function DailyReport() {
 
               <div className="flex items-center justify-between p-4 bg-surface rounded-xl">
                 <span className="font-medium text-gray-900">ساعات الذروة</span>
-                <p className="font-bold text-gray-900">12:00 - 14:00</p>
+                <p className="font-bold text-gray-900 font-numbers">{peakHour ? formatHourRange(peakHour.hour) : '-'}</p>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-surface rounded-xl">
                 <span className="font-medium text-gray-900">أول عملية</span>
-                <p className="font-bold text-gray-900">08:15 صباحاً</p>
+                <p className="font-bold text-gray-900 font-numbers">{activeHours.length ? formatHourRange(activeHours[0].hour) : '-'}</p>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-surface rounded-xl">
                 <span className="font-medium text-gray-900">آخر عملية</span>
-                <p className="font-bold text-gray-900">21:45 مساءً</p>
+                <p className="font-bold text-gray-900 font-numbers">{activeHours.length ? formatHourRange(activeHours[activeHours.length - 1].hour) : '-'}</p>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-accent-50 rounded-xl">
                 <span className="font-medium text-gray-900">أكبر عملية</span>
-                <p className="font-bold text-accent-700 font-numbers">
-                  {formatCurrency(125000)}
-                </p>
+                {/* من تقرير المبيعات لنفس اليوم (highestTransaction) */}
+                <p className="font-bold text-accent-700 font-numbers">{highestTransaction !== null ? formatCurrency(highestTransaction) : '-'}</p>
               </div>
             </div>
           </div>

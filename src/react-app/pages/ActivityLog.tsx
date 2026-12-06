@@ -41,6 +41,44 @@ const translateAction = (action: string): string => {
     card_created: 'إنشاء بطاقة',
     card_frozen: 'تجميد بطاقة',
     pos_payment: 'دفعة نقطة بيع',
+    // Backend AuditAction values (uppercase)
+    LOGIN_SUCCESS: 'تسجيل دخول',
+    LOGIN_FAILED: 'محاولة دخول فاشلة',
+    LOGOUT: 'تسجيل خروج',
+    OTP_REQUESTED: 'طلب رمز تحقق',
+    OTP_VERIFIED: 'تأكيد رمز التحقق',
+    OTP_FAILED: 'فشل رمز التحقق',
+    PIN_VERIFIED: 'تأكيد رمز PIN',
+    PIN_FAILED: 'رمز PIN خاطئ',
+    PIN_LOCKED: 'قفل رمز PIN',
+    DEVICE_REGISTERED: 'إضافة جهاز جديد',
+    DEVICE_REMOVED: 'إزالة جهاز',
+    TRANSFER_INITIATED: 'بدء تحويل',
+    TRANSFER_COMPLETED: 'تحويل مكتمل',
+    TRANSFER_FAILED: 'تحويل فاشل',
+    PAYMENT_INITIATED: 'بدء دفعة',
+    PAYMENT_COMPLETED: 'دفعة مكتملة',
+    PAYMENT_FAILED: 'دفعة فاشلة',
+    REFUND_INITIATED: 'بدء استرداد',
+    REFUND_COMPLETED: 'استرداد مكتمل',
+    TOPUP_COMPLETED: 'شحن رصيد مكتمل',
+    WITHDRAWAL_COMPLETED: 'سحب مكتمل',
+    WALLET_CREATED: 'إنشاء محفظة',
+    WALLET_FROZEN: 'تجميد المحفظة',
+    WALLET_CLOSED: 'إغلاق المحفظة',
+    KYC_SUBMITTED: 'تقديم طلب KYC',
+    KYC_APPROVED: 'قبول طلب KYC',
+    KYC_REJECTED: 'رفض طلب KYC',
+    LIMIT_CHANGED: 'تغيير الحدود',
+    SETTINGS_UPDATED: 'تحديث الإعدادات',
+    PASSWORD_CHANGED: 'تغيير كلمة المرور',
+    TOTP_ENABLED: 'تفعيل المصادقة الثنائية',
+    TOTP_DISABLED: 'تعطيل المصادقة الثنائية',
+    API_KEY_CREATED: 'إنشاء مفتاح API',
+    API_KEY_REVOKED: 'إلغاء مفتاح API',
+    SESSION_TERMINATED: 'إنهاء جلسة',
+    FRAUD_ALERT: 'تنبيه احتيال',
+    FRAUD_BLOCKED: 'حظر عملية مشبوهة',
   };
   return translations[action] || action;
 };
@@ -59,19 +97,24 @@ export default function ActivityLog() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [loadError, setLoadError] = useState(false);
 
   const fetchActivity = async (p: number) => {
     setLoading(true);
+    setLoadError(false);
     try {
-      const res = await api.get<ActivityResponse>('/users/activity', { page: p, limit: 30 });
-      if (res && res.activities) {
+      // Backend responses are wrapped { success, data }; keep the unwrapped shape as a fallback
+      const raw = await api.get<ActivityResponse | ActivityItem[] | { success?: boolean; data?: ActivityResponse | ActivityItem[] }>('/users/activity', { page: p, limit: 30 });
+      const res = raw && !Array.isArray(raw) && 'data' in raw && raw.data ? raw.data : raw;
+      if (res && !Array.isArray(res) && 'activities' in res && res.activities) {
         setActivities(res.activities);
         setTotalPages(res.pagination?.totalPages || 1);
       } else if (Array.isArray(res)) {
         setActivities(res);
       }
     } catch {
-      // Silent
+      // Endpoint unavailable: show an error state instead of an empty log
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -82,8 +125,8 @@ export default function ActivityLog() {
   const formatDate = (iso: string) => {
     const d = new Date(iso);
     return {
-      date: d.toLocaleDateString('ar-SY', { year: 'numeric', month: 'short', day: 'numeric' }),
-      time: d.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }),
+      date: d.toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' }),
+      time: d.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' }),
     };
   };
 
@@ -117,7 +160,7 @@ export default function ActivityLog() {
         ) : activities.length === 0 ? (
           <div className="glass-card rounded-xl p-12 text-center">
             <Activity className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500">لا توجد أنشطة مسجلة</p>
+            <p className="text-gray-500">{loadError ? 'تعذر تحميل سجل النشاط، حاول مرة أخرى لاحقاً' : 'لا توجد أنشطة مسجلة'}</p>
           </div>
         ) : (
           <div className="glass-card rounded-xl overflow-hidden">

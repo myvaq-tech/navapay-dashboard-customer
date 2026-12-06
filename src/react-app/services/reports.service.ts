@@ -10,6 +10,11 @@ export interface SalesReport {
   transactionsCount: number;
   averageTransaction: number;
   salesByMethod: Record<string, number>;
+  /** Real transaction count per method (same keys as salesByMethod) */
+  countByMethod?: Record<string, number>;
+  /** Largest / smallest completed payment in the range (backend highestTransaction / lowestTransaction) */
+  highestTransaction?: number;
+  lowestTransaction?: number;
   salesByDay: Array<{
     date: string;
     amount: number;
@@ -25,6 +30,11 @@ export interface DailyReport {
   netSales: number;
   hourlyBreakdown: Array<{
     hour: number;
+    amount: number;
+    count: number;
+  }>;
+  paymentMethods?: Array<{
+    method: string;
     amount: number;
     count: number;
   }>;
@@ -79,16 +89,31 @@ export const reportsService = {
    */
   async getSalesReport(from: string, to: string): Promise<SalesReport> {
     try {
-      const response = await api.get<ApiResponse<SalesReport>>('/merchant/reports/sales', { from, to });
+      // `to` is end-of-day so the selected last day (today) is included (the backend compares created_at <= to)
+      const response = await api.get<ApiResponse<SalesReport>>('/merchant/reports/sales', {
+        from,
+        to: to && to.length === 10 ? `${to}T23:59:59.999Z` : to,
+      });
       if (response.success && response.data) {
-        // Backend: amounts as strings, byPaymentMethod as an array, no salesByDay
+        // Backend: amounts as strings, byPaymentMethod as an array, byDay[{ day: 'YYYY-MM-DD', amount, count }] (days with sales only)
         const raw = response.data as unknown as {
           totalSales: string | number;
           transactionsCount: number;
           averageTransaction: string | number;
+          highestTransaction?: string | number;
+          lowestTransaction?: string | number;
           byPaymentMethod?: Array<{ method: string; amount: string | number; count: number }>;
+          byDay?: Array<{ day: string; amount: string | number; count: number }>;
         };
         const methodKey: Record<string, string> = { qr_code: 'qr', wallet: 'phone' };
+        // One entry per calendar day in the range (zero when no sales) so the chart, table and daily average cover the whole period
+        const salesByDay: SalesReport['salesByDay'] = [];
+        const byDay = new Map((raw.byDay || []).map(d => [d.day, d]));
+        for (let d = new Date(`${from.slice(0, 10)}T00:00:00Z`); d <= new Date(`${to.slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
+          const key = d.toISOString().slice(0, 10);
+          const found = byDay.get(key);
+          salesByDay.push({ date: key, amount: Number(found?.amount || 0), count: Number(found?.count || 0) });
+        }
         return {
           totalSales: Number(raw.totalSales) || 0,
           transactionsCount: Number(raw.transactionsCount) || 0,
@@ -98,7 +123,14 @@ export const reportsService = {
             acc[key] = (acc[key] || 0) + Number(m.amount);
             return acc;
           }, {}),
-          salesByDay: response.data.salesByDay || [],
+          countByMethod: (raw.byPaymentMethod || []).reduce<Record<string, number>>((acc, m) => {
+            const key = methodKey[m.method] || m.method;
+            acc[key] = (acc[key] || 0) + (Number(m.count) || 0);
+            return acc;
+          }, {}),
+          highestTransaction: Number(raw.highestTransaction) || 0,
+          lowestTransaction: Number(raw.lowestTransaction) || 0,
+          salesByDay,
         };
       }
     } catch {
@@ -115,20 +147,28 @@ export const reportsService = {
       const params = date ? { date } : {};
       const response = await api.get<ApiResponse<DailyReport>>('/merchant/reports/daily', params);
       if (response.success && response.data) {
-        // Backend: { date, totalSales (string), transactionsCount, byHour[] }; no refunds/net data
+        // Backend: { date, totalSales (string), transactionsCount, byHour[], byPaymentMethod[] }; no refunds data
         const raw = response.data as unknown as {
           date: string;
           totalSales: string | number;
           transactionsCount: number;
           byHour?: Array<{ hour: number; amount: string | number; count: number }>;
+          byPaymentMethod?: Array<{ method: string; amount: string | number; count: number }>;
         };
+        const methodLabel: Record<string, string> = { nfc: 'NFC', qr_code: 'QR Code', wallet: 'رقم الجوال', link: 'رابط دفع' };
         return {
           date: raw.date,
           sales: Number(raw.totalSales) || 0,
           transactions: Number(raw.transactionsCount) || 0,
           refunds: 0,
-          netSales: 0,
+          // No refunds data from the backend, so net revenue equals sales
+          netSales: Number(raw.totalSales) || 0,
           hourlyBreakdown: (raw.byHour || []).map(h => ({ hour: Number(h.hour), amount: Number(h.amount), count: Number(h.count) })),
+          paymentMethods: (raw.byPaymentMethod || []).map(m => ({
+            method: methodLabel[m.method] || m.method,
+            amount: Number(m.amount) || 0,
+            count: Number(m.count) || 0,
+          })),
         };
       }
     } catch {
@@ -205,7 +245,7 @@ export const reportsService = {
         // One entry per month (Jan..Dec) so the page's month labels (by index) line up
         const monthlyBreakdown = Array.from({ length: 12 }, (_, i) => {
           const found = (raw.byMonth || []).find(mm => Number(mm.month) === i + 1);
-          return { month: new Date(y, i, 1).toLocaleDateString('ar-SY', { month: 'long' }), amount: Number(found?.amount || 0), count: Number(found?.count || 0) };
+          return { month: new Date(y, i, 1).toLocaleDateString('ar-SY-u-nu-latn', { month: 'long' }), amount: Number(found?.amount || 0), count: Number(found?.count || 0) };
         });
         const totalSales = Number(raw.totalSales) || 0;
         const elapsedMonths = y === now.getFullYear() ? now.getMonth() + 1 : 12;

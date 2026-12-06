@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Plus, Copy, QrCode, Link as LinkIcon, X, Loader2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
-import { paymentLinksService, PaymentLink, CreatePaymentLinkDto, toAbsoluteApiUrl } from '../services';
+import { paymentLinksService, PaymentLink, CreatePaymentLinkDto, toAbsoluteApiUrl, getErrorMessage } from '../services';
 import { useToast } from '@/react-app/contexts/ToastContext';
 
 export default function PaymentLinks() {
@@ -12,37 +12,39 @@ export default function PaymentLinks() {
   const [paymentLinks, setPaymentLinks] = useState<PaymentLink[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const fetchPaymentLinks = async () => {
+  const fetchPaymentLinks = useCallback(async () => {
     setIsLoading(true);
     try {
       const response = await paymentLinksService.list({ limit: 100 });
       setPaymentLinks(response.data || []);
     } catch (error) {
       console.error('Failed to fetch payment links:', error);
+      showToast('error', getErrorMessage(error, 'فشل في تحميل روابط الدفع'));
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchPaymentLinks();
-  }, []);
+  }, [fetchPaymentLinks]);
 
   const formatCurrency = (amount: number | 'open') => {
     if (amount === 'open') return 'مبلغ مفتوح';
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('ar-SY', { year: 'numeric', month: 'short', day: 'numeric' });
+    return date.toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' });
   };
 
   const getStatusBadge = (status: PaymentLink['status']) => {
     const badges = {
       active: { text: 'نشط', class: 'bg-accent-50 text-accent-700' },
       disabled: { text: 'معطل', class: 'bg-gray-100 text-gray-500' },
-      expired: { text: 'منتهي', class: 'bg-error/10 text-error' }
+      expired: { text: 'منتهي', class: 'bg-error/10 text-error' },
+      paid: { text: 'مدفوع', class: 'bg-accent-50 text-accent-700' }
     };
     return badges[status];
   };
@@ -129,11 +131,12 @@ export default function PaymentLinks() {
                     <button
                       onClick={async () => {
                         try {
+                          // Cancels the link (POST /merchant/invoices/:id/cancel); paid or cancelled links are rejected
                           await paymentLinksService.delete(link.id);
-                          showToast('success', 'تم حذف الرابط');
+                          showToast('success', 'تم إلغاء الرابط');
                           fetchPaymentLinks();
-                        } catch {
-                          showToast('error', 'فشل في حذف الرابط');
+                        } catch (error) {
+                          showToast('error', getErrorMessage(error, 'فشل في حذف الرابط'), 6000);
                         }
                       }}
                       className="p-2 hover:bg-red-50 rounded-xl transition-colors"
@@ -213,8 +216,8 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
       };
       await paymentLinksService.create(data);
       onSuccess();
-    } catch {
-      showToast('error', 'فشل في إنشاء رابط الدفع');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء رابط الدفع'), 6000);
     } finally {
       setIsSubmitting(false);
     }

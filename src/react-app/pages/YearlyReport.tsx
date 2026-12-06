@@ -4,28 +4,42 @@ import { Calendar, TrendingUp, Download, ChevronLeft, ChevronRight } from 'lucid
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import Button from '@/react-app/components/Button';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
-import { reportsService, YearlyReport as YearlyReportData } from '../services';
+import { reportsService, YearlyReport as YearlyReportData, getErrorMessage } from '../services';
+import { useToast } from '../contexts/ToastContext';
 
 export default function YearlyReport() {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [reportData, setReportData] = useState<YearlyReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Previous year's report: growth rate, Q1-vs-last-Q4 growth and the year comparison chart
+  const [previousData, setPreviousData] = useState<YearlyReportData | null>(null);
+  const { showToast } = useToast();
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
-  const months = [
-    'يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو',
-    'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'
-  ];
+  // Same 'ar-SY-u-nu-latn' month names the service uses for bestMonth, so labels match everywhere
+  const months = Array.from({ length: 12 }, (_, i) =>
+    new Date(2000, i, 1).toLocaleDateString('ar-SY-u-nu-latn', { month: 'long' })
+  );
+
+  // Percentage change, rounded to one decimal; 0 → positive counts as +100%
+  const percentChange = (current: number, previous: number) => {
+    if (previous > 0) return Math.round(((current - previous) / previous) * 1000) / 10;
+    return current > 0 ? 100 : 0;
+  };
 
   useEffect(() => {
     const fetchReport = async () => {
       setIsLoading(true);
       try {
-        const data = await reportsService.getYearlyReport(selectedYear);
+        const [data, prev] = await Promise.all([
+          reportsService.getYearlyReport(selectedYear),
+          reportsService.getYearlyReport(selectedYear - 1),
+        ]);
         setReportData(data);
+        setPreviousData(prev);
       } catch (error) {
         console.error('Failed to fetch yearly report:', error);
       } finally {
@@ -52,7 +66,8 @@ export default function YearlyReport() {
     totalTransactions: reportData?.totalTransactions || 0,
     averageTransaction: reportData?.totalTransactions ? (reportData?.totalSales || 0) / reportData.totalTransactions : 0,
     averageMonthly: reportData?.averageMonthly || 0,
-    growthRate: reportData?.growthRate || 0,
+    // Growth vs the previous year (the backend yearly report has no growth field)
+    growthRate: previousData ? percentChange(reportData?.totalSales || 0, previousData.totalSales || 0) : reportData?.growthRate || 0,
     bestMonth: reportData?.bestMonth?.month || '',
     bestMonthSales: reportData?.bestMonth?.amount || 0
   };
@@ -72,16 +87,21 @@ export default function YearlyReport() {
   // Quarterly data - derived from monthly breakdown
   const quarterlyData: Array<{ quarter: string; sales: number; transactions: number; growth: number }> = (() => {
     const quarters = ['الربع الأول', 'الربع الثاني', 'الربع الثالث', 'الربع الرابع'];
+    const quarterSales = (breakdown: Array<{ amount: number }> | undefined, qi: number) =>
+      (breakdown || []).slice(qi * 3, qi * 3 + 3).reduce((sum, m) => sum + m.amount, 0);
     return quarters.map((quarter, qi) => {
       const qMonths = monthlyData.slice(qi * 3, qi * 3 + 3);
       const sales = qMonths.reduce((sum, m) => sum + m.sales, 0);
       const transactions = qMonths.reduce((sum, m) => sum + m.transactions, 0);
-      return { quarter, sales, transactions, growth: 0 };
+      // Growth vs the previous quarter (Q1 vs last year's Q4)
+      const previousSales = qi === 0 ? quarterSales(previousData?.monthlyBreakdown, 3) : quarterSales(reportData?.monthlyBreakdown, qi - 1);
+      return { quarter, sales, transactions, growth: percentChange(sales, previousSales) };
     });
   })();
 
-  // Year comparison - not provided by the yearly report API yet, default to current year only
+  // Year comparison: previous year (already fetched for the growth rate) and the selected year
   const yearComparison: Array<{ year: number; sales: number }> = [
+    ...(previousData ? [{ year: selectedYear - 1, sales: previousData.totalSales || 0 }] : []),
     { year: selectedYear, sales: yearlyStats.totalSales },
   ];
 
@@ -133,6 +153,7 @@ export default function YearlyReport() {
                     reportsService.downloadFile(result.data, result.filename, 'csv');
                   } catch (error) {
                     console.error('Failed to export:', error);
+                    showToast('error', getErrorMessage(error, 'فشل في تصدير التقرير'));
                   }
                 }}
               >
@@ -153,7 +174,7 @@ export default function YearlyReport() {
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(yearlyStats.totalSales)}</p>
             <div className="flex items-center gap-1 text-sm">
               <TrendingUp size={16} />
-              <span>+{yearlyStats.growthRate}% عن العام الماضي</span>
+              <span>{yearlyStats.growthRate >= 0 ? '+' : ''}{yearlyStats.growthRate}% عن العام الماضي</span>
             </div>
           </div>
 
@@ -226,7 +247,7 @@ export default function YearlyReport() {
                       quarter.growth > 25 ? 'bg-accent-50 text-accent-700' : 'bg-gray-200 text-gray-700'
                     }`}>
                       <TrendingUp size={14} />
-                      <span className="text-xs font-bold">+{quarter.growth}%</span>
+                      <span className="text-xs font-bold">{quarter.growth >= 0 ? '+' : ''}{quarter.growth}%</span>
                     </div>
                   </div>
                   <p className="text-2xl font-bold text-gray-900 font-numbers mb-1">

@@ -6,7 +6,7 @@ import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
-import { employeesService, transactionsService, Employee, Transaction } from '../services';
+import { employeesService, transactionsService, branchesService, Employee, Transaction, EMPLOYEE_PERMISSIONS, getErrorMessage } from '../services';
 
 export default function EmployeeDetails() {
   const { id } = useParams<{ id: string }>();
@@ -32,7 +32,16 @@ export default function EmployeeDetails() {
           transactionsService.list({ employeeId: id, limit: 50 })
         ]);
 
-        setEmployee(employeeData);
+        // The backend returns branchId only; resolve the branch name for the "الفرع" card
+        let branchName = employeeData.branchName;
+        if (!branchName && employeeData.branchId) {
+          try {
+            branchName = (await branchesService.getById(employeeData.branchId)).name;
+          } catch {
+            // Branch not reachable: keep "غير محدد"
+          }
+        }
+        setEmployee({ ...employeeData, branchName });
         setEmployeeTransactions(transactionsData.data || []);
       } catch (error) {
         console.error('Failed to fetch employee data:', error);
@@ -69,11 +78,11 @@ export default function EmployeeDetails() {
   }
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('ar-SY', {
+    return new Date(dateString).toLocaleDateString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
@@ -83,13 +92,14 @@ export default function EmployeeDetails() {
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { month: 'short', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
   const getRoleBadge = (role: Employee['role']) => {
     const badges: Record<string, { text: string; class: string }> = {
+      owner: { text: 'مالك', class: 'bg-purple-100 text-purple-700' },
       admin: { text: 'مدير', class: 'bg-red-100 text-red-700' },
       manager: { text: 'مشرف', class: 'bg-primary-100 text-primary-700' },
       cashier: { text: 'كاشير', class: 'bg-accent-100 text-accent-700' },
@@ -105,6 +115,14 @@ export default function EmployeeDetails() {
   };
 
   const roleBadge = getRoleBadge(employee.role);
+
+  // Permission cards: use the employee's real permissions (GET /merchant/employees/:id) when present,
+  // otherwise fall back to the role table
+  const hasPermissionList = Array.isArray(employee.permissions) && employee.permissions.length > 0;
+  const isGranted = (permission: string, roles: string[]) =>
+    hasPermissionList
+      ? employee.permissions.includes(permission)
+      : employee.role === 'owner' || roles.includes(employee.role);
   const statusBadge = getStatusBadge(employee.isActive);
 
   // Calculate stats
@@ -170,10 +188,15 @@ export default function EmployeeDetails() {
                   leftIcon={<Lock size={20} />}
                   onClick={async () => {
                     try {
-                      const updated = await employeesService.toggleActive(employee.id, !employee.isActive);
-                      setEmployee(updated);
+                      // POST /:id/suspend | /:id/activate (backend refuses to suspend the owner)
+                      const updated = employee.isActive
+                        ? await employeesService.suspend(employee.id)
+                        : await employeesService.activate(employee.id);
+                      setEmployee({ ...employee, ...updated, permissions: employee.permissions, branchName: employee.branchName });
+                      showToast('success', updated.isActive ? 'تم تفعيل الحساب' : 'تم تعليق الحساب');
                     } catch (error) {
                       console.error('Failed to toggle status:', error);
+                      showToast('error', getErrorMessage(error, employee.isActive ? 'فشل في تعليق الحساب' : 'فشل في تفعيل الحساب'));
                     }
                   }}
                 >
@@ -245,42 +268,42 @@ export default function EmployeeDetails() {
             <PermissionCard
               title="معالجة المدفوعات"
               description="استقبال الدفعات من العملاء عبر NFC و QR"
-              granted={['cashier', 'manager', 'admin'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.PAYMENTS_ACCEPT, ['cashier', 'manager', 'admin'])}
             />
             <PermissionCard
               title="إصدار الفواتير"
               description="إنشاء وتعديل فواتير البيع للعملاء"
-              granted={['cashier', 'manager', 'admin', 'accountant'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.INVOICES_CREATE, ['cashier', 'manager', 'admin', 'accountant'])}
             />
             <PermissionCard
               title="معالجة الاسترجاعات"
               description="إجراء عمليات استرجاع الأموال للعملاء"
-              granted={['manager', 'admin'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.PAYMENTS_REFUND, ['manager', 'admin'])}
             />
             <PermissionCard
               title="عرض التقارير"
               description="الوصول إلى تقارير المبيعات والإحصائيات"
-              granted={['manager', 'admin', 'accountant'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.REPORTS_VIEW, ['manager', 'admin', 'accountant'])}
             />
             <PermissionCard
               title="إدارة الموظفين"
               description="إضافة وتعديل وحذف حسابات الموظفين"
-              granted={['admin'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.EMPLOYEES_MANAGE, ['admin'])}
             />
             <PermissionCard
               title="إدارة الفروع"
               description="إنشاء وتعديل معلومات الفروع"
-              granted={['admin'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.BRANCHES_MANAGE, ['admin'])}
             />
             <PermissionCard
               title="إدارة الإعدادات"
               description="تعديل إعدادات المتجر والحساب"
-              granted={['admin'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.SETTINGS_MANAGE, ['admin'])}
             />
             <PermissionCard
               title="الدفعات الجماعية"
               description="إنشاء دفعات جماعية للرواتب والموردين"
-              granted={['admin', 'accountant'].includes(employee.role)}
+              granted={isGranted(EMPLOYEE_PERMISSIONS.BULK_CREATE, ['admin', 'accountant'])}
             />
           </div>
         </div>
@@ -443,7 +466,8 @@ export default function EmployeeDetails() {
                 if (editName && editName !== employee.name) {
                   try {
                     const updated = await employeesService.update(employee.id, { name: editName });
-                    setEmployee(updated);
+                    // PUT returns the employee without permissions / branch name: keep the ones already shown
+                    setEmployee({ ...employee, ...updated, permissions: employee.permissions, branchName: employee.branchName });
                     showToast('success', 'تم تحديث اسم الموظف بنجاح');
                   } catch {
                     showToast('error', 'فشل في تحديث اسم الموظف');
@@ -471,30 +495,30 @@ export default function EmployeeDetails() {
                 <X size={20} className="text-gray-500" />
               </button>
             </div>
-            <p className="text-sm text-gray-500 mb-3">أدخل رقم PIN الجديد (4 أرقام)</p>
+            <p className="text-sm text-gray-500 mb-3">أدخل رقم PIN الجديد (4 - 6 أرقام)</p>
             <input
               type="password"
               value={newPin}
-              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
               className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary mb-4 text-center text-2xl tracking-[0.5em] font-mono"
               placeholder="----"
-              maxLength={4}
+              maxLength={6}
               dir="ltr"
             />
             <div className="flex gap-3">
               <Button fullWidth onClick={async () => {
-                if (!/^\d{4}$/.test(newPin)) {
-                  showToast('error', 'يجب أن يكون PIN مكوناً من 4 أرقام');
+                if (!/^\d{4,6}$/.test(newPin)) {
+                  showToast('error', 'يجب أن يكون PIN مكوناً من 4 إلى 6 أرقام');
                   return;
                 }
                 try {
                   await employeesService.resetPin(employee.id, newPin);
                   showToast('success', 'تم تغيير رقم PIN بنجاح');
                   setIsChangePinOpen(false);
-                } catch {
-                  showToast('error', 'فشل في تغيير رقم PIN');
+                } catch (error) {
+                  showToast('error', getErrorMessage(error, 'فشل في تغيير رقم PIN'));
                 }
-              }} disabled={newPin.length !== 4}>
+              }} disabled={newPin.length < 4 || newPin.length > 6}>
                 تغيير PIN
               </Button>
               <Button variant="outline" fullWidth onClick={() => setIsChangePinOpen(false)}>
@@ -548,6 +572,7 @@ function PermissionCard({ title, description, granted }: { title: string; descri
 }
 
 function EditPermissionsModal({ employee, onClose, onSave }: { employee: Employee; onClose: () => void; onSave: (updated: Employee) => void }) {
+  const { showToast } = useToast();
   const [selectedRole, setSelectedRole] = useState(employee.role);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -582,10 +607,19 @@ function EditPermissionsModal({ employee, onClose, onSave }: { employee: Employe
     setIsSaving(true);
     try {
       const updated = await employeesService.update(employee.id, { role: selectedRole });
-      onSave(updated);
+      // Re-read the employee so the permission cards reflect the stored permissions (PUT returns none)
+      let fresh: Employee = { ...employee, ...updated, permissions: employee.permissions };
+      try {
+        fresh = await employeesService.getById(employee.id);
+      } catch {
+        // Keep the PUT result
+      }
+      onSave({ ...fresh, branchName: employee.branchName });
+      showToast('success', 'تم تحديث الدور بنجاح');
       onClose();
     } catch (error) {
       console.error('Failed to update role:', error);
+      showToast('error', getErrorMessage(error, 'فشل في تحديث الدور'));
     } finally {
       setIsSaving(false);
     }
@@ -652,12 +686,12 @@ function EditPermissionsModal({ employee, onClose, onSave }: { employee: Employe
 
 function TransactionDetailsModal({ transaction, onClose }: { transaction: Transaction; onClose: () => void }) {
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleString('ar-SY', {
+    return date.toLocaleString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',

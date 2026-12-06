@@ -4,15 +4,19 @@ import { Calendar, TrendingUp, TrendingDown, Download, ChevronLeft, ChevronRight
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import Button from '@/react-app/components/Button';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
-import { reportsService, MonthlyReport as MonthlyReportData } from '../services';
+import { reportsService, MonthlyReport as MonthlyReportData, getErrorMessage } from '../services';
+import { useToast } from '../contexts/ToastContext';
 
 export default function MonthlyReport() {
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [reportData, setReportData] = useState<MonthlyReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Previous month's report, used for "مقارنة مع الشهر الماضي"
+  const [previousData, setPreviousData] = useState<MonthlyReportData | null>(null);
+  const { showToast } = useToast();
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   useEffect(() => {
@@ -21,8 +25,14 @@ export default function MonthlyReport() {
       try {
         const month = selectedMonth.getMonth() + 1;
         const year = selectedMonth.getFullYear();
-        const data = await reportsService.getMonthlyReport(month, year);
+        const prevMonth = month === 1 ? 12 : month - 1;
+        const prevYear = month === 1 ? year - 1 : year;
+        const [data, prev] = await Promise.all([
+          reportsService.getMonthlyReport(month, year),
+          reportsService.getMonthlyReport(prevMonth, prevYear),
+        ]);
         setReportData(data);
+        setPreviousData(prev);
       } catch (error) {
         console.error('Failed to fetch monthly report:', error);
       } finally {
@@ -48,7 +58,7 @@ export default function MonthlyReport() {
   const isCurrentMonth = selectedMonth.getMonth() === new Date().getMonth() &&
                          selectedMonth.getFullYear() === new Date().getFullYear();
 
-  const monthName = selectedMonth.toLocaleDateString('ar-SY', { month: 'long', year: 'numeric' });
+  const monthName = selectedMonth.toLocaleDateString('ar-SY-u-nu-latn', { month: 'long', year: 'numeric' });
 
   // Prepare data from API response
   const monthlyStats = {
@@ -83,8 +93,19 @@ export default function MonthlyReport() {
   // Category breakdown - not provided by the monthly report API yet, default to empty
   const categoryBreakdown: Array<{ category: string; sales: number; percentage: number }> = [];
 
-  // Comparison data - not provided by the monthly report API yet, default to empty
-  const comparisonData: Array<{ metric: string; current: number; previous: number }> = [];
+  // Comparison with the previous month (second /merchant/reports/monthly call)
+  const comparisonData: Array<{ metric: string; current: number; previous: number; isCurrency?: boolean }> = previousData
+    ? [
+        { metric: 'إجمالي المبيعات', current: monthlyStats.totalSales, previous: previousData.totalSales || 0, isCurrency: true },
+        { metric: 'عدد العمليات', current: monthlyStats.totalTransactions, previous: previousData.totalTransactions || 0 },
+        {
+          metric: 'متوسط العملية',
+          current: monthlyStats.averageTransaction,
+          previous: previousData.totalTransactions ? (previousData.totalSales || 0) / previousData.totalTransactions : 0,
+          isCurrency: true,
+        },
+      ]
+    : [];
 
   return (
     <>
@@ -130,12 +151,15 @@ export default function MonthlyReport() {
                   try {
                     const year = selectedMonth.getFullYear();
                     const month = selectedMonth.getMonth();
-                    const from = new Date(year, month, 1).toISOString().split('T')[0];
-                    const to = new Date(year, month + 1, 0).toISOString().split('T')[0];
+                    // Local calendar dates; toISOString() would shift to the previous day for timezones ahead of UTC
+                    const pad = (n: number) => String(n).padStart(2, '0');
+                    const from = `${year}-${pad(month + 1)}-01`;
+                    const to = `${year}-${pad(month + 1)}-${pad(new Date(year, month + 1, 0).getDate())}`;
                     const result = await reportsService.exportTransactions({ from, to, format: 'csv' });
                     reportsService.downloadFile(result.data, result.filename, 'csv');
                   } catch (error) {
                     console.error('Failed to export:', error);
+                    showToast('error', getErrorMessage(error, 'فشل في تصدير التقرير'));
                   }
                 }}
               >
@@ -175,7 +199,7 @@ export default function MonthlyReport() {
               {formatCurrency(reportData?.bestDay?.amount || 0)}
             </p>
             <p className="text-xs text-white/80">
-              {reportData?.bestDay?.date ? new Date(reportData.bestDay.date).toLocaleDateString('ar-SY') : '-'}
+              {reportData?.bestDay?.date ? new Date(reportData.bestDay.date).toLocaleDateString('ar-SY-u-nu-latn') : '-'}
             </p>
           </div>
         </div>
@@ -222,7 +246,7 @@ export default function MonthlyReport() {
             <h2 className="text-xl font-bold text-gray-900 mb-6">مقارنة الأسابيع</h2>
             <div className="space-y-4">
               {weeklyData.map((week) => {
-                const percentage = (week.sales / monthlyStats.totalSales) * 100;
+                const percentage = monthlyStats.totalSales > 0 ? (week.sales / monthlyStats.totalSales) * 100 : 0;
                 return (
                   <div key={week.week}>
                     <div className="flex items-center justify-between mb-2">
@@ -282,7 +306,8 @@ export default function MonthlyReport() {
             <div className="space-y-6">
               {comparisonData.map((item) => {
                 const change = item.current - item.previous;
-                const changePercentage = ((change / item.previous) * 100).toFixed(1);
+                // Guard against division by zero when the previous month had no data
+                const changePercentage = (item.previous !== 0 ? (change / item.previous) * 100 : item.current > 0 ? 100 : 0).toFixed(1);
                 const isPositive = change > 0;
 
                 return (
@@ -291,12 +316,12 @@ export default function MonthlyReport() {
                     <div className="flex items-end justify-between">
                       <div>
                         <p className="text-2xl font-bold text-gray-900 font-numbers mb-1">
-                          {typeof item.current === 'number' && item.current > 1000
+                          {item.isCurrency || (typeof item.current === 'number' && item.current > 1000)
                             ? formatCurrency(item.current)
                             : item.current}
                         </p>
                         <p className="text-sm text-gray-500 font-numbers">
-                          الشهر الماضي: {typeof item.previous === 'number' && item.previous > 1000
+                          الشهر الماضي: {item.isCurrency || (typeof item.previous === 'number' && item.previous > 1000)
                             ? formatCurrency(item.previous)
                             : item.previous}
                         </p>

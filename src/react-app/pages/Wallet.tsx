@@ -48,14 +48,14 @@ export default function Wallet() {
   }, [showToast]);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { month: 'short', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
@@ -65,8 +65,8 @@ export default function Wallet() {
       setBankAccounts([...bankAccounts, newAccount]);
       setShowAddAccountModal(false);
       showToast('success', 'تم إضافة الحساب البنكي بنجاح');
-    } catch {
-      showToast('error', 'فشل في إضافة الحساب البنكي');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إضافة الحساب البنكي'), 6000);
     }
   };
 
@@ -261,7 +261,7 @@ export default function Wallet() {
 
       {showWithdrawModal && (
         <WithdrawModal
-          balance={balance}
+          balance={wallet?.availableBalance ?? balance}
           bankAccounts={bankAccounts}
           onClose={() => setShowWithdrawModal(false)}
           onSubmit={handleWithdraw}
@@ -302,7 +302,7 @@ function WithdrawModal({
   const [selectedAccount, setSelectedAccount] = useState(bankAccounts[0]?.id || '');
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const handleSubmit = async () => {
@@ -483,6 +483,12 @@ function AddAccountModal({
   const [bankName, setBankName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountHolder, setAccountHolder] = useState('');
+  // قائمة البنوك من GET /banking/banks؛ القائمة الثابتة أدناه احتياطية إذا تعذّر التحميل
+  const [supportedBanks, setSupportedBanks] = useState<Array<{ code: string; name: string }>>([]);
+
+  useEffect(() => {
+    walletService.getSupportedBanks().then(setSupportedBanks).catch(() => setSupportedBanks([]));
+  }, []);
 
   const handleSubmit = async () => {
     await withLoading(onSubmit({ bankCode, bankName, accountNumber, accountHolder }));
@@ -509,9 +515,17 @@ function AddAccountModal({
               className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 transition-all"
             >
               <option value="">اختر البنك</option>
-              <option value="cbs">المصرف التجاري السوري</option>
-              <option value="bsib">بنك سورية الدولي الإسلامي</option>
-              <option value="bemo">بنك بيمو السعودي الفرنسي</option>
+              {supportedBanks.length > 0 ? (
+                supportedBanks.map(bank => (
+                  <option key={bank.code} value={bank.code}>{bank.name}</option>
+                ))
+              ) : (
+                <>
+                  <option value="cbs">المصرف التجاري السوري</option>
+                  <option value="bsib">بنك سورية الدولي الإسلامي</option>
+                  <option value="bemo">بنك بيمو السعودي الفرنسي</option>
+                </>
+              )}
               <option value="other">بنك آخر</option>
             </select>
           </div>

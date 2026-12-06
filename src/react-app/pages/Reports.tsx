@@ -24,7 +24,7 @@ export default function Reports() {
   });
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   useEffect(() => {
@@ -50,9 +50,11 @@ export default function Reports() {
         });
 
         if (salesReport.salesByMethod) {
-          const methodsData: PaymentMethodData[] = Object.entries(salesReport.salesByMethod).map(([method, amount]) => ({
-            method: method === 'nfc' ? 'NFC' : method === 'qr' ? 'QR Code' : 'رقم الجوال',
-            count: Math.round(amount / salesReport.averageTransaction)
+          // Real per-method counts from the backend (byPaymentMethod[].count); keys: nfc, qr (qr_code), phone (wallet), link
+          const methodLabels: Record<string, string> = { nfc: 'NFC', qr: 'QR Code', phone: 'رقم الجوال', link: 'رابط دفع' };
+          const methodsData: PaymentMethodData[] = Object.keys(salesReport.salesByMethod).map((method) => ({
+            method: methodLabels[method] || method,
+            count: salesReport.countByMethod?.[method] ?? 0
           }));
           setPaymentMethods(methodsData);
         }
@@ -68,7 +70,7 @@ export default function Reports() {
 
   const { totalSales, netProfit, totalTransactions, averageTransaction } = stats;
 
-  const COLORS = ['#1E3A5F', '#52B788', '#F5A623'];
+  const COLORS = ['#1E3A5F', '#52B788', '#F5A623', '#8B5CF6'];
 
   const reportLinks = [
     {
@@ -125,7 +127,8 @@ export default function Reports() {
       icon: DollarSign,
       path: '/reports/financial',
       color: 'from-purple-600 to-purple-400',
-      locked: !isEnterprise
+      locked: !isEnterprise,
+      comingSoon: true // لا توجد صفحة ولا مسار في النواة بعد
     },
     {
       title: 'تقرير الضرائب',
@@ -133,7 +136,8 @@ export default function Reports() {
       icon: Receipt,
       path: '/reports/tax',
       color: 'from-orange-600 to-orange-400',
-      locked: !isEnterprise
+      locked: !isEnterprise,
+      comingSoon: true // لا توجد صفحة ولا مسار في النواة بعد
     }
   ];
 
@@ -243,7 +247,7 @@ export default function Reports() {
             <div className="flex justify-center gap-6 mt-4">
               {paymentMethods.map((method, index) => (
                 <div key={method.method} className="flex items-center gap-2">
-                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index] }} />
+                  <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
                   <span className="text-sm text-gray-600">{method.method}</span>
                 </div>
               ))}
@@ -257,6 +261,20 @@ export default function Reports() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
             {freeReports.map((report) => {
               const Icon = report.icon;
+              if (report.comingSoon) {
+                return (
+                  <div
+                    key={report.path}
+                    className="glass-card p-5 opacity-50 cursor-not-allowed"
+                  >
+                    <div className="w-12 h-12 bg-gray-200 rounded-xl flex items-center justify-center mb-4">
+                      <Icon size={22} className="text-gray-400" />
+                    </div>
+                    <h3 className="font-bold text-gray-700 mb-1">{report.title} (قريباً)</h3>
+                    <p className="text-sm text-gray-400">{report.description}</p>
+                  </div>
+                );
+              }
               return (
                 <Link
                   key={report.path}
@@ -289,7 +307,7 @@ export default function Reports() {
               {enterpriseReports.map((report) => {
                 const Icon = report.icon;
 
-                if (!isEnterprise) {
+                if (!isEnterprise || report.comingSoon) {
                   return (
                     <div
                       key={report.path}

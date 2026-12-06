@@ -20,6 +20,10 @@ export default function InvoiceDetails() {
   const [showMarkPaidModal, setShowMarkPaidModal] = useState(false);
   const [isMarkingPaid, setIsMarkingPaid] = useState(false);
   const [markPaidForm, setMarkPaidForm] = useState<MarkInvoicePaidDto>({ method: 'cash', reference: '', note: '' });
+  // Payment date (YYYY-MM-DD) for manual mark-paid; empty = now (backend default)
+  const [markPaidDate, setMarkPaidDate] = useState('');
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [isSending, setIsSending] = useState(false);
 
   // Load invoice
   useEffect(() => {
@@ -32,6 +36,7 @@ export default function InvoiceDetails() {
         setInvoice(data);
       } catch (error) {
         console.error('Failed to load invoice:', error);
+        showToast('error', getErrorMessage(error, 'فشل في تحميل الفاتورة'));
         setInvoice(null);
       } finally {
         setIsLoading(false);
@@ -39,7 +44,7 @@ export default function InvoiceDetails() {
     };
 
     loadInvoice();
-  }, [id]);
+  }, [id, showToast]);
 
   if (isLoading) {
     return (
@@ -61,17 +66,17 @@ export default function InvoiceDetails() {
   }
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('ar-SY', { year: 'numeric', month: 'long', day: 'numeric' });
+    return date.toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' });
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleString('ar-SY', {
+    return date.toLocaleString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -133,7 +138,7 @@ export default function InvoiceDetails() {
       navigate('/invoices');
     } catch (error) {
       console.error('Failed to cancel invoice:', error);
-      showToast('error', 'فشل في إلغاء الفاتورة');
+      showToast('error', getErrorMessage(error, 'فشل في إلغاء الفاتورة'), 6000);
     } finally {
       setIsCancelling(false);
     }
@@ -141,9 +146,21 @@ export default function InvoiceDetails() {
 
   // Mark the invoice as paid manually (cash / other); the backend rejects draft, paid and cancelled invoices
   const handleMarkPaid = async () => {
+    // Backend rejects a future payment date
+    const todayDate = new Date().toLocaleDateString('en-CA');
+    if (markPaidDate && markPaidDate > todayDate) {
+      showToast('error', 'تاريخ الدفع لا يمكن أن يكون في المستقبل');
+      return;
+    }
     setIsMarkingPaid(true);
     try {
-      await invoicesService.markAsPaid(invoice.id, markPaidForm);
+      await invoicesService.markAsPaid(invoice.id, {
+        ...markPaidForm,
+        // Today = now; a past day = local noon of that day (never in the future)
+        paidAt: markPaidDate && markPaidDate !== todayDate
+          ? new Date(`${markPaidDate}T12:00:00`).toISOString()
+          : undefined,
+      });
       setShowMarkPaidModal(false);
       showToast('success', `تم تعليم الفاتورة ${invoice.invoiceNumber || invoice.id} كمدفوعة`);
       // Reload to get the items and the updated paid date
@@ -166,6 +183,21 @@ export default function InvoiceDetails() {
     }
   };
 
+  // POST /merchant/invoices/:id/send (drafts only)
+  const handleSendInvoice = async () => {
+    setShowActionsMenu(false);
+    setIsSending(true);
+    try {
+      await invoicesService.sendInvoice(invoice.id);
+      showToast('success', `تم إرسال الفاتورة إلى ${invoice.customerName || invoice.customerPhone}`);
+      setInvoice(await invoicesService.getById(invoice.id));
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إرسال الفاتورة'), 6000);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   return (
     <div className="bg-surface">
       <BackButton to="/invoices" label="الفواتير" />
@@ -183,13 +215,51 @@ export default function InvoiceDetails() {
             {invoice.status === 'draft' && (
               <Button variant="outline" onClick={() => navigate(`/invoices/${invoice.id}/edit`)}>تعديل</Button>
             )}
-            <button className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="1" />
-                <circle cx="12" cy="5" r="1" />
-                <circle cx="12" cy="19" r="1" />
-              </svg>
-            </button>
+            <div className="relative">
+              <button
+                className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
+                onClick={() => setShowActionsMenu(!showActionsMenu)}
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="1" />
+                  <circle cx="12" cy="5" r="1" />
+                  <circle cx="12" cy="19" r="1" />
+                </svg>
+              </button>
+              {showActionsMenu && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setShowActionsMenu(false)} />
+                  <div className="absolute left-0 top-full mt-1 glass-card py-2 z-20 min-w-48 animate-scaleIn">
+                    {invoice.status === 'draft' && (
+                      <button
+                        onClick={handleSendInvoice}
+                        disabled={isSending}
+                        className="w-full px-4 py-2.5 text-right hover:bg-primary-50 transition-colors text-gray-600 flex items-center gap-2 text-sm disabled:opacity-50"
+                      >
+                        <Send size={16} />
+                        إرسال للعميل
+                      </button>
+                    )}
+                    <button
+                      onClick={() => { setShowActionsMenu(false); window.print(); }}
+                      className="w-full px-4 py-2.5 text-right hover:bg-primary-50 transition-colors text-gray-600 flex items-center gap-2 text-sm"
+                    >
+                      <FileDown size={16} />
+                      طباعة الفاتورة
+                    </button>
+                    {invoice.status !== 'cancelled' && invoice.status !== 'paid' && (
+                      <button
+                        onClick={() => { setShowActionsMenu(false); setShowCancelModal(true); }}
+                        className="w-full px-4 py-2.5 text-right hover:bg-red-50 transition-colors text-error flex items-center gap-2 text-sm"
+                      >
+                        <X size={16} />
+                        إلغاء الفاتورة
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -223,12 +293,18 @@ export default function InvoiceDetails() {
               {/* Header */}
               <div className="flex items-start justify-between mb-8 pb-6 border-b border-gray-100">
                 <div>
-                  <div className="w-16 h-16 bg-primary rounded-xl flex items-center justify-center mb-3">
-                    <span className="text-2xl font-bold text-white">NP</span>
-                  </div>
+                  {merchant?.logo ? (
+                    <div className="w-16 h-16 rounded-xl overflow-hidden mb-3">
+                      <img src={merchant.logo} alt="شعار المتجر" className="w-full h-full object-cover" />
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 bg-primary rounded-xl flex items-center justify-center mb-3">
+                      <span className="text-2xl font-bold text-white">NP</span>
+                    </div>
+                  )}
                   <h3 className="font-bold text-gray-900 mb-1">{merchant?.name || 'NavaPay'}</h3>
-                  <p className="text-sm text-gray-500">-</p>
-                  <p className="text-sm text-gray-500 font-numbers">-</p>
+                  <p className="text-sm text-gray-500">{merchant?.address || '-'}</p>
+                  <p className="text-sm text-gray-500 font-numbers">{merchant?.phone || '-'}</p>
                 </div>
                 <div className="text-left">
                   <h2 className="text-2xl font-bold text-gray-900 mb-2">فاتورة</h2>
@@ -487,6 +563,17 @@ export default function InvoiceDetails() {
                   maxLength={100}
                   value={markPaidForm.reference || ''}
                   onChange={(e) => setMarkPaidForm({ ...markPaidForm, reference: e.target.value })}
+                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
+                  disabled={isMarkingPaid}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">تاريخ الدفع (اختياري)</label>
+                <input
+                  type="date"
+                  value={markPaidDate}
+                  max={new Date().toLocaleDateString('en-CA')}
+                  onChange={(e) => setMarkPaidDate(e.target.value)}
                   className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
                   disabled={isMarkingPaid}
                 />

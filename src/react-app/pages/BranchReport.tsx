@@ -67,12 +67,14 @@ export default function BranchReport() {
     .map(branch => {
       const stats = branchStats[branch.id];
       const monthlySales = stats?.monthSales || 0;
+      // قائمة الفروع في النواة لا تُرجع employeesCount؛ العدد الفعلي (النشطون) يأتي من /branches/:id/stats
+      const employees = stats?.employeesCount ?? branch.employeesCount;
       return {
         name: branch.name,
         sales: monthlySales,
-        employees: branch.employeesCount,
-        salesPerEmployee: branch.employeesCount > 0
-          ? Math.round(monthlySales / branch.employeesCount)
+        employees,
+        salesPerEmployee: employees > 0
+          ? Math.round(monthlySales / employees)
           : 0,
         isMain: branch.isMain
       };
@@ -216,7 +218,8 @@ export default function BranchReport() {
                 <p className="text-sm text-gray-700">إجمالي الفروع</p>
               </div>
               <p className="text-3xl font-bold text-accent font-numbers">
-                {branches.length}
+                {/* The caption says "فرع نشط": count active branches only */}
+                {branches.filter(b => b.isActive).length}
               </p>
               <p className="text-xs text-gray-500 mt-1">فرع نشط</p>
             </div>
@@ -248,7 +251,7 @@ export default function BranchReport() {
               </div>
               <p className="text-lg font-bold text-warning">{topBranch?.name}</p>
               <p className="text-xs text-gray-500 mt-1 font-numbers">
-                {(topBranch?.sales / 1000000).toFixed(1)}M ل.س
+                {((topBranch?.sales || 0) / 1000000).toFixed(1)}M ل.س
               </p>
             </div>
           </div>
@@ -279,7 +282,7 @@ export default function BranchReport() {
                     borderRadius: '8px',
                     direction: 'rtl'
                   }}
-                  formatter={(value) => [`${Number(value || 0).toLocaleString()} ل.س`, 'المبيعات']}
+                  formatter={(value) => [`${Number(value || 0).toLocaleString('ar-SY-u-nu-latn')} ل.س`, 'المبيعات']}
                 />
                 <Bar dataKey="sales" fill="#3b82f6" radius={[8, 8, 0, 0]} />
               </BarChart>
@@ -312,7 +315,7 @@ export default function BranchReport() {
                     borderRadius: '8px',
                     direction: 'rtl'
                   }}
-                  formatter={(value) => [`${Number(value || 0).toLocaleString()} ل.س`, 'المبيعات']}
+                  formatter={(value) => [`${Number(value || 0).toLocaleString('ar-SY-u-nu-latn')} ل.س`, 'المبيعات']}
                 />
               </PieChart>
             </ResponsiveContainer>
@@ -340,7 +343,7 @@ export default function BranchReport() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {branchPerformance.map((branch, index) => {
-                  const contribution = ((branch.sales / totalSales) * 100).toFixed(1);
+                  const contribution = (totalSales > 0 ? (branch.sales / totalSales) * 100 : 0).toFixed(1);
 
                   return (
                     <tr key={branch.name} className="hover:bg-primary-50/20 transition-colors">
@@ -364,7 +367,7 @@ export default function BranchReport() {
                       </td>
                       <td className="px-6 py-4">
                         <span className="font-bold text-accent-700 font-numbers">
-                          {branch.sales.toLocaleString()} ل.س
+                          {branch.sales.toLocaleString('ar-SY-u-nu-latn')} ل.س
                         </span>
                       </td>
                       <td className="px-6 py-4">
@@ -372,7 +375,7 @@ export default function BranchReport() {
                       </td>
                       <td className="px-6 py-4">
                         <span className="text-gray-900 font-numbers">
-                          {branch.salesPerEmployee.toLocaleString()} ل.س
+                          {branch.salesPerEmployee.toLocaleString('ar-SY-u-nu-latn')} ل.س
                         </span>
                       </td>
                       <td className="px-6 py-4">

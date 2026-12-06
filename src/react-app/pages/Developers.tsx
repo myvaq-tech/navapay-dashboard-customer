@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { Code2, Key, Activity, Book, Plus, Copy, Eye, EyeOff, Trash2, CheckCircle, AlertCircle, Clock, Webhook, Send } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { developersService, ApiKey, Webhook as WebhookType, ApiLog, CreateApiKeyDto, CreateWebhookDto, getErrorMessage } from '../services';
+import { developersService, ApiKey, Webhook as WebhookType, ApiLog, CreateApiKeyDto, CreateWebhookDto, getErrorMessage, API_BASE_URL } from '../services';
 import { useToast } from '../contexts/ToastContext';
 
 export default function Developers() {
@@ -18,21 +18,32 @@ export default function Developers() {
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
   const [visibleSecrets, setVisibleSecrets] = useState<Set<string>>(new Set());
   const [_selectedLog, _setSelectedLog] = useState<ApiLog | null>(null);
+  // One-time secret keys returned by POST /merchant/api-keys (key id -> secret); never returned again by the API
+  const [newSecrets, setNewSecrets] = useState<Record<string, string>>({});
+  // Number of API requests today (pagination total of GET /merchant/api-logs?from=<today>&to=<now>)
+  const [todayRequestsCount, setTodayRequestsCount] = useState<number | null>(null);
+
+  // Absolute API base URL shown in the docs tab
+  const docsBaseUrl = (/^https?:\/\//.test(API_BASE_URL) ? API_BASE_URL : window.location.origin + API_BASE_URL).replace(/\/$/, '');
 
   // Load data
   useEffect(() => {
     const loadData = async () => {
       setIsLoading(true);
       try {
-        const [keysData, webhooksData, logsData] = await Promise.all([
+        const startOfToday = new Date();
+        startOfToday.setHours(0, 0, 0, 0);
+        const [keysData, webhooksData, logsData, todayLogs] = await Promise.all([
           developersService.listApiKeys(),
           developersService.listWebhooks(),
-          developersService.getApiLogs()
+          developersService.getApiLogs(),
+          developersService.getApiLogs({ from: startOfToday.toISOString(), to: new Date().toISOString(), limit: 1 })
         ]);
 
         setApiKeys(keysData);
         setWebhooks(webhooksData);
         setApiLogs(logsData.data ?? []);
+        setTodayRequestsCount(todayLogs.success ? todayLogs.total : null);
       } catch (error) {
         console.error('Failed to load developer data:', error);
       } finally {
@@ -47,10 +58,18 @@ export default function Developers() {
   const handleCreateApiKey = async (data: CreateApiKeyDto) => {
     try {
       const newKey = await developersService.createApiKey(data);
-      setApiKeys([newKey, ...apiKeys]);
+      const { secretKey, ...keyData } = newKey;
+      // The create response has no isActive: a just-created key is active
+      setApiKeys([{ ...keyData, isActive: keyData.isActive ?? true, permissions: keyData.permissions ?? [] }, ...apiKeys]);
+      if (secretKey) {
+        setNewSecrets(prev => ({ ...prev, [newKey.id]: secretKey }));
+        setVisibleKeys(prev => new Set(prev).add(newKey.id));
+      }
       setIsCreateModalOpen(false);
+      showToast('success', 'تم إنشاء المفتاح. انسخه الآن، لن يظهر مرة أخرى', 8000);
     } catch (error) {
       console.error('Failed to create API key:', error);
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء مفتاح API'), 6000);
     }
   };
 
@@ -58,9 +77,12 @@ export default function Developers() {
   const handleRevokeApiKey = async (id: string) => {
     try {
       await developersService.revokeApiKey(id);
-      setApiKeys(apiKeys.filter(k => k.id !== id));
+      // The backend soft-revokes (isActive=false): keep the key in the list, shown as disabled
+      setApiKeys(apiKeys.map(k => (k.id === id ? { ...k, isActive: false } : k)));
+      showToast('success', 'تم إلغاء المفتاح');
     } catch (error) {
       console.error('Failed to revoke API key:', error);
+      showToast('error', getErrorMessage(error, 'فشل في إلغاء المفتاح'), 6000);
     }
   };
 
@@ -123,7 +145,7 @@ export default function Developers() {
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleString('ar-SY', {
+    return date.toLocaleString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
@@ -189,7 +211,7 @@ export default function Developers() {
                 <Activity size={20} className="text-accent-700" />
                 <p className="text-sm text-gray-700">الطلبات اليوم</p>
               </div>
-              <p className="text-3xl font-bold text-accent-700 font-numbers">{apiLogs.length}</p>
+              <p className="text-3xl font-bold text-accent-700 font-numbers">{todayRequestsCount ?? apiLogs.length}</p>
               <p className="text-xs text-gray-500 mt-1">
                 {apiLogs.length > 0
                   ? `معدل النجاح ${Math.round((apiLogs.filter(l => l.statusCode >= 200 && l.statusCode < 300).length / apiLogs.length) * 100)}%`
@@ -331,9 +353,14 @@ export default function Developers() {
                           </p>
 
                           <div className="flex items-center gap-3 mb-4">
-                            <div className="flex-1 bg-gray-100 rounded-xl px-4 py-3 font-mono text-sm">
+                            <div
+                              className={`flex-1 bg-gray-100 rounded-xl px-4 py-3 font-mono text-sm break-all ${newSecrets[key.id] ? 'cursor-pointer' : ''}`}
+                              onClick={newSecrets[key.id] ? () => copyToClipboard(newSecrets[key.id]) : undefined}
+                              title={newSecrets[key.id] ? 'انقر للنسخ - لن يظهر المفتاح مرة أخرى' : undefined}
+                            >
+                              {/* The full secret is known only right after creation (one-time) */}
                               {visibleKeys.has(key.id)
-                                ? `****${key.lastFour}`
+                                ? newSecrets[key.id] || `****${key.lastFour}`
                                 : `••••••••••••${key.lastFour}`}
                             </div>
                             <button
@@ -495,13 +522,13 @@ export default function Developers() {
                             <div className="glass-card p-3">
                               <p className="text-xs text-gray-500 mb-1">التسليمات الناجحة</p>
                               <p className="text-lg font-bold text-accent-700 font-numbers">
-                                {webhook.successCount.toLocaleString()}
+                                {webhook.successCount.toLocaleString('ar-SY-u-nu-latn')}
                               </p>
                             </div>
                             <div className="glass-card p-3">
                               <p className="text-xs text-gray-500 mb-1">التسليمات الفاشلة</p>
                               <p className="text-lg font-bold text-error font-numbers">
-                                {webhook.failureCount.toLocaleString()}
+                                {webhook.failureCount.toLocaleString('ar-SY-u-nu-latn')}
                               </p>
                             </div>
                             <div className="glass-card p-3">
@@ -615,7 +642,7 @@ export default function Developers() {
                 <div className="bg-surface rounded-xl p-6 border border-gray-100 mb-6">
                   <h3 className="text-lg font-bold text-gray-900 mb-3">نقطة النهاية الأساسية</h3>
                   <code className="block bg-gray-900 text-green-400 p-4 rounded-xl font-mono text-sm">
-                    https://api.navapay.com/v1
+                    {docsBaseUrl}
                   </code>
                 </div>
 
@@ -623,13 +650,13 @@ export default function Developers() {
                   <div>
                     <h3 className="text-xl font-bold text-gray-900 mb-3">المصادقة</h3>
                     <p className="text-gray-700 mb-3">
-                      استخدم مفتاح API في رأس Authorization:
+                      استخدم مفتاح API في رأس X-API-Key:
                     </p>
                     <div className="bg-gray-900 text-white p-4 rounded-xl font-mono text-sm overflow-x-auto">
                       <div className="text-gray-500">// cURL</div>
-                      <div className="text-green-400">curl -X GET \</div>
-                      <div className="text-green-400 mr-4">https://api.navapay.com/v1/payments \</div>
-                      <div className="text-green-400 mr-4">-H "Authorization: Bearer YOUR_API_KEY"</div>
+                      <div className="text-green-400">curl -X POST \</div>
+                      <div className="text-green-400 mr-4">{docsBaseUrl}/gateway/checkout \</div>
+                      <div className="text-green-400 mr-4">-H "X-API-Key: YOUR_API_KEY"</div>
                     </div>
                   </div>
 
@@ -664,11 +691,11 @@ export default function Developers() {
                   <div>
                     <h3 className="text-xl font-bold text-gray-900 mb-3">إنشاء دفعة</h3>
                     <div className="bg-gray-900 text-white p-4 rounded-xl font-mono text-sm overflow-x-auto mb-3">
-                      <div className="text-gray-500">// POST /v1/payments</div>
+                      <div className="text-gray-500">// POST /api/v1/gateway/checkout</div>
                       <div className="text-green-400">{'{'}</div>
-                      <div className="text-green-400 mr-4">"amount": 250000,</div>
-                      <div className="text-green-400 mr-4">"customer_phone": "0912345678",</div>
-                      <div className="text-green-400 mr-4">"method": "nfc",</div>
+                      <div className="text-green-400 mr-4">"amount": "250000.00",</div>
+                      <div className="text-green-400 mr-4">"currency": "SYP",</div>
+                      <div className="text-green-400 mr-4">"reference": "ORDER-1001",</div>
                       <div className="text-green-400 mr-4">"description": "عملية شراء"</div>
                       <div className="text-green-400">{'}'}</div>
                     </div>
@@ -728,7 +755,8 @@ export default function Developers() {
 
 function CreateAPIKeyModal({ onClose, onCreate }: { onClose: () => void; onCreate: (data: CreateApiKeyDto) => void }) {
   const [keyName, setKeyName] = useState('');
-  const [permissions, setPermissions] = useState<string[]>(['transactions:read']);
+  // Same values as the read / write toggles below (the backend accepts any permission strings; default '*' when omitted)
+  const [permissions, setPermissions] = useState<string[]>(['read']);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
@@ -882,7 +910,15 @@ function CreateWebhookModal({ onClose, onCreate }: { onClose: () => void; onCrea
     'transfer.completed',
     'transfer.failed',
     'refund.completed',
-    'payment.cancelled'
+    'payment.cancelled',
+    // Backend-supported events (WebhookEventType)
+    'payment.created',
+    'payment.expired',
+    'refund.created',
+    'refund.failed',
+    'checkout.session.created',
+    'checkout.session.completed',
+    'checkout.session.expired'
   ];
 
   const toggleEvent = (event: string) => {

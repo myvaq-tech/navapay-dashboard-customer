@@ -5,7 +5,7 @@ import Button from '@/react-app/components/Button';
 import CreateBulkTransferModal from '@/react-app/components/CreateBulkTransferModal';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
-import { payrollService, BulkTransfer, BulkTransferStats } from '../services';
+import { payrollService, employeesService, getErrorMessage, BulkTransfer, BulkTransferStats } from '../services';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { Link } from 'react-router';
 
@@ -18,7 +18,9 @@ export default function Payroll() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'payroll' | 'suppliers' | 'refunds' | 'other'>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'pending' | 'processing' | 'completed' | 'partial_failed'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'pending' | 'processing' | 'completed' | 'partial_failed' | 'failed'>('all');
+  // أسماء الموظفين لعرض createdBy (الخادم يُرجع معرّف الموظف أو null عند إنشاء المالك)
+  const [employeeNames, setEmployeeNames] = useState<Record<string, string>>({});
 
   const fetchBulkTransfers = async () => {
     if (!isEnterprise) {
@@ -27,12 +29,11 @@ export default function Payroll() {
     }
     setIsLoading(true);
     try {
+      // الخادم يفلتر حسب الحالة فقط؛ النوع والبحث يُطبّقان على القائمة المحمّلة أدناه
       const [transfersResponse, statsResponse] = await Promise.all([
         payrollService.list({
           limit: 100,
-          type: typeFilter === 'all' ? undefined : typeFilter,
           status: statusFilter === 'all' ? undefined : statusFilter,
-          search: searchQuery || undefined
         }),
         payrollService.getStats()
       ]);
@@ -47,14 +48,24 @@ export default function Payroll() {
 
   useEffect(() => {
     fetchBulkTransfers();
-  }, [isEnterprise, typeFilter, statusFilter, searchQuery]);
+  }, [isEnterprise, statusFilter]);
+
+  useEffect(() => {
+    if (!isEnterprise) return;
+    employeesService.list()
+      .then((response) => setEmployeeNames(Object.fromEntries((response.data || []).map(e => [e.id, e.name]))))
+      .catch(() => { /* نعرض المعرّف كما هو */ });
+  }, [isEnterprise]);
+
+  const getCreatorName = (createdBy?: string | null) =>
+    !createdBy ? 'المالك' : employeeNames[createdBy] || createdBy;
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('ar-SY', {
+    return new Date(dateString).toLocaleDateString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
@@ -76,9 +87,12 @@ export default function Payroll() {
           amount: r.amount
         }))
       });
+      showToast('success', 'تم إنشاء الدفعة الجماعية كمسودة');
       fetchBulkTransfers();
-    } catch {
-      showToast('error', 'فشل في إنشاء الدفعة الجماعية');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء الدفعة الجماعية'), 6000);
+      // نُعيد الخطأ كي تبقى النافذة مفتوحة ولا تُفقد البيانات المُدخلة
+      throw error;
     }
   };
 
@@ -122,8 +136,13 @@ export default function Payroll() {
     );
   }
 
-  // Transfers are already filtered via API
-  const filteredTransfers = bulkTransfers;
+  // الحالة مفلترة من الخادم؛ النوع والبحث (رقم الدفعة أو الاسم) هنا
+  const normalizedSearch = searchQuery.trim().toLowerCase();
+  const filteredTransfers = bulkTransfers.filter(t =>
+    (typeFilter === 'all' || t.type === typeFilter) &&
+    (!normalizedSearch ||
+      t.id.toLowerCase().includes(normalizedSearch) ||
+      (t.name || '').toLowerCase().includes(normalizedSearch)));
 
   // Get stats from API response or calculate from local data
   const totalTransfers = stats?.totalTransfers ?? bulkTransfers.length;
@@ -148,7 +167,8 @@ export default function Payroll() {
   const getStatusBadge = (status: BulkTransfer['status']) => {
     const badges = {
       draft: { text: 'مسودة', class: 'bg-gray-100 text-gray-700', icon: null },
-      pending: { text: 'قيد الانتظار', class: 'bg-warning/10 text-warning', icon: <AlertCircle size={14} /> },
+      // الموافقة تنقل الدفعة إلى pending بانتظار التنفيذ
+      pending: { text: 'بانتظار التنفيذ', class: 'bg-warning/10 text-warning', icon: <AlertCircle size={14} /> },
       approved: { text: 'تمت الموافقة', class: 'bg-info/10 text-info', icon: <CheckCircle size={14} /> },
       processing: { text: 'قيد المعالجة', class: 'bg-primary/10 text-primary', icon: null },
       completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700', icon: <CheckCircle size={14} /> },
@@ -257,6 +277,7 @@ export default function Payroll() {
                 <option value="pending">قيد الانتظار</option>
                 <option value="draft">مسودة</option>
                 <option value="partial_failed">مكتملة جزئياً</option>
+                <option value="failed">فاشلة</option>
               </select>
             </div>
           </div>
@@ -309,7 +330,7 @@ export default function Payroll() {
                         <td className="px-6 py-4">
                           <div>
                             <p className="font-bold text-gray-900">{transfer.name}</p>
-                            <p className="text-sm text-gray-500">بواسطة {transfer.createdBy}</p>
+                            <p className="text-sm text-gray-500">بواسطة {getCreatorName(transfer.createdBy)}</p>
                           </div>
                         </td>
                         <td className="px-6 py-4">

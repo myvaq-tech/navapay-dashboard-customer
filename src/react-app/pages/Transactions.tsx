@@ -1,10 +1,15 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useParams, useNavigate } from 'react-router';
 import { Search, Download, Eye, X, RotateCcw, Receipt, Loader2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
-import { transactionsService, Transaction, TransactionStats } from '../services';
+import { transactionsService, branchesService, getErrorMessage, Transaction, TransactionStats } from '../services';
+
+// تاريخ محلي بصيغة YYYY-MM-DD (لاسم ملف التصدير)
+const toLocalDateString = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
 type TransactionType = 'all' | 'payment' | 'refund' | 'transfer';
 type TransactionStatus = 'all' | 'completed' | 'pending' | 'failed';
@@ -12,6 +17,14 @@ type PaymentMethod = 'all' | 'nfc' | 'qr' | 'phone';
 
 export default function Transactions() {
   const { showToast } = useToast();
+  // /transactions/:id (رابط المشاركة) يفتح تفاصيل العملية مباشرة
+  const { id: routeTransactionId } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [branchNames, setBranchNames] = useState<Record<string, string>>({});
+  const [reloadKey, setReloadKey] = useState(0);
+  // showToast يتغيّر مع كل إعادة رسم لمزوّد التنبيهات، فنقرؤه من ref كي لا يُعاد جلب العملية بعد كل تنبيه
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [stats, setStats] = useState<TransactionStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -29,20 +42,21 @@ export default function Transactions() {
   const [isTruncated, setIsTruncated] = useState(false);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { month: 'short', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
   const getDateRange = () => {
     const to = new Date();
     const from = new Date();
+    to.setHours(23, 59, 59, 999);
 
     switch (periodFilter) {
       case 'today':
@@ -56,18 +70,51 @@ export default function Transactions() {
         break;
       case 'week':
         from.setDate(from.getDate() - 7);
+        from.setHours(0, 0, 0, 0);
         break;
       case 'month':
-        from.setMonth(from.getMonth() - 1);
+        // هذا الشهر = من بداية الشهر الحالي
+        from.setDate(1);
+        from.setHours(0, 0, 0, 0);
         break;
       default:
         from.setHours(0, 0, 0, 0);
     }
 
+    // حدود الفترة بالتوقيت المحلي كطوابع ISO كاملة (toISOString().split('T')[0] كان يُزيح اليوم حسب UTC)
     return {
-      from: from.toISOString().split('T')[0],
-      to: to.toISOString().split('T')[0]
+      from: from.toISOString(),
+      to: to.toISOString(),
+      fromDate: toLocalDateString(from),
+      toDate: toLocalDateString(to)
     };
+  };
+
+  // أسماء الفروع لعرض branchName (الخادم يُرجع branchId فقط)
+  useEffect(() => {
+    branchesService.list()
+      .then((branches) => setBranchNames(Object.fromEntries(branches.map(b => [b.id, b.name]))))
+      .catch(() => { /* بدون أسماء فروع */ });
+  }, []);
+
+  // فتح تفاصيل عملية من الرابط /transactions/:id
+  useEffect(() => {
+    if (!routeTransactionId) return;
+    let cancelled = false;
+    transactionsService.getById(routeTransactionId)
+      .then((tx) => { if (!cancelled) setSelectedTransaction(tx); })
+      .catch((error) => {
+        if (!cancelled) showToastRef.current('error', getErrorMessage(error, 'تعذّر تحميل تفاصيل العملية'));
+      });
+    return () => { cancelled = true; };
+  }, [routeTransactionId]);
+
+  const withBranchName = (tx: Transaction): Transaction =>
+    tx.branchId && !tx.branchName && branchNames[tx.branchId] ? { ...tx, branchName: branchNames[tx.branchId] } : tx;
+
+  const closeDetails = () => {
+    setSelectedTransaction(null);
+    if (routeTransactionId) navigate('/transactions', { replace: true });
   };
 
   useEffect(() => {
@@ -100,7 +147,7 @@ export default function Transactions() {
     };
 
     loadTransactions();
-  }, [typeFilter, statusFilter, methodFilter, periodFilter, searchQuery, page]);
+  }, [typeFilter, statusFilter, methodFilter, periodFilter, searchQuery, page, reloadKey]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -139,16 +186,17 @@ export default function Transactions() {
     const methods = {
       nfc: 'NFC',
       qr: 'QR',
-      phone: 'رقم الجوال'
+      phone: 'رقم الجوال',
+      link: 'رابط دفع'
     };
-    return methods[method];
+    return methods[method] || method;
   };
 
   const handleExport = async () => {
     setIsExporting(true);
     showToast('info', 'جاري تصدير البيانات...');
     try {
-      const { from, to } = getDateRange();
+      const { from, to, fromDate, toDate } = getDateRange();
       const filters: any = { from, to, format: 'csv' };
 
       if (typeFilter !== 'all') filters.type = typeFilter;
@@ -159,7 +207,7 @@ export default function Transactions() {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `transactions-${from}-${to}.csv`;
+      a.download = `transactions-${fromDate}-${toDate}.csv`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -392,25 +440,26 @@ export default function Transactions() {
       {/* Transaction Details Modal */}
       {selectedTransaction && (
         <TransactionDetailsModal
-          transaction={selectedTransaction}
-          onClose={() => setSelectedTransaction(null)}
+          transaction={withBranchName(selectedTransaction)}
+          onClose={closeDetails}
+          onRefunded={() => setReloadKey(k => k + 1)}
         />
       )}
     </div>
   );
 }
 
-function TransactionDetailsModal({ transaction, onClose }: { transaction: Transaction; onClose: () => void }) {
+function TransactionDetailsModal({ transaction, onClose, onRefunded }: { transaction: Transaction; onClose: () => void; onRefunded?: () => void }) {
   const { showToast } = useToast();
   const [isRefunding, setIsRefunding] = useState(false);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleString('ar-SY', {
+    return date.toLocaleString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -440,7 +489,8 @@ function TransactionDetailsModal({ transaction, onClose }: { transaction: Transa
   };
 
   const handleShare = () => {
-    navigator.clipboard.writeText(`${window.location.origin}/transactions/${transaction.id}`);
+    // التطبيق مُستضاف تحت BASE_URL (/merchant/)
+    navigator.clipboard.writeText(`${window.location.origin}${import.meta.env.BASE_URL}transactions/${transaction.id}`);
     showToast('success', 'تم نسخ رابط المشاركة');
   };
 
@@ -449,10 +499,11 @@ function TransactionDetailsModal({ transaction, onClose }: { transaction: Transa
     try {
       await transactionsService.requestRefund(transaction.id);
       showToast('success', 'تم إنشاء طلب استرجاع بنجاح');
+      onRefunded?.();
       onClose();
     } catch (error) {
       console.error('Failed to request refund:', error);
-      showToast('error', 'فشل إنشاء طلب الاسترجاع');
+      showToast('error', getErrorMessage(error, 'فشل إنشاء طلب الاسترجاع'));
     } finally {
       setIsRefunding(false);
     }
@@ -511,6 +562,7 @@ function TransactionDetailsModal({ transaction, onClose }: { transaction: Transa
               <p className="font-medium text-gray-900 text-sm">
                 {transaction.method === 'nfc' ? 'NFC - تقريب الجوال' :
                  transaction.method === 'qr' ? 'QR - مسح الرمز' :
+                 transaction.method === 'link' ? 'رابط دفع' :
                  'رقم الجوال'}
               </p>
             </div>

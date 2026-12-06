@@ -6,6 +6,7 @@ import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { invoicesService, Invoice, toAbsoluteApiUrl, getErrorMessage } from '@/react-app/services';
+import type { InvoiceStatusCounts } from '@/react-app/services/invoices.service';
 
 type InvoiceStatus = 'all' | 'draft' | 'pending' | 'paid' | 'overdue' | 'cancelled';
 
@@ -29,7 +30,20 @@ export default function Invoices() {
   const [totalPages, setTotalPages] = useState(1);
   // Pending / overdue / search results are filtered from the newest 100 invoices only
   const [isTruncated, setIsTruncated] = useState(false);
-  const [_statusCounts, _setStatusCounts] = useState<Record<string, number>>({});
+  const [statusCounts, setStatusCounts] = useState<InvoiceStatusCounts>({});
+
+  // Tab counts from GET /merchant/invoices/stats; tabs without a backend count show no number
+  const fetchStatusCounts = useCallback(async () => {
+    try {
+      setStatusCounts(await invoicesService.getStats());
+    } catch {
+      // Counts are optional; the list still works without them
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchStatusCounts();
+  }, [fetchStatusCounts]);
 
   const fetchInvoices = useCallback(async () => {
     setIsLoading(true);
@@ -44,8 +58,8 @@ export default function Invoices() {
       setInvoices(response.data || []);
       setTotalPages(response.totalPages || 1);
       setIsTruncated(!!response.truncated);
-    } catch {
-      showToast('error', 'فشل في تحميل الفواتير');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في تحميل الفواتير'));
     } finally {
       setIsLoading(false);
     }
@@ -63,12 +77,12 @@ export default function Invoices() {
   }, [searchQuery]);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('ar-SY', { year: 'numeric', month: 'long', day: 'numeric' });
+    return date.toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' });
   };
 
   const getStatusBadge = (status: string) => {
@@ -100,6 +114,7 @@ export default function Invoices() {
   ];
 
   const handleCopyPaymentLink = (invoice: Invoice) => {
+    // The backend always issues a payment token, so the real link is preferred; the fallback stays for legacy rows
     const link = invoice.paymentLink ? toAbsoluteApiUrl(invoice.paymentLink) : `https://navapay.app/pay/${invoice.id}`;
     navigator.clipboard.writeText(link);
     showToast('success', 'تم نسخ رابط الدفع إلى الحافظة');
@@ -127,8 +142,27 @@ export default function Invoices() {
       showToast('warning', `تم إلغاء الفاتورة ${invoiceToCancel.invoiceNumber || invoiceToCancel.id}`);
       setInvoiceToCancel(null);
       fetchInvoices();
-    } catch {
-      showToast('error', 'فشل في إلغاء الفاتورة');
+      fetchStatusCounts();
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إلغاء الفاتورة'));
+    }
+  };
+
+  // /send accepts drafts only; for pending/overdue invoices the customer gets a payment reminder instead
+  const handleSendToCustomer = async (invoice: Invoice) => {
+    if (invoice.status === 'pending' || invoice.status === 'overdue') {
+      setShowActionsMenu(null);
+      await handleSendReminder(invoice);
+      return;
+    }
+    try {
+      await invoicesService.sendInvoice(invoice.id);
+      showToast('success', `تم إرسال الفاتورة إلى ${invoice.customerName || invoice.customerPhone}`);
+      setShowActionsMenu(null);
+      fetchInvoices();
+      fetchStatusCounts();
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إرسال الفاتورة'));
     }
   };
 
@@ -203,6 +237,9 @@ export default function Invoices() {
               }`}
             >
               {tab.label}
+              {statusCounts[tab.id] !== undefined && (
+                <span className="font-numbers mr-1.5 opacity-75">({statusCounts[tab.id]})</span>
+              )}
             </button>
           ))}
         </div>
@@ -348,16 +385,7 @@ export default function Invoices() {
                                 طباعة
                               </button>
                               <button
-                                onClick={async () => {
-                                  try {
-                                    await invoicesService.sendInvoice(invoice.id);
-                                    showToast('success', `تم إرسال الفاتورة إلى ${invoice.customerName}`);
-                                    setShowActionsMenu(null);
-                                    fetchInvoices();
-                                  } catch {
-                                    showToast('error', 'فشل في إرسال الفاتورة');
-                                  }
-                                }}
+                                onClick={() => handleSendToCustomer(invoice)}
                                 className="w-full px-4 py-2.5 text-right hover:bg-primary-50 transition-colors text-gray-600 flex items-center gap-2 text-sm"
                               >
                                 <Send size={16} />

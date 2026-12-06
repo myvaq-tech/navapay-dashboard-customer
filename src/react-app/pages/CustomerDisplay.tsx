@@ -3,7 +3,7 @@ import { Check, X, QrCode } from 'lucide-react';
 import BackButton from '@/react-app/components/BackButton';
 import { useAuth } from '../contexts/AuthContext';
 import { posService, POSPaymentSession } from '../services';
-import { useLocation } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 
 type DisplayState = 'idle' | 'amount' | 'waiting' | 'success' | 'failed';
 
@@ -16,22 +16,27 @@ export default function CustomerDisplay() {
   const { user } = useAuth();
   const location = useLocation();
   const locationState = location.state as DisplayLocationState | undefined;
+  // النافذة تُفتح من نقطة البيع عبر window.open مع ?session=<requestId>&amount=<amount> (لا يوجد location.state في نافذة جديدة)
+  const [searchParams] = useSearchParams();
+  const sessionId = locationState?.sessionId || searchParams.get('session') || undefined;
+  const passedAmount = locationState?.amount || Number(searchParams.get('amount')) || 0;
 
   const [state, setState] = useState<DisplayState>('idle');
-  const [amount, setAmount] = useState(locationState?.amount || 0);
+  const [amount, setAmount] = useState(passedAmount);
   const [, setSession] = useState<POSPaymentSession | null>(null);
 
   const storeName = user?.merchantName || 'NavaPay';
 
   // Poll for session status if we have a session ID
   useEffect(() => {
-    if (!locationState?.sessionId) return;
+    if (!sessionId) return;
 
     const checkStatus = async () => {
       try {
-        const sessionData = await posService.checkSessionStatus(locationState.sessionId!);
+        const sessionData = await posService.checkSessionStatus(sessionId);
         setSession(sessionData);
-        setAmount(sessionData.amount);
+        // الخادم يُرجع amount = null أثناء انتظار الدفع → نُبقي المبلغ المُمرَّر
+        setAmount(sessionData.amount || passedAmount);
 
         if (sessionData.status === 'pending') {
           setState('amount');
@@ -49,11 +54,18 @@ export default function CustomerDisplay() {
     const interval = setInterval(checkStatus, 2000);
 
     return () => clearInterval(interval);
-  }, [locationState?.sessionId]);
+  }, [sessionId, passedAmount]);
+
+  // مبلغ بدون جلسة (فُتحت الشاشة من نقطة البيع بعد إدخال المبلغ) → نعرض المبلغ بدل العرض التجريبي
+  useEffect(() => {
+    if (sessionId || !passedAmount) return;
+    setAmount(passedAmount);
+    setState('amount');
+  }, [sessionId, passedAmount]);
 
   // If no session ID, show demo mode
   useEffect(() => {
-    if (locationState?.sessionId) return;
+    if (sessionId || passedAmount) return;
 
     // Demo mode simulation
     const timer1 = setTimeout(() => setState('amount'), 2000);
@@ -69,10 +81,10 @@ export default function CustomerDisplay() {
       clearTimeout(timer3);
       clearTimeout(timer4);
     };
-  }, [locationState?.sessionId]);
+  }, [sessionId, passedAmount]);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   return (

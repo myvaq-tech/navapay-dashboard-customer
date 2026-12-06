@@ -16,7 +16,7 @@ interface CreateBulkTransferModalProps {
     name: string;
     type: 'payroll' | 'suppliers' | 'refunds' | 'other';
     recipients: Recipient[];
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: CreateBulkTransferModalProps) {
@@ -33,6 +33,8 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
     name: '',
     recipients: ''
   });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
@@ -79,19 +81,28 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
     return !newErrors.name && !newErrors.recipients;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     
     if (validateForm()) {
       const validRecipients = recipients.filter(r => 
         r.name.trim() && r.phone.trim() && r.amount > 0
       );
 
-      onSubmit({
-        name: formData.name,
-        type: formData.type,
-        recipients: validRecipients
-      });
+      // ننتظر نتيجة الطلب: النافذة تُغلق عند النجاح فقط، وعند الفشل تبقى البيانات (رسالة الخطأ يعرضها onSubmit)
+      setIsSubmitting(true);
+      try {
+        await onSubmit({
+          name: formData.name,
+          type: formData.type,
+          recipients: validRecipients
+        });
+      } catch {
+        return;
+      } finally {
+        setIsSubmitting(false);
+      }
 
       setFormData({ name: '', type: 'payroll' });
       setRecipients([{ id: '1', name: '', phone: '', amount: 0 }]);
@@ -109,7 +120,7 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
 
   const totalAmount = recipients.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const typeLabels = {
@@ -287,18 +298,18 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
           {/* Warning */}
           <div className="bg-warning/5 border border-warning/20 rounded-lg p-4">
             <p className="text-sm text-gray-700">
-              <strong>تنبيه:</strong> سيتم خصم المبلغ الإجمالي من رصيدك فوراً عند إنشاء الدفعة. 
+              <strong>تنبيه:</strong> تُنشأ الدفعة كمسودة ولا يُخصم أي مبلغ عند الإنشاء؛ يُخصم المبلغ الإجمالي من رصيدك عند تنفيذ الدفعة بعد الموافقة عليها.
               تأكد من صحة البيانات قبل المتابعة.
             </p>
           </div>
 
           {/* Buttons */}
           <div className="flex gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={handleClose} fullWidth>
+            <Button type="button" variant="outline" onClick={handleClose} fullWidth disabled={isSubmitting}>
               إلغاء
             </Button>
-            <Button type="submit" fullWidth>
-              إنشاء الدفعة
+            <Button type="submit" fullWidth disabled={isSubmitting}>
+              {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء الدفعة'}
             </Button>
           </div>
         </form>

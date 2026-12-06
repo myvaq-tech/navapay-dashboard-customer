@@ -8,17 +8,47 @@ import {
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { posService, POSPaymentSession, RecentCustomer } from '../services';
+import { useToast } from '../contexts/ToastContext';
 
 type PaymentMethod = 'unified' | 'qr-scan' | 'phone' | null;
+
+// النواة تقبل مبلغاً يرسله الدافع بدل مبلغ رمز QR، لذلك لا نعتبر الدفعة ناجحة إلا إذا طابق المبلغ المطلوب
+const isPaidAmountMatching = (paidAmount: number, requestedAmount: string) =>
+  Math.abs(paidAmount - (parseInt(requestedAmount) || 0)) < 0.01;
+
+// بيانات العملية المكتملة التي تُمرَّر لصفحة النجاح (/pos/success)
+interface POSSuccessData {
+  transactionId?: string;
+  amount: number;
+  customerName?: string;
+}
+
+// الثواني المتبقية حتى expiresAt الذي يُرجعه الخادم عند إنشاء الجلسة
+const getSecondsLeft = (expiresAt?: string) => {
+  const expiresAtMs = expiresAt ? new Date(expiresAt).getTime() : NaN;
+  if (Number.isNaN(expiresAtMs)) return null;
+  return Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+};
 
 export default function POS() {
   const navigate = useNavigate();
   const [amount, setAmount] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(null);
 
+  const goToSuccess = (data: POSSuccessData) => {
+    navigate('/pos/success', { state: { ...data, timestamp: new Date().toISOString() } });
+  };
+
+  const openCustomerDisplay = () => {
+    const params = new URLSearchParams();
+    if (amount !== '0') params.set('amount', String(parseInt(amount) || 0));
+    const query = params.toString();
+    window.open(`${import.meta.env.BASE_URL}pos/customer-display${query ? `?${query}` : ''}`, '_blank');
+  };
+
   const formatAmount = (value: string) => {
     const num = parseInt(value) || 0;
-    return new Intl.NumberFormat('ar-SY').format(num);
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(num);
   };
 
   const handleNumberClick = (num: string) => {
@@ -52,7 +82,7 @@ export default function POS() {
       <UnifiedPayment
         amount={amount}
         onBack={() => setPaymentMethod(null)}
-        onSuccess={() => navigate('/pos/success')}
+        onSuccess={goToSuccess}
         onSwitchMethod={(method: 'qr-scan' | 'phone') => setPaymentMethod(method)}
       />
     );
@@ -60,12 +90,12 @@ export default function POS() {
 
   // QR Scan → camera to scan customer's QR
   if (paymentMethod === 'qr-scan') {
-    return <QRScanPayment amount={amount} onBack={() => setPaymentMethod('unified')} onSuccess={() => navigate('/pos/success')} />;
+    return <QRScanPayment amount={amount} onBack={() => setPaymentMethod('unified')} onSuccess={goToSuccess} />;
   }
 
   // Phone → enter customer phone number
   if (paymentMethod === 'phone') {
-    return <PhonePayment amount={amount} onBack={() => setPaymentMethod('unified')} onSuccess={() => navigate('/pos/success')} />;
+    return <PhonePayment amount={amount} onBack={() => setPaymentMethod('unified')} onSuccess={goToSuccess} />;
   }
 
   return (
@@ -77,7 +107,7 @@ export default function POS() {
           <h1 className="text-2xl font-bold text-primary">نقطة البيع</h1>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => window.open('/pos/customer-display', '_blank')}
+              onClick={openCustomerDisplay}
               className="p-2.5 text-primary hover:bg-primary-50 rounded-xl transition-colors"
               title="شاشة العميل"
             >
@@ -196,15 +226,18 @@ function UnifiedPayment({
 }: {
   amount: string;
   onBack: () => void;
-  onSuccess: () => void;
+  onSuccess: (data: POSSuccessData) => void;
   onSwitchMethod: (method: 'qr-scan' | 'phone') => void;
 }) {
   const [session, setSession] = useState<POSPaymentSession | null>(null);
+  // يُحسب من expiresAt الخاص بالجلسة؛ 300 قيمة مبدئية فقط حتى تُنشأ الجلسة
   const [timer, setTimer] = useState(300);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const { showToast } = useToast();
 
   const formatAmount = (value: string) => {
     const num = parseInt(value) || 0;
-    return new Intl.NumberFormat('ar-SY').format(num);
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(num);
   };
 
   const formatTime = (seconds: number) => {
@@ -237,8 +270,11 @@ function UnifiedPayment({
     const checkStatus = async () => {
       try {
         const updated = await posService.checkSessionStatus(session.id);
-        if (updated.status === 'completed') {
-          onSuccess();
+        if (updated.status === 'completed' && !isPaidAmountMatching(updated.amount, amount)) {
+          showToast('error', `المبلغ المدفوع (${new Intl.NumberFormat('ar-SY-u-nu-latn').format(updated.amount)} ل.س) لا يطابق المبلغ المطلوب`, 8000);
+          onBack();
+        } else if (updated.status === 'completed') {
+          onSuccess({ transactionId: updated.transactionId, amount: updated.amount });
         } else if (updated.status === 'failed' || updated.status === 'expired') {
           onBack();
         }
@@ -247,16 +283,56 @@ function UnifiedPayment({
       }
     };
 
+    const updateTimer = () => {
+      const secondsLeft = getSecondsLeft(session.expiresAt);
+      if (secondsLeft === null) {
+        setTimer(prev => prev > 0 ? prev - 1 : 0);
+        return;
+      }
+      setTimer(secondsLeft);
+      // انتهت صلاحية الجلسة → نعود كما في حالة failed/expired
+      if (secondsLeft === 0) {
+        showToast('error', 'انتهت صلاحية طلب الدفع');
+        onBack();
+      }
+    };
+
+    updateTimer();
     const statusInterval = setInterval(checkStatus, 2000);
-    const countdownInterval = setInterval(() => {
-      setTimer(prev => prev > 0 ? prev - 1 : 0);
-    }, 1000);
+    const countdownInterval = setInterval(updateTimer, 1000);
 
     return () => {
       clearInterval(statusInterval);
       clearInterval(countdownInterval);
     };
-  }, [session, onSuccess, onBack]);
+  }, [session, onSuccess, onBack, amount, showToast]);
+
+  // زر الإلغاء: يلغي الجلسة بالخادم (DELETE /merchant/payments/sessions/:id) ثم يعود
+  const handleCancel = async () => {
+    if (!session) {
+      onBack();
+      return;
+    }
+    setIsCancelling(true);
+    try {
+      await posService.cancelSession(session.id);
+    } catch {
+      // الخادم يرفض الإلغاء إذا لم تُنشأ دفعة بعد (لا شيء لإلغائه) أو إذا اكتملت الدفعة — نتحقق من الحالة قبل العودة
+      try {
+        const latest = await posService.checkSessionStatus(session.id);
+        if (latest.status === 'completed' && isPaidAmountMatching(latest.amount, amount)) {
+          showToast('info', 'تعذّر الإلغاء لأن الدفعة اكتملت بالفعل');
+          onSuccess({ transactionId: latest.transactionId, amount: latest.amount });
+          return;
+        }
+      } catch {
+        // تجاهل — نعود للشاشة السابقة
+      }
+    } finally {
+      setIsCancelling(false);
+    }
+    onBack();
+  };
 
   return (
     <div className="bg-surface p-4 flex items-center justify-center">
@@ -356,7 +432,7 @@ function UnifiedPayment({
             </div>
 
             {/* Cancel */}
-            <Button variant="outline" fullWidth onClick={onBack}>
+            <Button variant="outline" fullWidth onClick={handleCancel} disabled={isCancelling}>
               إلغاء
             </Button>
           </div>
@@ -369,10 +445,10 @@ function UnifiedPayment({
 // ============================================================
 // QR Scan Payment Component (Camera to scan customer's QR)
 // ============================================================
-function QRScanPayment({ amount, onBack }: { amount: string; onBack: () => void; onSuccess: () => void }) {
+function QRScanPayment({ amount, onBack }: { amount: string; onBack: () => void; onSuccess: (data: POSSuccessData) => void }) {
   const formatAmount = (value: string) => {
     const num = parseInt(value) || 0;
-    return new Intl.NumberFormat('ar-SY').format(num);
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(num);
   };
 
   return (
@@ -419,16 +495,17 @@ function QRScanPayment({ amount, onBack }: { amount: string; onBack: () => void;
 // ============================================================
 // Phone Payment Component
 // ============================================================
-function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: () => void; onSuccess: () => void }) {
+function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: () => void; onSuccess: (data: POSSuccessData) => void }) {
   const [phone, setPhone] = useState('');
   const [isWaiting, setIsWaiting] = useState(false);
   const [recentCustomers, setRecentCustomers] = useState<RecentCustomer[]>([]);
   const [session, setSession] = useState<POSPaymentSession | null>(null);
   const [customerName, setCustomerName] = useState('');
+  const { showToast } = useToast();
 
   const formatAmount = (value: string) => {
     const num = parseInt(value) || 0;
-    return new Intl.NumberFormat('ar-SY').format(num);
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(num);
   };
 
   useEffect(() => {
@@ -450,8 +527,12 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
     const checkStatus = async () => {
       try {
         const updated = await posService.checkSessionStatus(session.id);
-        if (updated.status === 'completed') {
-          onSuccess();
+        if (updated.status === 'completed' && !isPaidAmountMatching(updated.amount, amount)) {
+          showToast('error', `المبلغ المدفوع (${new Intl.NumberFormat('ar-SY-u-nu-latn').format(updated.amount)} ل.س) لا يطابق المبلغ المطلوب`, 8000);
+          setIsWaiting(false);
+          setSession(null);
+        } else if (updated.status === 'completed') {
+          onSuccess({ transactionId: updated.transactionId, amount: updated.amount, customerName: customerName || undefined });
         } else if (updated.status === 'failed' || updated.status === 'expired') {
           setIsWaiting(false);
           setSession(null);
@@ -463,7 +544,7 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
 
     const interval = setInterval(checkStatus, 2000);
     return () => clearInterval(interval);
-  }, [session, onSuccess]);
+  }, [session, onSuccess, amount, showToast, customerName]);
 
   const handleSubmit = async () => {
     setIsWaiting(true);

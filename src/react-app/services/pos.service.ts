@@ -35,6 +35,8 @@ export interface POSPaymentSession {
   paymentLink?: string;
   expiresAt: string;
   createdAt: string;
+  // معرّف الدفعة (Payment) بعد اكتمالها — يُرجعه GET /merchant/payments/sessions/:id
+  transactionId?: string;
 }
 
 export interface POSPaymentResult {
@@ -164,8 +166,10 @@ export const posService = {
       return {
         id: sessionId,
         requestId: response.data.requestId,
-        amount: response.data.amount || 0,
+        // النواة تُرجع المبلغ المدفوع كنص (decimal)
+        amount: Number(response.data.amount) || 0,
         status: response.data.status === 'cancelled' ? 'expired' : response.data.status,
+        transactionId: response.data.transactionId || undefined,
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         createdAt: new Date().toISOString(),
       };
@@ -334,10 +338,12 @@ export const posService = {
    * Open new shift
    * POST /api/v1/merchant/pos/shifts/open
    */
-  async openShift(openingCash: number, branchId?: string): Promise<POSShift> {
+  async openShift(openingCash: number, terminalId?: string, openingNotes?: string): Promise<POSShift> {
+    // OpenShiftDto: terminalId / openingCash / openingNotes (حقل branchId مرفوض من الخادم)
     const response = await api.post<ApiResponse<POSShift>>('/merchant/pos/shifts/open', {
       openingCash,
-      branchId,
+      terminalId,
+      openingNotes,
     });
 
     if (response.success && response.data) {
@@ -352,9 +358,10 @@ export const posService = {
    * POST /api/v1/merchant/pos/shifts/:id/close
    */
   async closeShift(shiftId: string, closingCash: number, notes?: string): Promise<POSShift> {
+    // CloseShiftDto: closingCash / closingNotes
     const response = await api.post<ApiResponse<POSShift>>(`/merchant/pos/shifts/${shiftId}/close`, {
       closingCash,
-      notes,
+      closingNotes: notes,
     });
 
     if (response.success && response.data) {

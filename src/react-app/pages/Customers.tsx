@@ -7,7 +7,7 @@ import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { useAuth } from '@/react-app/contexts/AuthContext';
-import { customersService, Customer, CreateCustomerDto } from '@/react-app/services';
+import { customersService, Customer, CreateCustomerDto, getErrorMessage } from '@/react-app/services';
 import { Link, useLocation } from 'react-router';
 
 const getSubTabs = (isEnterprise: boolean) => {
@@ -36,6 +36,8 @@ export default function Customers() {
   const [sortBy, setSortBy] = useState<'name' | 'totalSpent' | 'lastTransaction'>('name');
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  // Total customer count from the backend pagination (null when unavailable)
+  const [totalCount, setTotalCount] = useState<number | null>(null);
 
   const subTabs = getSubTabs(isEnterprise);
 
@@ -61,8 +63,9 @@ export default function Customers() {
       );
       setCustomers(sorted);
       setTotalPages(response.totalPages || 1);
-    } catch {
-      showToast('error', 'فشل في تحميل العملاء');
+      setTotalCount(response.success ? response.total ?? null : null);
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في تحميل العملاء'));
     } finally {
       setIsLoading(false);
     }
@@ -81,12 +84,12 @@ export default function Customers() {
   }, [searchQuery]);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateString?: string) => {
     if (!dateString) return '-';
-    return new Date(dateString).toLocaleDateString('ar-SY', {
+    return new Date(dateString).toLocaleDateString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
@@ -105,15 +108,17 @@ export default function Customers() {
       showToast('success', `تم إضافة العميل ${customerData.name} بنجاح`);
       setIsAddModalOpen(false);
       fetchCustomers();
-    } catch {
-      showToast('error', 'فشل في إضافة العميل');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إضافة العميل'), 6000);
     }
   };
 
-  // Calculate stats from loaded customers
-  const totalCustomers = customers.length;
+  // Calculate stats from loaded customers (the backend has no aggregate endpoint);
+  // the customer count comes from the backend pagination total
+  const loadedCustomers = customers.length;
+  const totalCustomers = totalCount ?? loadedCustomers;
   const totalRevenue = customers.reduce((sum, c) => sum + c.totalSpent, 0);
-  const averageSpent = totalCustomers > 0 ? totalRevenue / totalCustomers : 0;
+  const averageSpent = loadedCustomers > 0 ? totalRevenue / loadedCustomers : 0;
   const topCustomer = customers.length > 0
     ? customers.reduce((top, c) => c.totalSpent > top.totalSpent ? c : top, customers[0])
     : null;

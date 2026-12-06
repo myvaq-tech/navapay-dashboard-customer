@@ -269,9 +269,13 @@ export default function ForgotPassword() {
                 placeholder="••••••"
                 leftIcon={<Lock size={20} />}
                 error={errorsReset.newPin?.message}
+                maxLength={6}
+                inputMode="numeric"
                 {...registerReset('newPin', {
                   required: 'رمز PIN مطلوب',
                   minLength: { value: 4, message: 'رمز PIN يجب أن يكون 4 أرقام على الأقل' },
+                  // Backend rule: 4-6 digits
+                  maxLength: { value: 6, message: 'رمز PIN يجب ألا يتجاوز 6 أرقام' },
                   pattern: { value: /^\d+$/, message: 'رمز PIN يجب أن يحتوي على أرقام فقط' }
                 })}
               />

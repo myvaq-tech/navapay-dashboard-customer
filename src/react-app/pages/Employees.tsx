@@ -4,12 +4,16 @@ import { Users, Search, Plus, Mail, Phone, TrendingUp, DollarSign, ChevronLeft, 
 import Button from '@/react-app/components/Button';
 import AddEmployeeModal from '@/react-app/components/AddEmployeeModal';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { employeesService, Employee, CreateEmployeeDto } from '../services';
+import { employeesService, branchesService, Employee, CreateEmployeeDto, getErrorMessage } from '../services';
+import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Link } from 'react-router';
 
 export default function Employees() {
   const { isEnterprise } = useAuth();
+  const { showToast } = useToast();
+  // Branch id -> name (the employees API returns branchId only)
+  const [branchNames, setBranchNames] = useState<Record<string, string>>({});
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -18,11 +22,11 @@ export default function Employees() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateString: string) => {
-    return new Date(dateString).toLocaleString('ar-SY', {
+    return new Date(dateString).toLocaleString('ar-SY-u-nu-latn', {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -42,8 +46,16 @@ export default function Employees() {
         const params: { role?: string; branchId?: string } = {};
         if (roleFilter !== 'all') params.role = roleFilter;
 
-        const response = await employeesService.list(params);
-        setEmployees(response.data ?? []);
+        const [response, branches] = await Promise.all([
+          employeesService.list(params),
+          branchesService.list(),
+        ]);
+        const names = Object.fromEntries(branches.map(b => [b.id, b.name]));
+        setBranchNames(names);
+        setEmployees((response.data ?? []).map(e => ({
+          ...e,
+          branchName: e.branchName || (e.branchId ? names[e.branchId] : undefined),
+        })));
       } catch (error) {
         console.error('Failed to load employees:', error);
       } finally {
@@ -74,10 +86,17 @@ export default function Employees() {
       };
 
       const newEmployee = await employeesService.create(createData);
-      setEmployees([newEmployee, ...employees]);
+      setEmployees([
+        { ...newEmployee, branchName: newEmployee.branchName || (newEmployee.branchId ? branchNames[newEmployee.branchId] : undefined) },
+        ...employees,
+      ]);
       setIsAddModalOpen(false);
+      showToast('success', 'تمت إضافة الموظف بنجاح');
+      return true;
     } catch (error) {
       console.error('Failed to create employee:', error);
+      showToast('error', getErrorMessage(error, 'فشل في إضافة الموظف'));
+      return false;
     }
   };
 

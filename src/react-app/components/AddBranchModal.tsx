@@ -185,7 +185,7 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
             >
               <option value="">بدون مدير</option>
               {availableManagers.map((emp) => (
-                <option key={emp.id} value={emp.name}>
+                <option key={emp.id} value={emp.id}>
                   {emp.name} - {emp.role === 'admin' ? 'مدير' : 'مشرف'}
                 </option>
               ))}

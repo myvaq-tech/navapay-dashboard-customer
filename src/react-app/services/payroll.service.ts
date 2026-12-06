@@ -85,7 +85,7 @@ export const payrollService = {
     page?: number;
     limit?: number;
     type?: 'payroll' | 'suppliers' | 'refunds' | 'other';
-    status?: 'draft' | 'pending' | 'approved' | 'processing' | 'completed' | 'partial_failed';
+    status?: 'draft' | 'pending' | 'approved' | 'processing' | 'completed' | 'partial_failed' | 'failed';
     search?: string;
   }): Promise<PaginatedResponse<BulkTransfer>> {
     try {

@@ -1,31 +1,36 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import { Download, Search } from 'lucide-react';
 import BackButton from '@/react-app/components/BackButton';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { transactionsService, reportsService, Transaction } from '../services';
 
+// المدفوعات الناجحة فقط (المستردة كلياً أو جزئياً كانت مكتملة قبل الاسترداد)
+const SETTLED_STATUSES: Transaction['status'][] = ['completed', 'partially_refunded', 'refunded'];
+
 export default function POSHistory() {
+  const navigate = useNavigate();
   const [filter, setFilter] = useState('today');
   const [searchQuery, setSearchQuery] = useState('');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { month: 'short', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
   const getDateRange = () => {
-    const today = new Date(); void today;
     const from = new Date();
     const to = new Date();
+    to.setHours(23, 59, 59, 999);
 
     switch (filter) {
       case 'today':
@@ -49,9 +54,10 @@ export default function POSHistory() {
         from.setHours(0, 0, 0, 0);
     }
 
+    // حدود اليوم بالتوقيت المحلي (toISOString().split('T')[0] كان يُزيح التاريخ حسب UTC)
     return {
-      from: from.toISOString().split('T')[0],
-      to: to.toISOString().split('T')[0]
+      from: from.toISOString(),
+      to: to.toISOString()
     };
   };
 
@@ -77,20 +83,19 @@ export default function POSHistory() {
     fetchTransactions();
   }, [filter, searchQuery]);
 
-  // Calculate totals
-  const totalAmount = transactions.reduce((sum, t) => {
-    return sum + (t.type === 'payment' ? t.amount : -t.amount);
-  }, 0);
+  // Calculate totals — المدفوعات الناجحة فقط؛ الاسترجاعات من refundedAmount للدفعات المستردة
+  const settledTransactions = transactions.filter(t => SETTLED_STATUSES.includes(t.status));
 
-  const totalPayments = transactions
+  const totalPayments = settledTransactions
     .filter(t => t.type === 'payment')
     .reduce((sum, t) => sum + t.amount, 0);
 
-  const totalRefunds = transactions
-    .filter(t => t.type === 'refund')
-    .reduce((sum, t) => sum + t.amount, 0);
+  const totalRefunds = settledTransactions
+    .reduce((sum, t) => sum + (t.type === 'refund' ? t.amount : t.refundedAmount || 0), 0);
 
-  const transactionCount = transactions.length;
+  const totalAmount = totalPayments - totalRefunds;
+
+  const transactionCount = settledTransactions.length;
 
   const handleExport = async () => {
     try {
@@ -195,6 +200,7 @@ export default function POSHistory() {
                       <tr
                         key={transaction.id}
                         className="hover:bg-primary-50/20 cursor-pointer transition-colors"
+                        onClick={() => navigate(`/transactions/${transaction.id}`)}
                       >
                         <td className="px-4 py-4">
                           <span className="font-mono text-sm text-gray-900">{transaction.id}</span>
@@ -208,7 +214,8 @@ export default function POSHistory() {
                         <td className="px-4 py-4">
                           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-primary-50 text-primary">
                             {transaction.method === 'nfc' ? 'NFC' :
-                             transaction.method === 'qr' ? 'QR' : 'رقم الجوال'}
+                             transaction.method === 'qr' ? 'QR' :
+                             transaction.method === 'link' ? 'رابط دفع' : 'رقم الجوال'}
                           </span>
                         </td>
                         <td className="px-4 py-4">

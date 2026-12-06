@@ -3,19 +3,25 @@ import { useState, useEffect } from 'react';
 import { Building2, Plus, Search, Users, DollarSign, TrendingUp, MapPin, Phone, Crown, Star, ChevronLeft, Loader2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import AddBranchModal from '@/react-app/components/AddBranchModal';
-import { branchesService, Branch, CreateBranchDto } from '../services';
+import { branchesService, employeesService, Branch, BranchStats, CreateBranchDto, getErrorMessage } from '../services';
+import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Link } from 'react-router';
 
 export default function Branches() {
   const { isEnterprise } = useAuth();
+  const { showToast } = useToast();
   const [branches, setBranches] = useState<Branch[]>([]);
+  // Per-branch stats from GET /merchant/branches/:id/stats (sales are all-time completed net sales)
+  const [branchStats, setBranchStats] = useState<Record<string, BranchStats>>({});
+  // Employee id -> name, to resolve managerEmployeeId (the branches API does not return managerName)
+  const [employeeNames, setEmployeeNames] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   // Load branches
@@ -27,8 +33,23 @@ export default function Branches() {
       }
 
       try {
-        const data = await branchesService.list();
-        setBranches(data);
+        const [data, employeesResponse] = await Promise.all([
+          branchesService.list(),
+          employeesService.list(),
+        ]);
+        const names = Object.fromEntries((employeesResponse.data || []).map(e => [e.id, e.name]));
+        setEmployeeNames(names);
+        const statsEntries = await Promise.all(
+          data.map(async (branch) => [branch.id, await branchesService.getStats(branch.id)] as const)
+        );
+        const statsMap: Record<string, BranchStats> = Object.fromEntries(statsEntries);
+        setBranchStats(statsMap);
+        setBranches(data.map(branch => ({
+          ...branch,
+          // The list API has no employeesCount; stats return the branch's active employees
+          employeesCount: statsMap[branch.id]?.employeesCount ?? branch.employeesCount,
+          managerName: branch.managerName || (branch.managerEmployeeId ? names[branch.managerEmployeeId] : undefined),
+        })));
       } catch (error) {
         console.error('Failed to load branches:', error);
       } finally {
@@ -55,10 +76,18 @@ export default function Branches() {
       };
 
       const newBranch = await branchesService.create(createData);
-      setBranches([...branches, newBranch]);
+      setBranches([
+        ...branches,
+        {
+          ...newBranch,
+          managerName: newBranch.managerName || (newBranch.managerEmployeeId ? employeeNames[newBranch.managerEmployeeId] : undefined),
+        },
+      ]);
       setIsAddModalOpen(false);
+      showToast('success', 'تمت إضافة الفرع بنجاح');
     } catch (error) {
       console.error('Failed to create branch:', error);
+      showToast('error', getErrorMessage(error, 'فشل في إضافة الفرع'));
     }
   };
 
@@ -119,8 +148,13 @@ export default function Branches() {
   // Calculate stats
   const totalBranches = branches.length;
   const totalEmployees = branches.reduce((sum, b) => sum + b.employeesCount, 0);
-  const totalSales = 0; // Would come from a separate stats endpoint
-  const topBranch = branches[0] || null;
+  const branchSales = (id: string) => branchStats[id]?.monthSales || 0;
+  // Sum of the per-branch stats totals
+  const totalSales = branches.reduce((sum, b) => sum + branchSales(b.id), 0);
+  // Best branch = highest sales in the stats (falls back to the first branch when there are no sales)
+  const topBranch = branches.length
+    ? branches.reduce((best, b) => (branchSales(b.id) > branchSales(best.id) ? b : best), branches[0])
+    : null;
 
   return (
     <>
@@ -174,7 +208,7 @@ export default function Branches() {
                 <p className="text-sm text-gray-700">أفضل فرع</p>
               </div>
               <p className="text-lg font-bold text-secondary truncate">{topBranch?.name || '-'}</p>
-              <p className="text-sm text-gray-500 font-numbers">-</p>
+              <p className="text-sm text-gray-500 font-numbers">{topBranch && branchStats[topBranch.id] ? formatCurrency(branchSales(topBranch.id)) : '-'}</p>
             </div>
           </div>
         </div>
@@ -218,7 +252,7 @@ export default function Branches() {
             </div>
           ) : (
             filteredBranches.map((branch) => (
-              <BranchCard key={branch.id} branch={branch} />
+              <BranchCard key={branch.id} branch={branch} sales={branchStats[branch.id]?.monthSales} />
             ))
           )}
         </div>
@@ -234,7 +268,7 @@ export default function Branches() {
   );
 }
 
-function BranchCard({ branch }: { branch: Branch }) {
+function BranchCard({ branch, sales }: { branch: Branch; sales?: number }) {
   return (
     <div className="glass-card hover:shadow-md transition-all overflow-hidden">
       {/* Header */}
@@ -283,7 +317,10 @@ function BranchCard({ branch }: { branch: Branch }) {
           </div>
           <div className="text-center p-3 bg-surface rounded-xl">
             <p className="text-xs text-gray-500 mb-1">المبيعات الشهرية</p>
-            <p className="text-lg font-bold text-accent-700 font-numbers">-</p>
+            {/* Branch stats total (GET /merchant/branches/:id/stats) */}
+            <p className="text-lg font-bold text-accent-700 font-numbers">
+              {sales !== undefined ? new Intl.NumberFormat('ar-SY-u-nu-latn').format(sales) + ' ل.س' : '-'}
+            </p>
           </div>
         </div>
 

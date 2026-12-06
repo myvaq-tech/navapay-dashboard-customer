@@ -1,14 +1,16 @@
+import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import { Check, Printer, Share2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import { transactionsService, Transaction } from '../services';
 
 interface TransactionState {
-  amount: number;
+  amount?: number;
   customerName?: string;
   customerPhone?: string;
-  transactionId: string;
-  timestamp: string;
+  transactionId?: string;
+  timestamp?: string;
   fee?: number;
   netAmount?: number;
 }
@@ -19,20 +21,37 @@ export default function POSSuccess() {
 
   // Get transaction data from navigation state or use default
   const transactionState = location.state as TransactionState | undefined;
+  // تفاصيل الدفعة من GET /merchant/transactions/:id لاستكمال ما لم يُمرَّر (اسم العميل، المبلغ، الوقت)
+  const [fetched, setFetched] = useState<Transaction | null>(null);
+  const [fallbackReference] = useState(() => 'TXN-' + Math.random().toString(36).substr(2, 9).toUpperCase());
+
+  const stateTransactionId = transactionState?.transactionId;
+  const needsDetails = !!stateTransactionId && (!transactionState?.amount || !transactionState?.customerName);
+
+  useEffect(() => {
+    if (!stateTransactionId || !needsDetails) return;
+    let cancelled = false;
+    transactionsService.getById(stateTransactionId)
+      .then((tx) => { if (!cancelled) setFetched(tx); })
+      .catch(() => { /* نُبقي القيم الاحتياطية */ });
+    return () => { cancelled = true; };
+  }, [stateTransactionId, needsDetails]);
+
+  const timestamp = transactionState?.timestamp || fetched?.createdAt;
 
   const transaction = {
-    amount: transactionState?.amount || 0,
-    customerName: transactionState?.customerName || 'عميل',
-    time: transactionState?.timestamp
-      ? new Date(transactionState.timestamp).toLocaleString('ar-SY')
-      : new Date().toLocaleString('ar-SY'),
-    reference: transactionState?.transactionId || 'TXN-' + Math.random().toString(36).substr(2, 9).toUpperCase(),
+    amount: transactionState?.amount || fetched?.amount || 0,
+    customerName: transactionState?.customerName || fetched?.customerName || 'عميل',
+    time: timestamp
+      ? new Date(timestamp).toLocaleString('ar-SY-u-nu-latn')
+      : new Date().toLocaleString('ar-SY-u-nu-latn'),
+    reference: transactionState?.transactionId || fallbackReference,
     fee: transactionState?.fee || 0,
-    netAmount: transactionState?.netAmount || transactionState?.amount || 0
+    netAmount: transactionState?.netAmount || transactionState?.amount || fetched?.amount || 0
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   return (

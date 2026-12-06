@@ -35,7 +35,19 @@ export default function BranchDetails() {
           transactionsService.list({ branchId: id, limit: 50 })
         ]);
 
-        setBranch(branchData);
+        // The branches API returns managerEmployeeId only: resolve the manager's name
+        let managerName = branchData.managerName;
+        if (!managerName && branchData.managerEmployeeId) {
+          managerName = (employeesData.data || []).find(e => e.id === branchData.managerEmployeeId)?.name;
+          if (!managerName) {
+            try {
+              managerName = (await employeesService.getById(branchData.managerEmployeeId)).name;
+            } catch {
+              // Manager not reachable: the manager line stays hidden
+            }
+          }
+        }
+        setBranch({ ...branchData, managerName });
         setBranchStats(statsData);
         setBranchEmployees(employeesData.data || []);
         setBranchTransactions(transactionsData.data || []);
@@ -74,14 +86,14 @@ export default function BranchDetails() {
   }
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { month: 'short', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
@@ -93,7 +105,10 @@ export default function BranchDetails() {
   const totalRefunds = branchTransactions
     .filter(t => t.type === 'refund')
     .reduce((sum, t) => sum + t.amount, 0);
-  const averageTransaction = totalTransactions > 0 ? totalSales / totalTransactions : 0;
+  // Average from the same source as the sales / transactions cards (branch stats), falling back to the loaded transactions
+  const averageTransaction = branchStats && branchStats.monthTransactions > 0
+    ? branchStats.monthSales / branchStats.monthTransactions
+    : totalTransactions > 0 ? totalSales / totalTransactions : 0;
 
   // Calculate employee sales from transactions
   const getEmployeeSales = (employeeId: string) => {
@@ -197,7 +212,7 @@ export default function BranchDetails() {
               <div className="bg-gradient-to-br from-success/5 to-success/10 rounded-xl p-4 border border-success/20">
                 <div className="flex items-center gap-2 mb-2">
                   <DollarSign size={20} className="text-accent-700" />
-                  <p className="text-sm text-gray-700">المبيعات الشهرية</p>
+                  <p className="text-sm text-gray-700">إجمالي المبيعات</p>
                 </div>
                 <p className="text-2xl font-bold text-accent-700 font-numbers">
                   {formatCurrency(branchStats?.monthSales || 0)}
@@ -593,7 +608,8 @@ export default function BranchDetails() {
                 if (editName && editName !== branch.name) {
                   try {
                     const updated = await branchesService.update(branch.id, { name: editName });
-                    setBranch(updated);
+                    // Keep the resolved manager name (the API does not return it)
+                    setBranch({ ...updated, managerName: updated.managerName || branch.managerName });
                     showToast('success', 'تم تحديث اسم الفرع بنجاح');
                   } catch {
                     showToast('error', 'فشل في تحديث اسم الفرع');

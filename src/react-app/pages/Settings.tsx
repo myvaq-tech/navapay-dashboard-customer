@@ -703,7 +703,7 @@ function BillingSettings() {
             <div key={i} className="p-6 flex items-center justify-between hover:bg-primary-50/20 transition-colors">
               <div>
                 <p className="font-bold text-gray-900 font-numbers">
-                  {new Date(invoice.date).toLocaleDateString('ar-SY', { year: 'numeric', month: 'long' })}
+                  {new Date(invoice.date).toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'long' })}
                 </p>
                 <p className="text-sm text-gray-500">فاتورة شهرية</p>
               </div>
@@ -721,6 +721,8 @@ function BillingSettings() {
 
 function ReceiptSettings() {
   const { showToast } = useToast();
+  // Real merchant data for the preview (placeholders when missing)
+  const { merchant } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
   const [settings, setSettings] = useState({
     showLogo: true,
@@ -836,18 +838,22 @@ function ReceiptSettings() {
             {/* Logo */}
             {settings.showLogo && (
               <div className="text-center mb-4">
-                <div className="w-16 h-16 bg-primary-50 rounded-xl mx-auto flex items-center justify-center mb-2">
-                  <Store size={32} className="text-primary" />
+                <div className="w-16 h-16 bg-primary-50 rounded-xl mx-auto flex items-center justify-center mb-2 overflow-hidden">
+                  {merchant?.logo ? (
+                    <img src={merchant.logo} alt="شعار المتجر" className="w-full h-full object-cover" />
+                  ) : (
+                    <Store size={32} className="text-primary" />
+                  )}
                 </div>
-                <h3 className="font-bold text-lg">اسم المتجر</h3>
+                <h3 className="font-bold text-lg">{merchant?.name || 'اسم المتجر'}</h3>
               </div>
             )}
 
             {/* Store Info */}
             <div className="text-center mb-6 space-y-1 text-gray-600">
-              {settings.showAddress && <p>عنوان المتجر</p>}
-              {settings.showPhone && <p className="font-numbers">+963 XXX XXX XXX</p>}
-              {settings.showEmail && <p>email@example.com</p>}
+              {settings.showAddress && <p>{(typeof merchant?.address === 'string' && merchant.address) || 'عنوان المتجر'}</p>}
+              {settings.showPhone && <p className="font-numbers" dir="ltr">{merchant?.phone || '+963 XXX XXX XXX'}</p>}
+              {settings.showEmail && <p>{merchant?.contactEmail || 'email@example.com'}</p>}
             </div>
 
             {/* Divider */}

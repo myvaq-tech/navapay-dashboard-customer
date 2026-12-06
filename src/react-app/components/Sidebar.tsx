@@ -1,4 +1,4 @@
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import {
   Home, CreditCard, FileText, BarChart3, Wallet, Users,
   Settings, X, Bell, Tag, Activity, ArrowLeftRight
@@ -27,6 +27,7 @@ const navigation: NavItem[] = [
 
 export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const storeName = user?.merchantName || 'NavaPay';
   const isEnterprise = user?.plan === 'enterprise';
@@ -115,7 +116,11 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                   {isEnterprise ? 'Enterprise' : 'POS'}
                 </span>
                 {!isEnterprise && (
-                  <button className="text-xs font-medium text-accent hover:text-accent-600 transition-colors">
+                  <button
+                    // Upgrade lives in the settings billing tab
+                    onClick={() => { navigate('/settings?tab=billing'); onClose(); }}
+                    className="text-xs font-medium text-accent hover:text-accent-600 transition-colors"
+                  >
                     ترقية
                   </button>
                 )}

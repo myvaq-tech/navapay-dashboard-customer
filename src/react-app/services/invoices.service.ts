@@ -71,7 +71,12 @@ export interface MarkInvoicePaidDto {
   method: 'cash' | 'other';
   reference?: string;
   note?: string;
+  // ISO date; backend defaults to now and rejects future dates
+  paidAt?: string;
 }
+
+// Tab counts from GET /merchant/invoices/stats (undefined when the backend shape cannot provide it)
+export type InvoiceStatusCounts = Partial<Record<'all' | 'draft' | 'pending' | 'paid' | 'overdue' | 'cancelled', number>>;
 
 // Backend returns invoices with string amounts (totalAmount...) and sent/viewed/expired statuses
 const normalizeInvoice = (inv: Invoice): Invoice => {
@@ -283,11 +288,51 @@ export const invoicesService = {
    * PUT /api/v1/merchant/invoices/:id (النواة تستخدم PUT)
    */
   async update(id: string, data: UpdateInvoiceDto): Promise<Invoice> {
-    const response = await api.put<ApiResponse<Invoice>>(`/merchant/invoices/${id}`, data);
+    // Backend UpdateInvoiceDto (drafts only) accepts customerPhone/customerName/items/taxAmount/
+    // discountAmount/dueDate/notes and rejects unknown fields (customerEmail/tax/discount/status)
+    const response = await api.put<ApiResponse<Invoice>>(`/merchant/invoices/${id}`, {
+      customerPhone: data.customerPhone || undefined,
+      customerName: data.customerName !== undefined ? data.customerName : undefined,
+      items: data.items,
+      taxAmount: data.tax !== undefined ? data.tax : undefined,
+      discountAmount: data.discount !== undefined ? data.discount : undefined,
+      dueDate: data.dueDate || undefined,
+      notes: data.notes !== undefined ? data.notes : undefined,
+    });
     if (response.success && response.data) {
-      return response.data;
+      return normalizeInvoice(response.data);
     }
     throw new Error('Failed to update invoice');
+  },
+
+  /**
+   * Invoice counts per status
+   * GET /api/v1/merchant/invoices/stats
+   * Two backend controllers declare this route with different shapes:
+   * - invoicing: { total, paid, pending (sent+viewed incl. past due), overdue, draft, ... }
+   * - merchant-stats: { total, paid, pending (sent+viewed+draft), overdue, ... } (no draft)
+   */
+  async getStats(): Promise<InvoiceStatusCounts> {
+    const response = await api.get<ApiResponse<Record<string, unknown>>>('/merchant/invoices/stats');
+    if (!response.success || !response.data) {
+      throw new Error('Failed to get invoice stats');
+    }
+    const raw = response.data;
+    const num = (v: unknown): number | undefined => {
+      if (v === undefined || v === null || v === '') return undefined;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    };
+    const total = num(raw.total);
+    const paid = num(raw.paid);
+    const overdue = num(raw.overdue);
+    const draft = num(raw.draft);
+    const pendingRaw = num(raw.pending);
+    // UI "pending" excludes past-due invoices (shown as overdue); only derivable when draft is reported separately
+    const pending = draft !== undefined && pendingRaw !== undefined && overdue !== undefined
+      ? Math.max(0, pendingRaw - overdue)
+      : undefined;
+    return { all: total, paid, overdue, draft, pending };
   },
 
   /**
@@ -343,6 +388,7 @@ export const invoicesService = {
       method: data.method,
       reference: data.reference || undefined,
       note: data.note || undefined,
+      paidAt: data.paidAt || undefined,
     });
     if (response.success && response.data) {
       return normalizeInvoice(response.data);

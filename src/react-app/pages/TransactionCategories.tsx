@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Tag, Plus, Pencil, Trash2, Loader2, X, Check } from 'lucide-react';
 
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { categoriesService } from '@/react-app/services/categories.service';
+import { getErrorMessage } from '@/react-app/services';
 import type { Category, CreateCategoryDto } from '@/react-app/services/categories.service';
 
 const PRESET_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#64748b'];
@@ -17,24 +18,32 @@ export default function TransactionCategories() {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<CreateCategoryDto>({ name: '', nameAr: '', color: PRESET_COLORS[0] });
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     setLoading(true);
     try {
-      const [merchantRes, systemRes] = await Promise.all([
+      // Load both lists independently so one failure does not hide the other
+      const [merchantRes, systemRes] = await Promise.allSettled([
         categoriesService.list(),
         categoriesService.getSystem(),
       ]);
       // Backend also returns system categories in the merchant list: show them only once, in the system section
-      if (Array.isArray(merchantRes)) setCategories(merchantRes.filter((cat) => !cat.isSystem));
-      if (Array.isArray(systemRes)) setSystemCategories(systemRes);
-    } catch {
-      // Silent — show empty
+      // (so edit/delete are offered only on the merchant's own categories)
+      if (merchantRes.status === 'fulfilled') {
+        if (Array.isArray(merchantRes.value)) setCategories(merchantRes.value.filter((cat) => !cat.isSystem));
+      } else {
+        showToast('error', getErrorMessage(merchantRes.reason, 'فشل في تحميل تصنيفاتك'));
+      }
+      if (systemRes.status === 'fulfilled') {
+        if (Array.isArray(systemRes.value)) setSystemCategories(systemRes.value);
+      } else {
+        showToast('error', getErrorMessage(systemRes.reason, 'فشل في تحميل تصنيفات النظام'));
+      }
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
-  useEffect(() => { fetchCategories(); }, []);
+  useEffect(() => { fetchCategories(); }, [fetchCategories]);
 
   const handleSave = async () => {
     if (!form.name) return;
@@ -49,8 +58,8 @@ export default function TransactionCategories() {
       setEditId(null);
       setForm({ name: '', nameAr: '', color: PRESET_COLORS[0] });
       fetchCategories();
-    } catch {
-      showToast('error', 'فشل في حفظ التصنيف');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في حفظ التصنيف'), 6000);
     } finally {
       setSaving(false);
     }
@@ -61,8 +70,8 @@ export default function TransactionCategories() {
     try {
       await categoriesService.delete(id);
       setCategories(prev => prev.filter(c => c.id !== id));
-    } catch {
-      showToast('error', 'فشل في حذف التصنيف');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في حذف التصنيف'), 6000);
     }
   };
 

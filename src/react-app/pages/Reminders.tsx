@@ -3,6 +3,7 @@ import { Bell, Plus, Trash2, Loader2, Phone, DollarSign, X } from 'lucide-react'
 
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { remindersService } from '@/react-app/services/reminders.service';
+import { getErrorMessage } from '@/react-app/services';
 import type { Reminder, CreateReminderDto } from '@/react-app/services/reminders.service';
 
 export default function Reminders() {
@@ -29,8 +30,8 @@ export default function Reminders() {
       } else if (Array.isArray(res)) {
         setReminders(res);
       }
-    } catch {
-      setError('فشل في جلب التذكيرات');
+    } catch (err) {
+      setError(getErrorMessage(err, 'فشل في جلب التذكيرات'));
     } finally {
       setLoading(false);
     }
@@ -57,8 +58,8 @@ export default function Reminders() {
       setShowCreate(false);
       setForm({ customerPhone: '', amount: 0, message: '' });
       fetchReminders();
-    } catch {
-      showToast('error', 'فشل في إنشاء التذكير');
+    } catch (err) {
+      showToast('error', getErrorMessage(err, 'فشل في إنشاء التذكير'), 6000);
     } finally {
       setCreating(false);
     }
@@ -68,15 +69,19 @@ export default function Reminders() {
     if (!confirm('هل أنت متأكد من إلغاء هذا التذكير؟')) return;
     try {
       await remindersService.cancel(id);
-      setReminders(prev => prev.filter(r => r.id !== id));
-    } catch {
-      showToast('error', 'فشل في إلغاء التذكير');
+      // The backend keeps the reminder with status "cancelled"
+      setReminders(prev => prev.map(r => (r.id === id ? { ...r, status: 'cancelled' } : r)));
+    } catch (err) {
+      showToast('error', getErrorMessage(err, 'فشل في إلغاء التذكير'), 6000);
     }
   };
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
+
+  const formatDateTime = (dateStr: string) =>
+    new Date(dateStr).toLocaleString('ar-SY-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -153,15 +158,25 @@ export default function Reminders() {
                       <p className="font-bold text-gray-900">{r.customerName || r.customerPhone}</p>
                       <p className="text-sm text-gray-500">{r.customerPhone}</p>
                       {r.message && <p className="text-xs text-gray-400 mt-1">{r.message}</p>}
+                      {r.status === 'pending' && r.sendAt && (
+                        <p className="text-xs text-gray-400 mt-1">موعد الإرسال: {formatDateTime(r.sendAt)}</p>
+                      )}
+                      {r.sentAt && (
+                        <p className="text-xs text-gray-400 mt-1">أُرسل في: {formatDateTime(r.sentAt)}</p>
+                      )}
+                      {r.errorMessage && (
+                        <p className="text-xs text-red-500 mt-1">سبب الفشل: {r.errorMessage}</p>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center gap-4">
                     <div className="text-left">
                       <p className="font-bold text-gray-900">{formatCurrency(r.amount)}</p>
-                      <p className="text-xs text-gray-400">{new Date(r.createdAt).toLocaleDateString('ar-SY')}</p>
+                      <p className="text-xs text-gray-400">{new Date(r.createdAt).toLocaleDateString('ar-SY-u-nu-latn')}</p>
                     </div>
                     {getStatusBadge(r.status)}
-                    {(r.status === 'pending' || r.status === 'sent') && (
+                    {/* The backend cancels scheduled reminders only */}
+                    {r.status === 'pending' && (
                       <button
                         onClick={() => handleCancel(r.id)}
                         className="p-2 hover:bg-red-50 rounded-lg transition"

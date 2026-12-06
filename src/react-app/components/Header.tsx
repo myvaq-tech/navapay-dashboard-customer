@@ -34,6 +34,21 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
 
   const recentNotifications = notifications;
 
+  // Mark the clicked notification as read (POST /notifications/:id/read) then open the notifications page
+  const handleNotificationClick = async (notification: Notification) => {
+    setShowNotifications(false);
+    if (!notification.read) {
+      try {
+        await notificationsService.markAsRead(notification.id);
+        setNotifications(prev => prev.map(n => n.id === notification.id ? { ...n, read: true } : n));
+        setUnreadCount(prev => Math.max(0, prev - 1));
+      } catch (error) {
+        console.error('Failed to mark notification as read:', error);
+      }
+    }
+    navigate('/notifications');
+  };
+
   const topLevelPaths = new Set([
     '/', '/pos', '/wallet', '/invoices', '/transactions', '/reports',
     '/customers', '/reminders', '/categories', '/activity', '/settings',
@@ -115,6 +130,7 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
                       recentNotifications.map((notification) => (
                         <div
                           key={notification.id}
+                          onClick={() => handleNotificationClick(notification)}
                           className={`p-4 border-b border-gray-50 hover:bg-primary-50/50 cursor-pointer transition-colors ${
                             !notification.read ? 'bg-primary-50/30' : ''
                           }`}
@@ -124,13 +140,17 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
                               notification.type === 'payment' ? 'bg-accent' :
                               notification.type === 'invoice' ? 'bg-primary-300' :
                               notification.type === 'refund' ? 'bg-warning' :
+                              // Backend NotificationType values
+                              notification.type === 'transaction' ? 'bg-accent' :
+                              notification.type === 'security' ? 'bg-error' :
+                              notification.type === 'marketing' ? 'bg-purple-400' :
                               'bg-gray-300'
                             }`} />
                             <div className="flex-1">
                               <p className="font-medium text-gray-900 text-sm">{notification.title}</p>
                               <p className="text-sm text-gray-500 mt-1">{notification.message}</p>
                               <p className="text-xs text-gray-400 mt-1">
-                                {new Date(notification.createdAt).toLocaleDateString('ar-SY', {
+                                {new Date(notification.createdAt).toLocaleDateString('ar-SY-u-nu-latn', {
                                   month: 'short',
                                   day: 'numeric',
                                   hour: '2-digit',

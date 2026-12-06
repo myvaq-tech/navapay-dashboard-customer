@@ -88,11 +88,11 @@ export default function CustomerDetails() {
   });
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('ar-SY', {
+    return new Date(dateString).toLocaleDateString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
@@ -102,8 +102,8 @@ export default function CustomerDetails() {
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { month: 'short', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
@@ -111,7 +111,11 @@ export default function CustomerDetails() {
     const badges: Record<string, { text: string; class: string }> = {
       completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700' },
       pending: { text: 'معلقة', class: 'bg-warning/10 text-warning' },
-      failed: { text: 'فاشلة', class: 'bg-error/10 text-error' }
+      failed: { text: 'فاشلة', class: 'bg-error/10 text-error' },
+      processing: { text: 'قيد المعالجة', class: 'bg-warning/10 text-warning' },
+      refunded: { text: 'مستردة', class: 'bg-error/10 text-error' },
+      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-error/10 text-error' },
+      cancelled: { text: 'ملغاة', class: 'bg-gray-100 text-gray-500' }
     };
     return badges[status] || badges['pending'];
   };
@@ -126,7 +130,9 @@ export default function CustomerDetails() {
     const methods: Record<string, string> = {
       nfc: 'NFC',
       qr: 'QR',
-      phone: 'رقم الجوال'
+      phone: 'رقم الجوال',
+      wallet: 'المحفظة',
+      link: 'رابط دفع'
     };
     return methods[method] || method;
   };
@@ -186,7 +192,7 @@ export default function CustomerDetails() {
                   customer.email || '-',
                   customer.totalSpent?.toString() || '0',
                   customer.transactionsCount?.toString() || '0',
-                  customer.lastTransactionAt ? new Date(customer.lastTransactionAt).toLocaleDateString('ar-SY') : '-'
+                  customer.lastTransactionAt ? new Date(customer.lastTransactionAt).toLocaleDateString('ar-SY-u-nu-latn') : '-'
                 ];
                 const csvContent = '\uFEFF' + [headers, row].map(r => r.join(',')).join('\n');
                 const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -322,7 +328,7 @@ export default function CustomerDetails() {
                     return (
                       <tr key={transaction.id} className="hover:bg-primary-50/20 transition-colors">
                         <td className="px-6 py-4">
-                          <span className="font-mono text-sm text-gray-900">{transaction.id}</span>
+                          <span className="font-mono text-sm text-gray-900">{transaction.referenceNumber || transaction.id}</span>
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
@@ -390,12 +396,12 @@ export default function CustomerDetails() {
 
 function TransactionDetailsModal({ transaction, customer, onClose }: { transaction: CustomerTransaction; customer: Customer; onClose: () => void }) {
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleString('ar-SY', {
+    return date.toLocaleString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -408,7 +414,11 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
     const badges: Record<string, { text: string; class: string }> = {
       completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700' },
       pending: { text: 'معلقة', class: 'bg-warning/10 text-warning' },
-      failed: { text: 'فاشلة', class: 'bg-error/10 text-error' }
+      failed: { text: 'فاشلة', class: 'bg-error/10 text-error' },
+      processing: { text: 'قيد المعالجة', class: 'bg-warning/10 text-warning' },
+      refunded: { text: 'مستردة', class: 'bg-error/10 text-error' },
+      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-error/10 text-error' },
+      cancelled: { text: 'ملغاة', class: 'bg-gray-100 text-gray-500' }
     };
     return badges[status] || badges['pending'];
   };
@@ -421,7 +431,7 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
         <div className="flex items-start justify-between mb-6">
           <div>
             <h3 className="text-2xl font-bold text-gray-900 mb-2">تفاصيل العملية</h3>
-            <p className="font-mono text-gray-500">{transaction.id}</p>
+            <p className="font-mono text-gray-500">{transaction.referenceNumber || transaction.id}</p>
           </div>
           <button
             onClick={onClose}
@@ -468,6 +478,7 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
               <p className="font-medium text-gray-900">
                 {transaction.method === 'nfc' ? 'NFC - تقريب الجوال' :
                  transaction.method === 'qr' ? 'QR - مسح الرمز' :
+                 transaction.method === 'link' ? 'رابط دفع' :
                  'رقم الجوال'}
               </p>
             </div>
@@ -491,7 +502,7 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
 
           {/* Actions */}
           <div className="flex gap-3 pt-4 border-t border-gray-100">
-            <Button variant="outline" fullWidth leftIcon={<Download size={20} />}>
+            <Button variant="outline" fullWidth leftIcon={<Download size={20} />} onClick={() => window.print()}>
               طباعة إيصال
             </Button>
             <Button variant="outline" fullWidth onClick={onClose}>

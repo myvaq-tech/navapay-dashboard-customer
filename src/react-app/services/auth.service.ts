@@ -248,7 +248,8 @@ export const authService = {
   async loginWithPin(credentials: PinLoginRequest): Promise<LoginResponse> {
     const response = await api.post<ApiResponse<{ employee: any; permissions: string[] }>>(
       '/merchant/pos/login',
-      credentials,
+      // Backend PosLoginDto expects pinCode (unknown `pin` field is rejected)
+      { phone: credentials.phone, pinCode: credentials.pin },
     );
 
     if (response.success && response.data) {

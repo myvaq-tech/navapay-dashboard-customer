@@ -207,7 +207,8 @@ export default function EmployeeReport() {
                 <p className="text-sm text-gray-700">إجمالي الموظفين</p>
               </div>
               <p className="text-3xl font-bold text-primary font-numbers">
-                {employees.length}
+                {/* The caption says "موظف نشط": count active employees only */}
+                {employees.filter(e => e.isActive).length}
               </p>
               <p className="text-xs text-gray-500 mt-1">موظف نشط</p>
             </div>
@@ -239,7 +240,7 @@ export default function EmployeeReport() {
               </div>
               <p className="text-lg font-bold text-warning">{topPerformer?.name}</p>
               <p className="text-xs text-gray-500 mt-1 font-numbers">
-                {(topPerformer?.sales / 1000000).toFixed(1)}M ل.س
+                {((topPerformer?.sales || 0) / 1000000).toFixed(1)}M ل.س
               </p>
             </div>
           </div>
@@ -269,7 +270,7 @@ export default function EmployeeReport() {
                   borderRadius: '8px',
                   direction: 'rtl'
                 }}
-                formatter={(value) => [`${Number(value || 0).toLocaleString()} ل.س`, 'المبيعات']}
+                formatter={(value) => [`${Number(value || 0).toLocaleString('ar-SY-u-nu-latn')} ل.س`, 'المبيعات']}
               />
               <Bar dataKey="sales" fill="#3b82f6" radius={[8, 8, 0, 0]} />
             </BarChart>
@@ -297,7 +298,7 @@ export default function EmployeeReport() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {employeePerformance.map((emp, index) => {
-                  const contribution = ((emp.sales / totalSales) * 100).toFixed(1);
+                  const contribution = (totalSales > 0 ? (emp.sales / totalSales) * 100 : 0).toFixed(1);
 
                   return (
                     <tr key={emp.name} className="hover:bg-primary-50/20 transition-colors">
@@ -314,7 +315,7 @@ export default function EmployeeReport() {
                       </td>
                       <td className="px-6 py-4">
                         <span className="font-bold text-accent-700 font-numbers">
-                          {emp.sales.toLocaleString()} ل.س
+                          {emp.sales.toLocaleString('ar-SY-u-nu-latn')} ل.س
                         </span>
                       </td>
                       <td className="px-6 py-4">
@@ -322,7 +323,7 @@ export default function EmployeeReport() {
                       </td>
                       <td className="px-6 py-4">
                         <span className="text-gray-900 font-numbers">
-                          {emp.avgTransaction.toLocaleString()} ل.س
+                          {emp.avgTransaction.toLocaleString('ar-SY-u-nu-latn')} ل.س
                         </span>
                       </td>
                       <td className="px-6 py-4">

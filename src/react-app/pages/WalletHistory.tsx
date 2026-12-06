@@ -16,14 +16,14 @@ export default function WalletHistory() {
   const [totalTransactions, setTotalTransactions] = useState(0);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { year: 'numeric', month: 'long', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
@@ -48,6 +48,8 @@ export default function WalletHistory() {
   }, [typeFilter]);
 
   const filteredTransactions = transactions.filter(transaction => {
+    // فلتر وارد/صادر يُطبَّق هنا: الخادم لا يدعم الفلترة حسب الاتجاه (type عنده EntryType)، و type مأخوذ من direction
+    if (typeFilter !== 'all' && transaction.type !== typeFilter) return false;
     if (!searchQuery) return true;
     return transaction.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
            transaction.id.toLowerCase().includes(searchQuery.toLowerCase());
@@ -63,7 +65,7 @@ export default function WalletHistory() {
       t.type === 'credit' ? 'وارد' : 'صادر',
       t.amount.toString(),
       (t.balanceAfter ?? 0).toString(),
-      new Date(t.createdAt).toLocaleString('ar-SY')
+      new Date(t.createdAt).toLocaleString('ar-SY-u-nu-latn')
     ]);
 
     const csvContent = '\uFEFF' + [headers, ...rows].map(r => r.join(',')).join('\n');
@@ -246,12 +248,12 @@ export default function WalletHistory() {
 
 function TransactionDetailsModal({ transaction, onClose }: { transaction: WalletTransaction; onClose: () => void }) {
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('ar-SY', {
+    return date.toLocaleDateString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',

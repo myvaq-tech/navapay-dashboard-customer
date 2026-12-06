@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router';
 import { Plus, Trash2, Send, Loader2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
@@ -31,9 +31,47 @@ export default function CreateInvoice() {
   const [sendReminder, setSendReminder] = useState(false);
   const [sendNow, setSendNow] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  // Edit mode (/invoices/:id/edit): load the draft and save it with PUT /merchant/invoices/:id
+  const { id: editId } = useParams<{ id: string }>();
+  const isEditMode = !!editId;
+  const [isLoadingInvoice, setIsLoadingInvoice] = useState(isEditMode);
+
+  useEffect(() => {
+    if (!editId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const invoice = await invoicesService.getById(editId);
+        if (cancelled) return;
+        setCustomerPhone(invoice.customerPhone || '');
+        setCustomerName(invoice.customerName || '');
+        if (invoice.items.length > 0) {
+          setItems(invoice.items.map(item => ({
+            description: item.description,
+            quantity: item.quantity,
+            price: item.unitPrice,
+          })));
+        }
+        // The form works with a tax rate; derive it from the stored tax amount
+        const invoiceSubtotal = invoice.items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+        setTaxRate(invoiceSubtotal > 0 ? Math.round((invoice.tax / invoiceSubtotal) * 10000) / 100 : 0);
+        setDiscount(invoice.discount || 0);
+        setDueDate(invoice.dueDate ? new Date(invoice.dueDate).toLocaleDateString('en-CA') : '');
+        setNotes(invoice.notes || '');
+        setSendNow(false);
+      } catch (error) {
+        if (cancelled) return;
+        showToast('error', getErrorMessage(error, 'فشل في تحميل الفاتورة'), 6000);
+        navigate('/invoices');
+      } finally {
+        if (!cancelled) setIsLoadingInvoice(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [editId, navigate, showToast]);
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const calculateTotal = () => {
@@ -65,7 +103,7 @@ export default function CreateInvoice() {
   const todayDate = new Date().toLocaleDateString('en-CA');
 
   const handleSubmit = async (asDraft: boolean = false) => {
-    if (isSubmitting) return;
+    if (isSubmitting || isLoadingInvoice) return;
 
     // Match backend validation before submitting
     if (!/^[0-9+]+$/.test(customerPhone) || customerPhone.length > 20) {
@@ -83,6 +121,34 @@ export default function CreateInvoice() {
     }
 
     setIsSubmitting(true);
+    if (editId) {
+      try {
+        // Backend accepts updates for drafts only; any other status returns its error message
+        await invoicesService.update(editId, {
+          customerName,
+          customerPhone,
+          items: items.map(item => ({
+            description: item.description,
+            quantity: item.quantity,
+            unitPrice: item.price,
+          })),
+          tax: Math.round(calculateTotal().tax * 100) / 100,
+          discount: discount || 0,
+          dueDate,
+          notes,
+        });
+        if (!asDraft && sendNow) {
+          await invoicesService.sendInvoice(editId);
+        }
+        showToast('success', !asDraft && sendNow ? 'تم حفظ الفاتورة وإرسالها للعميل' : 'تم حفظ التعديلات');
+        navigate(`/invoices/${editId}`);
+      } catch (error) {
+        showToast('error', getErrorMessage(error, 'فشل في تعديل الفاتورة'), 6000);
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
     try {
       const invoiceData = {
         customerName,
@@ -124,7 +190,8 @@ export default function CreateInvoice() {
       {/* Header */}
       <div className="glass-card mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
         <div className="flex items-center gap-4">
-          <h1 className="text-3xl font-bold text-gray-900">إنشاء فاتورة جديدة</h1>
+          <h1 className="text-3xl font-bold text-gray-900">{isEditMode ? 'تعديل الفاتورة' : 'إنشاء فاتورة جديدة'}</h1>
+          {isLoadingInvoice && <Loader2 className="animate-spin text-primary" size={24} />}
         </div>
       </div>
 
@@ -337,9 +404,15 @@ export default function CreateInvoice() {
               {/* Header */}
               <div className="flex items-start justify-between mb-6 pb-6 border-b border-gray-100">
                 <div>
-                  <div className="w-16 h-16 bg-primary rounded-xl flex items-center justify-center mb-2">
-                    <span className="text-2xl font-bold text-white">NP</span>
-                  </div>
+                  {merchant?.logo ? (
+                    <div className="w-16 h-16 rounded-xl overflow-hidden mb-2">
+                      <img src={merchant.logo} alt="شعار المتجر" className="w-full h-full object-cover" />
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 bg-primary rounded-xl flex items-center justify-center mb-2">
+                      <span className="text-2xl font-bold text-white">NP</span>
+                    </div>
+                  )}
                   <h3 className="font-bold text-gray-900">{merchant?.name || 'اسم المتجر'}</h3>
                   <p className="text-sm text-gray-500">{merchant?.address || 'العنوان'}</p>
                   <p className="text-sm text-gray-500 font-numbers">{merchant?.phone || 'رقم الهاتف'}</p>
@@ -348,7 +421,7 @@ export default function CreateInvoice() {
                   <h2 className="text-2xl font-bold text-gray-900 mb-2">فاتورة</h2>
                   <p className="text-sm text-gray-400 italic">سيتم التعيين تلقائياً</p>
                   <p className="text-sm text-gray-500">
-                    {new Date().toLocaleDateString('ar-SY')}
+                    {new Date().toLocaleDateString('ar-SY-u-nu-latn')}
                   </p>
                 </div>
               </div>

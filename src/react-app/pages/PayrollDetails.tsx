@@ -5,7 +5,7 @@ import { Users, DollarSign, Calendar, CheckCircle, AlertCircle, XCircle, Downloa
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { payrollService, BulkTransferDetails, BulkTransferRecipient } from '../services';
+import { payrollService, employeesService, getErrorMessage, BulkTransferDetails, BulkTransferRecipient } from '../services';
 import { useToast } from '@/react-app/contexts/ToastContext';
 
 export default function PayrollDetails() {
@@ -13,6 +13,14 @@ export default function PayrollDetails() {
   const { showToast } = useToast();
   const [transfer, setTransfer] = useState<BulkTransferDetails | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // اسم منشئ الدفعة: createdBy معرّف موظف، أو null عند إنشائها من حساب المالك
+  const [employeeNames, setEmployeeNames] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    employeesService.list()
+      .then((response) => setEmployeeNames(Object.fromEntries((response.data || []).map(e => [e.id, e.name]))))
+      .catch(() => { /* نعرض المعرّف كما هو */ });
+  }, []);
 
   useEffect(() => {
     const fetchTransferDetails = async () => {
@@ -35,11 +43,12 @@ export default function PayrollDetails() {
     if (!id) return;
     try {
       await payrollService.retryFailed(id);
+      showToast('success', 'تمت إعادة جدولة التحويلات الفاشلة');
       // Refresh the data
       const data = await payrollService.getById(id);
       setTransfer(data);
-    } catch {
-      showToast('error', 'فشل في إعادة المحاولة');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إعادة المحاولة'), 6000);
     }
   };
 
@@ -68,11 +77,11 @@ export default function PayrollDetails() {
   }
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('ar-SY', {
+    return new Date(dateString).toLocaleDateString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
@@ -80,7 +89,7 @@ export default function PayrollDetails() {
   };
 
   const formatDateTime = (dateString: string) => {
-    return new Date(dateString).toLocaleString('ar-SY', {
+    return new Date(dateString).toLocaleString('ar-SY-u-nu-latn', {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
@@ -103,7 +112,8 @@ export default function PayrollDetails() {
   const getStatusBadge = (status: BulkTransferDetails['status']) => {
     const badges = {
       draft: { text: 'مسودة', class: 'bg-gray-100 text-gray-700', icon: null },
-      pending: { text: 'قيد الانتظار', class: 'bg-warning/10 text-warning', icon: <AlertCircle size={16} /> },
+      // الموافقة تنقل الدفعة إلى pending بانتظار التنفيذ
+      pending: { text: 'بانتظار التنفيذ', class: 'bg-warning/10 text-warning', icon: <AlertCircle size={16} /> },
       approved: { text: 'تمت الموافقة', class: 'bg-info/10 text-info', icon: <CheckCircle size={16} /> },
       processing: { text: 'قيد المعالجة', class: 'bg-primary/10 text-primary', icon: null },
       completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700', icon: <CheckCircle size={16} /> },
@@ -130,6 +140,9 @@ export default function PayrollDetails() {
   const failedCount = recipients.filter(r => r.status === 'failed').length;
   const pendingCount = recipients.filter(r => r.status === 'pending').length;
   const successRate = recipients.length > 0 ? Math.round((completedCount / recipients.length) * 100) : 0;
+  // الخادم يسمح بإعادة المحاولة فقط للدفعات بحالة failed أو partially_failed
+  const canRetry = transfer.status === 'failed' || transfer.status === 'partial_failed';
+  const creatorName = !transfer.createdBy ? 'المالك' : employeeNames[transfer.createdBy] || transfer.createdBy;
 
   return (
     <>
@@ -155,7 +168,7 @@ export default function PayrollDetails() {
                   </div>
                   <div className="flex items-center gap-2">
                     <User size={16} />
-                    <span>بواسطة {transfer.createdBy}</span>
+                    <span>بواسطة {creatorName}</span>
                   </div>
                 </div>
                 <span className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-medium ${statusBadge.class}`}>
@@ -167,7 +180,7 @@ export default function PayrollDetails() {
                 <Button variant="outline" leftIcon={<Download size={20} />} onClick={() => window.print()}>
                   طباعة
                 </Button>
-                {failedCount > 0 && (
+                {canRetry && (
                   <Button leftIcon={<RefreshCw size={20} />} onClick={handleRetryFailed}>
                     إعادة المحاولة
                   </Button>
@@ -342,7 +355,7 @@ export default function PayrollDetails() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">أنشئت بواسطة:</span>
-                  <span className="font-medium text-gray-900">{transfer.createdBy}</span>
+                  <span className="font-medium text-gray-900">{creatorName}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">نوع الدفعة:</span>

@@ -11,7 +11,8 @@ export interface Transaction {
   type: 'payment' | 'refund' | 'transfer';
   amount: number;
   status: 'completed' | 'pending' | 'failed' | 'processing' | 'refunded' | 'partially_refunded' | 'cancelled';
-  method: 'nfc' | 'qr' | 'phone';
+  // 'link' = PaymentMethod.LINK بالخادم (رابط دفع)
+  method: 'nfc' | 'qr' | 'phone' | 'link';
   customerName: string;
   customerPhone: string;
   employeeId?: string;
@@ -20,6 +21,15 @@ export interface Transaction {
   branchName?: string;
   description?: string;
   createdAt: string;
+  // المبلغ المسترد من الدفعة (Payment.refundedAmount) — موجود للمدفوعات المستردة كلياً أو جزئياً
+  refundedAmount?: number;
+}
+
+// استجابة POST /merchant/payments/:id/refund
+export interface RefundResult {
+  refundId: string;
+  status: string;
+  amount: number;
 }
 
 export interface TransactionFilters {
@@ -54,11 +64,12 @@ interface MerchantPaymentRow {
   branchId: string | null;
   orderDescription?: string;
   createdAt: string;
+  refundedAmount?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
 }
 
-const methodMap: Record<string, Transaction['method']> = { nfc: 'nfc', qr_code: 'qr', wallet: 'phone' };
+const methodMap: Record<string, Transaction['method']> = { nfc: 'nfc', qr_code: 'qr', wallet: 'phone', link: 'link' };
 
 const toTransaction = (t: MerchantPaymentRow): Transaction => ({
   id: t.id,
@@ -71,6 +82,7 @@ const toTransaction = (t: MerchantPaymentRow): Transaction => ({
   branchId: t.branchId || undefined,
   description: t.orderDescription,
   createdAt: t.createdAt,
+  refundedAmount: Number(t.refundedAmount) || 0,
 });
 
 export const transactionsService = {
@@ -142,9 +154,10 @@ export const transactionsService = {
    * Get transaction by ID
    */
   async getById(id: string): Promise<Transaction> {
-    const response = await api.get<ApiResponse<Transaction>>(`/merchant/transactions/${id}`);
+    // GET /merchant/transactions/:id يُرجع كيان Payment الخام (amount نصي، paymentMethod، orderDescription)
+    const response = await api.get<ApiResponse<MerchantPaymentRow>>(`/merchant/transactions/${id}`);
     if (response.success && response.data) {
-      return response.data;
+      return toTransaction(response.data);
     }
     throw new Error('Failed to get transaction');
   },
@@ -168,13 +181,21 @@ export const transactionsService = {
    * Request refund
    * POST /api/v1/merchant/payments/:id/refund
    */
-  async requestRefund(transactionId: string, amount?: number, reason?: string): Promise<Transaction> {
-    const response = await api.post<ApiResponse<Transaction>>(`/merchant/payments/${transactionId}/refund`, {
-      amount,
-      reason
-    });
+  async requestRefund(transactionId: string, amount?: number, reason?: string): Promise<RefundResult> {
+    // MerchantRefundPaymentRequestDto: amount نصي (مثل "250.00")، ويُسترد كامل المبلغ إذا لم يُرسل
+    const response = await api.post<ApiResponse<{ refundId: string; status: string; amount: string | number }>>(
+      `/merchant/payments/${transactionId}/refund`,
+      {
+        amount: amount !== undefined ? amount.toString() : undefined,
+        reason,
+      },
+    );
     if (response.success && response.data) {
-      return response.data;
+      return {
+        refundId: response.data.refundId,
+        status: response.data.status,
+        amount: Number(response.data.amount) || 0,
+      };
     }
     throw new Error('Failed to request refund');
   },
