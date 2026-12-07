@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router';
 
-import { Phone, Mail, Calendar, DollarSign, ShoppingBag, TrendingUp, Eye, Download, Filter } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { customersService, Customer, CustomerTransaction } from '../services';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Dialog from '@/react-app/components/ui/Dialog';
+import { LRM } from '@/react-app/components/ui/bidi';
 
 export default function CustomerDetails() {
   const { id } = useParams<{ id: string }>();
@@ -71,8 +73,8 @@ export default function CustomerDetails() {
     return (
       <>
         <div className="text-center py-16">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">العميل غير موجود</h2>
-          <p className="text-gray-500 mb-6">لم يتم العثور على هذا العميل</p>
+          <h2 className="text-2xl font-bold text-on-surface mb-2">العميل غير موجود</h2>
+          <p className="text-on-surface-variant mb-6">لم يتم العثور على هذا العميل</p>
           <Link to="/customers">
             <Button>العودة للعملاء</Button>
           </Link>
@@ -109,13 +111,13 @@ export default function CustomerDetails() {
 
   const getStatusBadge = (status: CustomerTransaction['status']) => {
     const badges: Record<string, { text: string; class: string }> = {
-      completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700' },
-      pending: { text: 'معلقة', class: 'bg-warning/10 text-warning' },
-      failed: { text: 'فاشلة', class: 'bg-error/10 text-error' },
-      processing: { text: 'قيد المعالجة', class: 'bg-warning/10 text-warning' },
-      refunded: { text: 'مستردة', class: 'bg-error/10 text-error' },
-      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-error/10 text-error' },
-      cancelled: { text: 'ملغاة', class: 'bg-gray-100 text-gray-500' }
+      completed: { text: 'مكتملة', class: 'bg-success-container text-success' },
+      pending: { text: 'معلقة', class: 'bg-pending-container text-pending' },
+      failed: { text: 'فاشلة', class: 'bg-error-container text-error' },
+      processing: { text: 'قيد المعالجة', class: 'bg-pending-container text-pending' },
+      refunded: { text: 'مستردة', class: 'bg-error-container text-error' },
+      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-error-container text-error' },
+      cancelled: { text: 'ملغاة', class: 'bg-surface-container text-on-surface-variant' }
     };
     return badges[status] || badges['pending'];
   };
@@ -153,37 +155,37 @@ export default function CustomerDetails() {
         {/* Header */}
         <div className="mb-6">
 
-          <div className="glass-card p-6">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <div className="flex items-start justify-between mb-6">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-gradient-to-br from-primary to-primary-600 rounded-xl flex items-center justify-center shadow-lg flex-shrink-0">
-                  <span className="text-white font-bold text-3xl">
+                <div className="w-16 h-16 bg-ink-surface rounded-full flex items-center justify-center flex-shrink-0">
+                  <span className="text-on-ink-surface font-bold text-3xl">
                     {customer.name.charAt(0)}
                   </span>
                 </div>
                 <div>
-                  <h1 className="text-3xl font-bold text-gray-900 mb-1">{customer.name}</h1>
-                  <div className="flex flex-wrap items-center gap-4 text-gray-500">
+                  <h1 className="text-3xl font-bold text-on-surface mb-1">{customer.name}</h1>
+                  <div className="flex flex-wrap items-center gap-4 text-on-surface-variant">
                     <div className="flex items-center gap-2">
-                      <Phone size={16} />
-                      <span className="font-numbers">{customer.phone}</span>
+                      <Icon name="call" size={16} />
+                      <span className="font-numbers"><bdi>{customer.phone}</bdi></span>
                     </div>
                     {customer.email && (
                       <div className="flex items-center gap-2">
-                        <Mail size={16} />
+                        <Icon name="mail" size={16} />
                         <span>{customer.email}</span>
                       </div>
                     )}
                     {customer.lastTransactionAt && (
                       <div className="flex items-center gap-2">
-                        <Calendar size={16} />
+                        <Icon name="calendar_today" size={16} />
                         <span>آخر تعامل: {formatDate(customer.lastTransactionAt)}</span>
                       </div>
                     )}
                   </div>
                 </div>
               </div>
-              <Button variant="outline" leftIcon={<Download size={20} />} onClick={() => {
+              <Button variant="outline" leftIcon={<Icon name="download" size={20} />} onClick={() => {
                 if (!customer) return;
                 const headers = ['الاسم', 'الهاتف', 'البريد', 'إجمالي الإنفاق', 'عدد العمليات', 'آخر تعامل'];
                 const row = [
@@ -209,28 +211,28 @@ export default function CustomerDetails() {
 
             {/* Stats Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="bg-gradient-to-br from-accent-50/50 to-accent-50 rounded-xl p-4 border border-accent/20">
+              <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
-                  <DollarSign size={20} className="text-accent-700" />
-                  <p className="text-sm text-gray-700">إجمالي الإنفاق</p>
+                  <Icon name="attach_money" size={20} className="text-success" />
+                  <p className="text-sm text-on-surface">إجمالي الإنفاق</p>
                 </div>
-                <p className="text-3xl font-bold text-accent-700 font-numbers">{formatCurrency(customer.totalSpent)}</p>
+                <p className="text-3xl font-bold text-success font-numbers">{formatCurrency(customer.totalSpent)}</p>
               </div>
 
-              <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-xl p-4 border border-primary/20">
+              <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
-                  <ShoppingBag size={20} className="text-primary" />
-                  <p className="text-sm text-gray-700">عدد العمليات</p>
+                  <Icon name="shopping_bag" size={20} className="text-primary" />
+                  <p className="text-sm text-on-surface">عدد العمليات</p>
                 </div>
                 <p className="text-3xl font-bold text-primary font-numbers">{customer.transactionsCount}</p>
               </div>
 
-              <div className="bg-gradient-to-br from-accent/5 to-accent/10 rounded-xl p-4 border border-accent/20">
+              <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
-                  <TrendingUp size={20} className="text-accent" />
-                  <p className="text-sm text-gray-700">متوسط العملية</p>
+                  <Icon name="trending_up" size={20} className="text-success" />
+                  <p className="text-sm text-on-surface">متوسط العملية</p>
                 </div>
-                <p className="text-2xl font-bold text-accent font-numbers">
+                <p className="text-2xl font-bold text-success font-numbers">
                   {formatCurrency(customer.transactionsCount > 0 ? customer.totalSpent / customer.transactionsCount : 0)}
                 </p>
               </div>
@@ -239,18 +241,18 @@ export default function CustomerDetails() {
         </div>
 
         {/* Filters */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center gap-2 mb-4">
-            <Filter size={20} className="text-gray-500" />
-            <h2 className="text-lg font-bold text-gray-900">تصفية العمليات</h2>
+            <Icon name="filter_list" size={20} className="text-on-surface-variant" />
+            <h2 className="text-lg font-bold text-on-surface">تصفية العمليات</h2>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">نوع العملية</label>
+              <label className="block text-sm font-medium text-on-surface mb-2">نوع العملية</label>
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as 'all' | 'payment' | 'refund')}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50/50 focus:ring-2 focus:ring-primary/10 focus:border-primary transition-colors"
+                className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
               >
                 <option value="all">كل الأنواع</option>
                 <option value="payment">دفع</option>
@@ -259,11 +261,11 @@ export default function CustomerDetails() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">الفترة الزمنية</label>
+              <label className="block text-sm font-medium text-on-surface mb-2">الفترة الزمنية</label>
               <select
                 value={periodFilter}
                 onChange={(e) => setPeriodFilter(e.target.value)}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50/50 focus:ring-2 focus:ring-primary/10 focus:border-primary transition-colors"
+                className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
               >
                 <option value="all">كل الفترات</option>
                 <option value="today">اليوم</option>
@@ -274,14 +276,14 @@ export default function CustomerDetails() {
             </div>
 
             <div className="md:col-span-1">
-              <label className="block text-sm font-medium text-gray-700 mb-2">إحصائيات الفترة</label>
+              <label className="block text-sm font-medium text-on-surface mb-2">إحصائيات الفترة</label>
               <div className="grid grid-cols-2 gap-2">
-                <div className="bg-accent-50 rounded-xl p-2 text-center border border-accent/20">
-                  <p className="text-xs text-gray-500 mb-1">الدفعات</p>
-                  <p className="text-sm font-bold text-accent-700 font-numbers">{formatCurrency(totalPayments)}</p>
+                <div className="bg-success-container rounded-np-md p-2 text-center border border-outline-variant">
+                  <p className="text-xs text-on-surface-variant mb-1">الدفعات</p>
+                  <p className="text-sm font-bold text-success font-numbers">{formatCurrency(totalPayments)}</p>
                 </div>
-                <div className="bg-error/5 rounded-xl p-2 text-center border border-error/20">
-                  <p className="text-xs text-gray-500 mb-1">الاسترجاعات</p>
+                <div className="bg-error-container rounded-np-md p-2 text-center border border-error/20">
+                  <p className="text-xs text-on-surface-variant mb-1">الاسترجاعات</p>
                   <p className="text-sm font-bold text-error font-numbers">{formatCurrency(totalRefunds)}</p>
                 </div>
               </div>
@@ -290,10 +292,10 @@ export default function CustomerDetails() {
         </div>
 
         {/* Transactions History */}
-        <div className="glass-card overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
-            <h2 className="text-xl font-bold text-gray-900">سجل العمليات</h2>
-            <p className="text-sm text-gray-500">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
+          <div className="px-6 py-4 border-b border-outline-variant">
+            <h2 className="text-xl font-bold text-on-surface">سجل العمليات</h2>
+            <p className="text-sm text-on-surface-variant">
               عرض <span className="font-bold font-numbers">{filteredTransactions.length}</span> عملية
             </p>
           </div>
@@ -302,38 +304,38 @@ export default function CustomerDetails() {
             <SkeletonTable rows={5} />
           ) : filteredTransactions.length === 0 ? (
             <div className="text-center py-16">
-              <ShoppingBag size={64} className="mx-auto text-gray-300 mb-4" />
-              <h3 className="text-xl font-bold text-gray-900 mb-2">لا توجد عمليات</h3>
-              <p className="text-gray-500">لم يقم هذا العميل بأي عمليات بعد</p>
+              <Icon name="shopping_bag" size={64} className="mx-auto text-outline mb-4" />
+              <h3 className="text-xl font-bold text-on-surface mb-2">لا توجد عمليات</h3>
+              <p className="text-on-surface-variant">لم يقم هذا العميل بأي عمليات بعد</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
-                <thead className="border-b border-gray-100">
+                <thead className="border-b border-outline-variant">
                   <tr>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">رقم العملية</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">النوع</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">المبلغ</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">الطريقة</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">الحالة</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">التاريخ</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">إجراءات</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">رقم العملية</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">النوع</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">المبلغ</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الطريقة</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الحالة</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">التاريخ</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">إجراءات</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-outline-variant">
                   {filteredTransactions.map((transaction) => {
                     const { date, time } = formatDateTime(transaction.createdAt);
                     const badge = getStatusBadge(transaction.status);
 
                     return (
-                      <tr key={transaction.id} className="hover:bg-primary-50/20 transition-colors">
+                      <tr key={transaction.id} className="hover:bg-surface-container-low transition-colors">
                         <td className="px-6 py-4">
-                          <span className="font-mono text-sm text-gray-900">{transaction.referenceNumber || transaction.id}</span>
+                          <span className="font-mono text-sm text-on-surface">{transaction.referenceNumber || transaction.id}</span>
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
                             <span className="text-xl">{getTypeIcon(transaction.type)}</span>
-                            <span className="text-sm text-gray-900">
+                            <span className="text-sm text-on-surface">
                               {transaction.type === 'payment' ? 'دفع' :
                                transaction.type === 'refund' ? 'استرجاع' : 'تحويل'}
                             </span>
@@ -341,32 +343,32 @@ export default function CustomerDetails() {
                         </td>
                         <td className="px-6 py-4">
                           <span className={`font-bold font-numbers ${
-                            transaction.type === 'payment' ? 'text-accent-700' : 'text-error'
+                            transaction.type === 'payment' ? 'text-success' : 'text-error'
                           }`}>
-                            {transaction.type === 'payment' ? '+' : '-'}{formatCurrency(transaction.amount)}
+                            {LRM}{transaction.type === 'payment' ? '+' : '-'}{formatCurrency(transaction.amount)}
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-50 text-primary">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-np-xs text-xs font-medium bg-surface-container-low text-primary">
                             {getMethodText(transaction.method)}
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${badge.class}`}>
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-np-xs text-xs font-medium ${badge.class}`}>
                             {badge.text}
                           </span>
                         </td>
                         <td className="px-6 py-4">
                           <div className="text-sm">
-                            <p className="text-gray-900">{date}</p>
-                            <p className="text-gray-500 font-numbers">{time}</p>
+                            <p className="text-on-surface">{date}</p>
+                            <p className="text-on-surface-variant font-numbers">{time}</p>
                           </div>
                         </td>
                         <td className="px-6 py-4">
                           <Button
                             size="sm"
                             variant="outline"
-                            leftIcon={<Eye size={16} />}
+                            leftIcon={<Icon name="visibility" size={16} />}
                             onClick={() => setSelectedTransaction(transaction)}
                           >
                             عرض
@@ -412,13 +414,13 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
 
   const getStatusBadge = (status: CustomerTransaction['status']) => {
     const badges: Record<string, { text: string; class: string }> = {
-      completed: { text: 'مكتملة', class: 'bg-accent-50 text-accent-700' },
-      pending: { text: 'معلقة', class: 'bg-warning/10 text-warning' },
-      failed: { text: 'فاشلة', class: 'bg-error/10 text-error' },
-      processing: { text: 'قيد المعالجة', class: 'bg-warning/10 text-warning' },
-      refunded: { text: 'مستردة', class: 'bg-error/10 text-error' },
-      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-error/10 text-error' },
-      cancelled: { text: 'ملغاة', class: 'bg-gray-100 text-gray-500' }
+      completed: { text: 'مكتملة', class: 'bg-success-container text-success' },
+      pending: { text: 'معلقة', class: 'bg-pending-container text-pending' },
+      failed: { text: 'فاشلة', class: 'bg-error-container text-error' },
+      processing: { text: 'قيد المعالجة', class: 'bg-pending-container text-pending' },
+      refunded: { text: 'مستردة', class: 'bg-error-container text-error' },
+      partially_refunded: { text: 'مستردة جزئياً', class: 'bg-error-container text-error' },
+      cancelled: { text: 'ملغاة', class: 'bg-surface-container text-on-surface-variant' }
     };
     return badges[status] || badges['pending'];
   };
@@ -426,83 +428,69 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
   const badge = getStatusBadge(transaction.status);
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-2xl w-full p-8 shadow-2xl animate-slideUp">
-        <div className="flex items-start justify-between mb-6">
-          <div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">تفاصيل العملية</h3>
-            <p className="font-mono text-gray-500">{transaction.referenceNumber || transaction.id}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
-          >
-            <span className="text-2xl">×</span>
-          </button>
-        </div>
-
+    <Dialog open onClose={onClose} title="تفاصيل العملية" description={<bdi>{transaction.referenceNumber || transaction.id}</bdi>} size="lg" dismissible={false}>
         <div className="space-y-6">
           {/* Status and Type */}
           <div className="flex items-center gap-4">
-            <span className={`px-4 py-2 rounded-xl text-sm font-medium ${badge.class}`}>
+            <span className={`px-4 py-2 rounded-np-md text-sm font-medium ${badge.class}`}>
               {badge.text}
             </span>
-            <span className="px-4 py-2 rounded-xl text-sm font-medium bg-gray-100 text-gray-700">
+            <span className="px-4 py-2 rounded-np-md text-sm font-medium bg-surface-container text-on-surface">
               {transaction.type === 'payment' ? 'دفع' :
                transaction.type === 'refund' ? 'استرجاع' : 'تحويل'}
             </span>
           </div>
 
           {/* Amount */}
-          <div className="bg-gradient-to-br from-gray-50/50 to-gray-100 rounded-xl p-6 text-center border border-gray-100">
-            <p className="text-sm text-gray-500 mb-2">المبلغ</p>
+          <div className="bg-surface-container-low rounded-np-md p-6 text-center border border-outline-variant">
+            <p className="text-sm text-on-surface-variant mb-2">المبلغ</p>
             <p className={`text-4xl font-bold font-numbers ${
-              transaction.type === 'payment' ? 'text-accent-700' : 'text-error'
+              transaction.type === 'payment' ? 'text-success' : 'text-error'
             }`}>
-              {transaction.type === 'payment' ? '+' : '-'}{formatCurrency(transaction.amount)}
+              {LRM}{transaction.type === 'payment' ? '+' : '-'}{formatCurrency(transaction.amount)}
             </p>
           </div>
 
           {/* Details Grid */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">اسم العميل</p>
-              <p className="font-medium text-gray-900">{customer.name}</p>
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">اسم العميل</p>
+              <p className="font-medium text-on-surface">{customer.name}</p>
             </div>
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">رقم الجوال</p>
-              <p className="font-medium text-gray-900 font-numbers">{customer.phone}</p>
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">رقم الجوال</p>
+              <p className="font-medium text-on-surface font-numbers"><bdi>{customer.phone}</bdi></p>
             </div>
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">طريقة الدفع</p>
-              <p className="font-medium text-gray-900">
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">طريقة الدفع</p>
+              <p className="font-medium text-on-surface">
                 {transaction.method === 'nfc' ? 'NFC - تقريب الجوال' :
                  transaction.method === 'qr' ? 'QR - مسح الرمز' :
                  transaction.method === 'link' ? 'رابط دفع' :
                  'رقم الجوال'}
               </p>
             </div>
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">التاريخ والوقت</p>
-              <p className="font-medium text-gray-900 text-sm">{formatDateTime(transaction.createdAt)}</p>
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">التاريخ والوقت</p>
+              <p className="font-medium text-on-surface text-sm">{formatDateTime(transaction.createdAt)}</p>
             </div>
             {transaction.employeeName && (
-              <div className="p-4 bg-surface rounded-xl border border-gray-100">
-                <p className="text-sm text-gray-500 mb-1">الموظف المنفذ</p>
-                <p className="font-medium text-gray-900">{transaction.employeeName}</p>
+              <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+                <p className="text-sm text-on-surface-variant mb-1">الموظف المنفذ</p>
+                <p className="font-medium text-on-surface">{transaction.employeeName}</p>
               </div>
             )}
             {transaction.branchName && (
-              <div className="p-4 bg-surface rounded-xl border border-gray-100">
-                <p className="text-sm text-gray-500 mb-1">الفرع</p>
-                <p className="font-medium text-gray-900">{transaction.branchName}</p>
+              <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+                <p className="text-sm text-on-surface-variant mb-1">الفرع</p>
+                <p className="font-medium text-on-surface">{transaction.branchName}</p>
               </div>
             )}
           </div>
 
           {/* Actions */}
-          <div className="flex gap-3 pt-4 border-t border-gray-100">
-            <Button variant="outline" fullWidth leftIcon={<Download size={20} />} onClick={() => window.print()}>
+          <div className="flex gap-3 pt-4 border-t border-outline-variant">
+            <Button variant="outline" fullWidth leftIcon={<Icon name="download" size={20} />} onClick={() => window.print()}>
               طباعة إيصال
             </Button>
             <Button variant="outline" fullWidth onClick={onClose}>
@@ -510,7 +498,6 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

@@ -1,12 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Plus, Search, Download, Send, Eye, Copy, FileDown, X, MoreVertical, FileText, AlertTriangle } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { invoicesService, Invoice, toAbsoluteApiUrl, getErrorMessage } from '@/react-app/services';
 import type { InvoiceStatusCounts } from '@/react-app/services/invoices.service';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Chip from '@/react-app/components/ui/Chip';
+import Dialog from '@/react-app/components/ui/Dialog';
+import { isolate } from '@/react-app/components/ui/bidi';
 
 type InvoiceStatus = 'all' | 'draft' | 'pending' | 'paid' | 'overdue' | 'cancelled';
 
@@ -87,11 +90,11 @@ export default function Invoices() {
 
   const getStatusBadge = (status: string) => {
     const badges: Record<string, { text: string; class: string }> = {
-      draft: { text: 'مسودة', class: 'bg-gray-100 text-gray-600' },
-      pending: { text: 'معلقة', class: 'bg-amber-50 text-warning' },
-      paid: { text: 'مدفوعة', class: 'bg-accent-50 text-accent-700' },
-      overdue: { text: 'متأخرة', class: 'bg-red-50 text-error' },
-      cancelled: { text: 'ملغاة', class: 'bg-gray-50 text-gray-400' }
+      draft: { text: 'مسودة', class: 'bg-surface-container text-on-surface-variant' },
+      pending: { text: 'معلقة', class: 'bg-pending-container text-pending' },
+      paid: { text: 'مدفوعة', class: 'bg-success-container text-success' },
+      overdue: { text: 'متأخرة', class: 'bg-error-container text-error' },
+      cancelled: { text: 'ملغاة', class: 'bg-surface-container-low text-on-surface-variant' }
     };
     return badges[status] || badges.draft;
   };
@@ -124,7 +127,7 @@ export default function Invoices() {
   const handleSendReminder = async (invoice: Invoice) => {
     try {
       await invoicesService.sendPaymentReminder(invoice);
-      showToast('success', `تم جدولة تذكير إلى ${invoice.customerName || invoice.customerPhone}`);
+      showToast('success', `تم جدولة تذكير إلى ${isolate(invoice.customerName || invoice.customerPhone)}`);
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إرسال التذكير'), 6000);
     }
@@ -157,7 +160,7 @@ export default function Invoices() {
     }
     try {
       await invoicesService.sendInvoice(invoice.id);
-      showToast('success', `تم إرسال الفاتورة إلى ${invoice.customerName || invoice.customerPhone}`);
+      showToast('success', `تم إرسال الفاتورة إلى ${isolate(invoice.customerName || invoice.customerPhone)}`);
       setShowActionsMenu(null);
       fetchInvoices();
       fetchStatusCounts();
@@ -192,28 +195,28 @@ export default function Invoices() {
   };
 
   return (
-    <div className="bg-surface">
+    <div className="bg-surface-container-low">
       {/* Header */}
-      <div className="glass-card mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6 animate-fadeIn">
+      <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6 animate-fadeIn">
         <div className="flex items-center justify-between mb-5">
-          <h1 className="text-2xl md:text-3xl font-bold text-gray-900">الفواتير</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-on-surface">الفواتير</h1>
           <Link to="/invoices/create">
-            <Button leftIcon={<Plus size={20} />}>
+            <Button leftIcon={<Icon name="add" size={20} />}>
               فاتورة جديدة
             </Button>
           </Link>
         </div>
 
         {/* Sub-navigation tabs */}
-        <div className="flex gap-1 mb-5 bg-gray-100 p-1 rounded-xl overflow-x-auto">
+        <div className="flex gap-1 mb-5 bg-surface-container p-1 rounded-np-md overflow-x-auto">
           {subTabs.map(tab => (
             <Link
               key={tab.path}
               to={tab.path}
-              className={`px-4 py-2 rounded-lg font-medium whitespace-nowrap transition-all text-sm ${
+              className={`px-4 py-2 rounded-np-sm font-medium whitespace-nowrap transition-all text-sm ${
                 location.pathname === tab.path
-                  ? 'bg-white text-primary shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700'
+                  ? 'bg-surface-container-lowest text-primary '
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               {tab.label}
@@ -224,39 +227,33 @@ export default function Invoices() {
         {/* Status Tabs */}
         <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
           {tabs.map(tab => (
-            <button
+            <Chip selected={activeTab === tab.id}
               key={tab.id}
               onClick={() => {
                 setActiveTab(tab.id);
                 setPage(1);
-              }}
-              className={`px-4 py-2 rounded-xl font-medium whitespace-nowrap transition-all text-sm ${
-                activeTab === tab.id
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
-              }`}
-            >
+              }}>
               {tab.label}
               {statusCounts[tab.id] !== undefined && (
-                <span className="font-numbers mr-1.5 opacity-75">({statusCounts[tab.id]})</span>
+                <span className="font-numbers ms-1.5 opacity-75">({statusCounts[tab.id]})</span>
               )}
-            </button>
+            </Chip>
           ))}
         </div>
 
         {/* Search and Filters */}
         <div className="flex flex-col md:flex-row gap-3">
           <div className="flex-1 relative">
-            <Search className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={20} />
+            <Icon name="search" className="absolute start-3 top-1/2 transform -translate-y-1/2 text-on-surface-variant" size={20} />
             <input
               type="text"
               placeholder="بحث بالرقم أو اسم العميل..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pr-10 pl-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 transition-all bg-gray-50/50"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 ps-10 pe-4"
             />
           </div>
-          <Button variant="outline" leftIcon={<Download size={20} />} onClick={handleExport}>
+          <Button variant="outline" leftIcon={<Icon name="download" size={20} />} onClick={handleExport}>
             تصدير
           </Button>
         </div>
@@ -271,13 +268,13 @@ export default function Invoices() {
             {invoices.length === 0 ? (
               searchQuery ? (
                 <EmptyState
-                  icon={Search}
+                  icon="search"
                   title="لا توجد نتائج"
                   description="جرب البحث بكلمات مختلفة أو تحقق من الفلاتر المطبقة"
                 />
               ) : (
                 <EmptyState
-                  icon={FileText}
+                  icon="description"
                   title="لا توجد فواتير"
                   description="ابدأ بإنشاء فاتورتك الأولى لتتبع المدفوعات والديون"
                   actionLabel="إنشاء فاتورة جديدة"
@@ -292,34 +289,34 @@ export default function Invoices() {
                 return (
                   <div
                     key={invoice.id}
-                    className="glass-card p-4 md:p-5 hover:shadow-card-hover transition-all duration-200 animate-slideUp"
+                    className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 md:p-5 transition-all duration-200 animate-slideUp"
                   >
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1">
                         <div className="flex items-center gap-3 mb-2">
-                          <h3 className="text-base font-bold text-gray-900">{invoice.invoiceNumber || invoice.id}</h3>
-                          <span className={`px-2.5 py-0.5 rounded-lg text-xs font-medium ${badge.class}`}>
+                          <h3 className="text-base font-bold text-on-surface"><bdi>{invoice.invoiceNumber || invoice.id}</bdi></h3>
+                          <span className={`px-2.5 py-0.5 rounded-np-sm text-xs font-medium ${badge.class}`}>
                             {badge.text}
                           </span>
                         </div>
-                        <div className="flex items-center gap-3 text-sm text-gray-500">
-                          <span className="font-medium text-gray-700">{invoice.customerName}</span>
-                          <span className="font-numbers">{invoice.customerPhone}</span>
+                        <div className="flex items-center gap-3 text-sm text-on-surface-variant">
+                          <span className="font-medium text-on-surface">{invoice.customerName}</span>
+                          <span className="font-numbers"><bdi>{invoice.customerPhone}</bdi></span>
                         </div>
                       </div>
 
-                      <div className="text-left">
-                        <p className="text-xl font-bold text-gray-900 font-numbers mb-1">
+                      <div className="text-end">
+                        <p className="text-xl font-bold text-on-surface font-numbers mb-1">
                           {formatCurrency(invoice.total)}
                         </p>
-                        <p className="text-xs text-gray-400">
+                        <p className="text-xs text-on-surface-variant">
                           {invoice.status === 'paid' && invoice.paidAt
                             ? `دُفعت في ${formatDate(invoice.paidAt)}`
                             : invoice.dueDate ? `تستحق في ${formatDate(invoice.dueDate)}` : 'بدون تاريخ استحقاق'
                           }
                         </p>
                         {invoice.status === 'pending' && daysUntilDue >= 0 && (
-                          <p className="text-xs text-warning mt-1">
+                          <p className="text-xs text-pending mt-1">
                             {daysUntilDue === 0 ? 'تستحق اليوم' : `تستحق خلال ${daysUntilDue} يوم`}
                           </p>
                         )}
@@ -336,14 +333,14 @@ export default function Invoices() {
                         <Button
                           size="sm"
                           variant="outline"
-                          leftIcon={<Send size={16} />}
+                          leftIcon={<Icon name="send" size={16} />}
                           onClick={() => handleSendReminder(invoice)}
                         >
                           تذكير
                         </Button>
                       )}
                       <Link to={`/invoices/${invoice.id}`}>
-                        <Button size="sm" variant="ghost" leftIcon={<Eye size={16} />}>
+                        <Button size="sm" variant="ghost" leftIcon={<Icon name="visibility" size={16} />}>
                           عرض
                         </Button>
                       </Link>
@@ -351,9 +348,9 @@ export default function Invoices() {
                       <div className="relative">
                         <button
                           onClick={() => setShowActionsMenu(showActionsMenu === invoice.id ? null : invoice.id)}
-                          className="p-2 hover:bg-gray-100 rounded-xl transition-colors"
+                          className="p-2 hover:bg-surface-container rounded-full transition-colors"
                         >
-                          <MoreVertical size={18} className="text-gray-400" />
+                          <Icon name="more_vert" size={18} className="text-on-surface-variant" />
                         </button>
 
                         {showActionsMenu === invoice.id && (
@@ -362,41 +359,41 @@ export default function Invoices() {
                               className="fixed inset-0 z-10"
                               onClick={() => setShowActionsMenu(null)}
                             />
-                            <div className="absolute left-0 top-full mt-1 glass-card py-2 z-20 min-w-48 animate-scaleIn">
+                            <div className="absolute end-0 top-full mt-1 rounded-np-md border border-outline-variant bg-surface-container-lowest py-2 z-20 min-w-48 animate-scaleIn">
                               {invoice.status === 'draft' && (
                                 <Link to={`/invoices/${invoice.id}/edit`}>
-                                  <button className="w-full px-4 py-2.5 text-right hover:bg-primary-50 transition-colors text-gray-600 text-sm">
+                                  <button className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant text-sm">
                                     تعديل
                                   </button>
                                 </Link>
                               )}
                               <button
                                 onClick={() => handleCopyPaymentLink(invoice)}
-                                className="w-full px-4 py-2.5 text-right hover:bg-primary-50 transition-colors text-gray-600 flex items-center gap-2 text-sm"
+                                className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm"
                               >
-                                <Copy size={16} />
+                                <Icon name="content_copy" size={16} />
                                 نسخ رابط الدفع
                               </button>
                               <button
                                 onClick={() => window.print()}
-                                className="w-full px-4 py-2.5 text-right hover:bg-primary-50 transition-colors text-gray-600 flex items-center gap-2 text-sm"
+                                className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm"
                               >
-                                <FileDown size={16} />
+                                <Icon name="download" size={16} />
                                 طباعة
                               </button>
                               <button
                                 onClick={() => handleSendToCustomer(invoice)}
-                                className="w-full px-4 py-2.5 text-right hover:bg-primary-50 transition-colors text-gray-600 flex items-center gap-2 text-sm"
+                                className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm"
                               >
-                                <Send size={16} />
+                                <Icon name="send" size={16} />
                                 إرسال للعميل
                               </button>
                               {invoice.status !== 'cancelled' && invoice.status !== 'paid' && (
                                 <button
                                   onClick={() => handleCancelInvoice(invoice)}
-                                  className="w-full px-4 py-2.5 text-right hover:bg-red-50 transition-colors text-error flex items-center gap-2 text-sm"
+                                  className="w-full px-4 py-2.5 text-start hover:bg-error-container transition-colors text-error flex items-center gap-2 text-sm"
                                 >
-                                  <X size={16} />
+                                  <Icon name="close" size={16} />
                                   إلغاء الفاتورة
                                 </button>
                               )}
@@ -413,7 +410,7 @@ export default function Invoices() {
         )}
 
         {isTruncated && (
-          <p className="mt-4 text-xs text-gray-400 text-center">
+          <p className="mt-4 text-xs text-on-surface-variant text-center">
             النتائج المعروضة مأخوذة من أحدث 100 فاتورة فقط
           </p>
         )}
@@ -429,7 +426,7 @@ export default function Invoices() {
             >
               السابق
             </Button>
-            <span className="px-4 py-2 text-sm text-gray-500">
+            <span className="px-4 py-2 text-sm text-on-surface-variant">
               صفحة {page} من {totalPages}
             </span>
             <Button
@@ -446,35 +443,22 @@ export default function Invoices() {
 
       {/* Cancel Confirmation Modal */}
       {invoiceToCancel && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fadeIn" onClick={() => setInvoiceToCancel(null)}>
-          <div className="glass-card max-w-sm w-full p-6 animate-scaleIn" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-red-50 rounded-xl flex items-center justify-center flex-shrink-0">
-                <AlertTriangle size={20} className="text-error" />
-              </div>
-              <h3 className="text-lg font-bold text-gray-900">تأكيد إلغاء الفاتورة</h3>
-            </div>
-            <p className="text-gray-600 text-sm mb-6">
+        <Dialog open onClose={() => setInvoiceToCancel(null)} title="تأكيد إلغاء الفاتورة" size="sm" footer={<>              <Button variant="outline" fullWidth onClick={() => setInvoiceToCancel(null)}>
+                تراجع
+              </Button>
+              <Button variant="danger" fullWidth onClick={handleConfirmCancel}>
+                إلغاء الفاتورة
+              </Button>
+        </>}>
+            <p className="text-on-surface-variant text-sm mb-6">
               هل أنت متأكد من إلغاء الفاتورة{' '}
-              <span className="font-bold text-gray-900">{invoiceToCancel.invoiceNumber || invoiceToCancel.id}</span>
+              <bdi className="font-bold text-on-surface">{invoiceToCancel.invoiceNumber || invoiceToCancel.id}</bdi>
               {' '}للعميل{' '}
-              <span className="font-bold text-gray-900">{invoiceToCancel.customerName}</span>؟
+              <span className="font-bold text-on-surface">{invoiceToCancel.customerName}</span>؟
               <br />
               <span className="text-error text-xs mt-1 block">لا يمكن التراجع عن هذا الإجراء.</span>
             </p>
-            <div className="flex gap-3">
-              <Button variant="outline" fullWidth onClick={() => setInvoiceToCancel(null)}>
-                تراجع
-              </Button>
-              <button
-                onClick={handleConfirmCancel}
-                className="flex-1 bg-error text-white py-2.5 rounded-xl font-medium hover:bg-red-700 transition-colors"
-              >
-                إلغاء الفاتورة
-              </button>
-            </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

@@ -1,22 +1,26 @@
+@import "./styles/tokens.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ===== Base (NavaPay design system) ===== */
 :root {
-  font-family: 'Cairo', 'Tajawal', system-ui, sans-serif;
-  direction: rtl;
+  font-family: var(--np-font-body);
 }
 
-* {
-  direction: rtl;
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   padding: 0;
   min-height: 100vh;
-  background-color: #F0F4F8;
-  color: #1A1A1A;
+  background-color: var(--np-background);
+  color: var(--np-on-background);
+  font-family: var(--np-font-body);
+  text-align: start;
   font-feature-settings: "kern" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -24,6 +28,11 @@ body {
 
 #root {
   min-height: 100vh;
+}
+
+/* Amounts, currency, codes: Latin digits, aligned columns */
+bdi {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Custom scrollbar */
@@ -37,61 +46,51 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D4DEE9;
-  border-radius: 3px;
+  background: var(--np-outline-variant);
+  border-radius: var(--np-radius-pill);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #A9BDD3;
+  background: var(--np-outline);
 }
 
-/* Arabic number font */
+/* Amount / number font (display family, tabular figures).
+   `unicode-bidi: isolate` is the CSS equivalent of wrapping in <bdi>: amounts, currency, codes and
+   phone numbers keep their own direction inside Arabic text (design system 3.4). */
 .font-numbers {
-  font-family: 'Roboto Mono', monospace;
+  unicode-bidi: isolate;
+  font-family: var(--np-font-display);
   font-feature-settings: "tnum" 1;
   font-variant-numeric: tabular-nums;
 }
 
-/* ===== Glass Effects ===== */
+/* ===== Design-system utilities ===== */
 @layer components {
-  .glass-card {
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 1rem;
-    box-shadow: 0 8px 32px rgba(30, 58, 95, 0.08);
+  /* Press feedback: scale(.97) with a bouncy spring-like curve. Not for grouped-list rows. */
+  .press {
+    transition: transform var(--np-dur-press) var(--np-ease-bouncy);
+  }
+  .press:active:not(:disabled) {
+    transform: scale(var(--np-press-scale));
   }
 
-  .glass {
-    background: rgba(255, 255, 255, 0.6);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-  }
-
-  /* Fallback for browsers without backdrop-filter */
-  @supports not (backdrop-filter: blur(20px)) {
-    .glass-card {
-      background: rgba(255, 255, 255, 0.97);
-      box-shadow: 0 8px 32px rgba(30, 58, 95, 0.12);
-    }
-    .glass {
-      background: rgba(255, 255, 255, 0.95);
-    }
+  /* Icon component: mirror ONLY the 5 directional icons in RTL */
+  [dir="rtl"] .np-icon-mirror {
+    transform: scaleX(-1);
   }
 }
 
 /* ===== Skeleton Loading ===== */
 .skeleton {
-  background: linear-gradient(
+  background: linear-gradient( /* ds-allow: skeleton shimmer, built only from surface tokens */
     90deg,
-    #EEF2F7 25%,
-    #D4DEE9 50%,
-    #EEF2F7 75%
+    var(--np-surface-container) 25%,
+    var(--np-surface-container-high) 50%,
+    var(--np-surface-container) 75%
   );
   background-size: 200% 100%;
   animation: shimmer 1.5s ease-in-out infinite;
-  border-radius: 8px;
+  border-radius: var(--np-radius-xs);
 }
 
 /* ===== Animations ===== */
@@ -175,19 +174,48 @@ body {
 
 /* ===== Focus styles ===== */
 *:focus-visible {
-  outline: 2px solid #1E3A5F;
+  outline: 2px solid var(--np-on-surface);
   outline-offset: 2px;
 }
 
-button:focus-visible {
-  outline: 2px solid #1E3A5F;
-  outline-offset: 2px;
-}
-
-input:focus,
+/* Text-like fields only: checkboxes/radios keep the focus-visible outline above, and an errored
+   field keeps its error border while focused (design system 9.12). */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
 textarea:focus,
 select:focus {
   outline: none;
-  border-color: #1E3A5F;
-  box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.15);
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([aria-invalid="true"]):focus,
+textarea:not([aria-invalid="true"]):focus,
+select:not([aria-invalid="true"]):focus {
+  border-color: var(--np-on-surface);
+}
+
+/* ===== Reduced motion: drop slides and scales, keep opacity fades ===== */
+@media (prefers-reduced-motion: reduce) {
+  .press,
+  .press:active:not(:disabled) {
+    transform: none;
+    transition: none;
+  }
+
+  .animate-slideUp,
+  .animate-slideDown,
+  .animate-scaleIn {
+    animation-name: fadeIn;
+  }
+
+  .skeleton {
+    animation: none;
+  }
+
+  .animate-scan-line {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }

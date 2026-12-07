@@ -1,11 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Tag, Plus, Pencil, Trash2, Loader2, X, Check } from 'lucide-react';
 
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { categoriesService } from '@/react-app/services/categories.service';
 import { getErrorMessage } from '@/react-app/services';
 import type { Category, CreateCategoryDto } from '@/react-app/services/categories.service';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Button from '@/react-app/components/Button';
+import Dialog from '@/react-app/components/ui/Dialog';
 
+const FALLBACK_CATEGORY_COLOR = '#64748b'; // ds-allow: default for stored, user-chosen category colors (data, not theme)
 const PRESET_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#64748b'];
 
 export default function TransactionCategories() {
@@ -87,40 +90,39 @@ export default function TransactionCategories() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-3">
-              <Tag className="w-7 h-7 text-primary" />
+            <h1 className="text-2xl font-bold text-on-surface flex items-center gap-3">
+              <Icon name="sell" className="w-7 h-7 text-primary" />
               تصنيفات المعاملات
             </h1>
-            <p className="text-gray-500 mt-1">تنظيم المعاملات حسب تصنيفات مخصصة</p>
+            <p className="text-on-surface-variant mt-1">تنظيم المعاملات حسب تصنيفات مخصصة</p>
           </div>
-          <button
+          <Button
             onClick={() => { setEditId(null); setForm({ name: '', nameAr: '', color: PRESET_COLORS[0] }); setShowCreate(true); }}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-xl hover:bg-green-700 transition font-medium"
+            leftIcon={<Icon name="add" size={20} />}
           >
-            <Plus className="w-4 h-4" />
             تصنيف جديد
-          </button>
+          </Button>
         </div>
 
         {loading ? (
           <div className="flex items-center justify-center p-12">
-            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+            <Icon name="progress_activity" className="w-8 h-8 text-primary animate-spin" />
           </div>
         ) : (
           <>
             {/* System Categories */}
             {systemCategories.length > 0 && (
               <div>
-                <h2 className="text-sm font-bold text-gray-500 mb-3">تصنيفات النظام</h2>
+                <h2 className="text-sm font-bold text-on-surface-variant mb-3">تصنيفات النظام</h2>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   {systemCategories.map(cat => (
-                    <div key={cat.id} className="glass-card rounded-xl p-4 flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ backgroundColor: (cat.color || '#64748b') + '20' }}>
-                        <Tag className="w-4 h-4" style={{ color: cat.color || '#64748b' }} />
+                    <div key={cat.id} className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: (cat.color || FALLBACK_CATEGORY_COLOR) + '20' }}>
+                        <Icon name="sell" className="w-4 h-4" style={{ color: cat.color || FALLBACK_CATEGORY_COLOR }} />
                       </div>
                       <div>
-                        <p className="font-medium text-gray-900 text-sm">{cat.nameAr || cat.name}</p>
-                        <p className="text-xs text-gray-400">نظام</p>
+                        <p className="font-medium text-on-surface text-sm">{cat.nameAr || cat.name}</p>
+                        <p className="text-xs text-on-surface-variant">نظام</p>
                       </div>
                     </div>
                   ))}
@@ -130,32 +132,32 @@ export default function TransactionCategories() {
 
             {/* Custom Categories */}
             <div>
-              <h2 className="text-sm font-bold text-gray-500 mb-3">تصنيفاتك ({categories.length})</h2>
+              <h2 className="text-sm font-bold text-on-surface-variant mb-3">تصنيفاتك ({categories.length})</h2>
               {categories.length === 0 ? (
-                <div className="glass-card rounded-xl p-12 text-center">
-                  <Tag className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-                  <p className="text-gray-500">لم تقم بإضافة تصنيفات بعد</p>
-                  <p className="text-sm text-gray-400 mt-1">أضف تصنيفات لتنظيم معاملاتك</p>
+                <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center">
+                  <Icon name="sell" className="w-12 h-12 text-outline mx-auto mb-4" />
+                  <p className="text-on-surface-variant">لم تقم بإضافة تصنيفات بعد</p>
+                  <p className="text-sm text-on-surface-variant mt-1">أضف تصنيفات لتنظيم معاملاتك</p>
                 </div>
               ) : (
                 <div className="space-y-2">
                   {categories.map(cat => (
-                    <div key={cat.id} className="glass-card rounded-xl p-4 flex items-center justify-between">
+                    <div key={cat.id} className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg flex items-center justify-center" style={{ backgroundColor: (cat.color || '#64748b') + '20' }}>
-                          <Tag className="w-5 h-5" style={{ color: cat.color || '#64748b' }} />
+                        <div className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: (cat.color || FALLBACK_CATEGORY_COLOR) + '20' }}>
+                          <Icon name="sell" className="w-5 h-5" style={{ color: cat.color || FALLBACK_CATEGORY_COLOR }} />
                         </div>
                         <div>
-                          <p className="font-bold text-gray-900">{cat.nameAr || cat.name}</p>
-                          {cat.nameAr && cat.name !== cat.nameAr && <p className="text-xs text-gray-400">{cat.name}</p>}
+                          <p className="font-bold text-on-surface">{cat.nameAr || cat.name}</p>
+                          {cat.nameAr && cat.name !== cat.nameAr && <p className="text-xs text-on-surface-variant">{cat.name}</p>}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <button onClick={() => startEdit(cat)} className="p-2 hover:bg-gray-100 rounded-lg transition">
-                          <Pencil className="w-4 h-4 text-gray-500" />
+                        <button onClick={() => startEdit(cat)} className="p-2 hover:bg-surface-container rounded-full transition">
+                          <Icon name="edit" className="w-4 h-4 text-on-surface-variant" />
                         </button>
-                        <button onClick={() => handleDelete(cat.id)} className="p-2 hover:bg-red-50 rounded-lg transition">
-                          <Trash2 className="w-4 h-4 text-red-500" />
+                        <button onClick={() => handleDelete(cat.id)} className="p-2 hover:bg-error-container rounded-full transition">
+                          <Icon name="delete" className="w-4 h-4 text-error" />
                         </button>
                       </div>
                     </div>
@@ -168,70 +170,57 @@ export default function TransactionCategories() {
 
         {/* Create/Edit Modal */}
         {showCreate && (
-          <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-lg font-bold text-gray-900">{editId ? 'تعديل التصنيف' : 'تصنيف جديد'}</h2>
-                <button onClick={() => { setShowCreate(false); setEditId(null); }} className="p-1 hover:bg-gray-100 rounded-lg">
-                  <X className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
+          <Dialog open onClose={() => { setShowCreate(false); setEditId(null); }} title={<>{editId ? 'تعديل التصنيف' : 'تصنيف جديد'}</>} size="md" dismissible={false} footer={<>                <Button
+                  onClick={handleSave}
+                  disabled={!form.name || saving}
+                  className="flex-1"
+                  leftIcon={saving ? <Icon name="progress_activity" size={20} className="animate-spin" /> : undefined}
+                >
+                  {editId ? 'حفظ التعديلات' : 'إنشاء'}
+                </Button>
+                <Button variant="secondary" onClick={() => { setShowCreate(false); setEditId(null); }}>
+                  إلغاء
+                </Button>
+        </>}>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">الاسم (إنجليزي)</label>
+                  <label className="block text-sm font-medium text-on-surface mb-1">الاسم (إنجليزي)</label>
                   <input
                     type="text"
                     value={form.name}
                     onChange={e => setForm({ ...form, name: e.target.value })}
                     placeholder="Food & Drinks"
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
                     dir="ltr"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">الاسم (عربي)</label>
+                  <label className="block text-sm font-medium text-on-surface mb-1">الاسم (عربي)</label>
                   <input
                     type="text"
                     value={form.nameAr || ''}
                     onChange={e => setForm({ ...form, nameAr: e.target.value })}
                     placeholder="طعام ومشروبات"
-                    className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">اللون</label>
+                  <label className="block text-sm font-medium text-on-surface mb-2">اللون</label>
                   <div className="flex flex-wrap gap-2">
                     {PRESET_COLORS.map(c => (
                       <button
                         key={c}
                         onClick={() => setForm({ ...form, color: c })}
-                        className="w-8 h-8 rounded-lg border-2 transition flex items-center justify-center"
-                        style={{ backgroundColor: c, borderColor: form.color === c ? '#000' : 'transparent' }}
+                        className="w-8 h-8 rounded-full border-2 transition flex items-center justify-center"
+                        style={{ backgroundColor: c, borderColor: form.color === c ? 'var(--np-primary)' : 'transparent' }}
                       >
-                        {form.color === c && <Check className="w-4 h-4 text-white" />}
+                        {form.color === c && <Icon name="check" className="w-4 h-4 text-on-ink-surface" />}
                       </button>
                     ))}
                   </div>
                 </div>
               </div>
-              <div className="flex gap-3 mt-6">
-                <button
-                  onClick={handleSave}
-                  disabled={!form.name || saving}
-                  className="flex-1 py-2 bg-primary text-white rounded-xl font-medium hover:bg-green-700 transition disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-                  {editId ? 'حفظ التعديلات' : 'إنشاء'}
-                </button>
-                <button
-                  onClick={() => { setShowCreate(false); setEditId(null); }}
-                  className="px-6 py-2 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 transition"
-                >
-                  إلغاء
-                </button>
-              </div>
-            </div>
-          </div>
+          </Dialog>
         )}
       </div>
     </>

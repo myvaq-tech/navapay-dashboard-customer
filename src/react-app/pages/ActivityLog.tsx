@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Activity, Loader2, RefreshCw, Monitor, Smartphone, Globe } from 'lucide-react';
 
 import { api } from '@/react-app/services/api';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Button from '@/react-app/components/Button';
 
 interface ActivityItem {
   id: string;
@@ -84,12 +85,12 @@ const translateAction = (action: string): string => {
 };
 
 const getDeviceIcon = (userAgent?: string) => {
-  if (!userAgent) return <Globe className="w-4 h-4" />;
+  if (!userAgent) return <Icon name="language" className="w-4 h-4" />;
   const lower = userAgent.toLowerCase();
   if (lower.includes('android') || lower.includes('iphone') || lower.includes('mobile')) {
-    return <Smartphone className="w-4 h-4" />;
+    return <Icon name="mobile" className="w-4 h-4" />;
   }
-  return <Monitor className="w-4 h-4" />;
+  return <Icon name="desktop_windows" className="w-4 h-4" />;
 };
 
 export default function ActivityLog() {
@@ -136,52 +137,52 @@ export default function ActivityLog() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-3">
-              <Activity className="w-7 h-7 text-primary" />
+            <h1 className="text-2xl font-bold text-on-surface flex items-center gap-3">
+              <Icon name="show_chart" className="w-7 h-7 text-primary" />
               سجل النشاط
             </h1>
-            <p className="text-gray-500 mt-1">تتبع جميع الأنشطة على حسابك</p>
+            <p className="text-on-surface-variant mt-1">تتبع جميع الأنشطة على حسابك</p>
           </div>
-          <button
+          <Button
+            variant="secondary"
             onClick={() => fetchActivity(page)}
             disabled={loading}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-600 rounded-xl hover:bg-gray-200 transition disabled:opacity-50"
+            leftIcon={<Icon name="refresh" size={20} className={loading ? 'animate-spin' : undefined} />}
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             تحديث
-          </button>
+          </Button>
         </div>
 
         {/* Activity List */}
         {loading ? (
           <div className="flex items-center justify-center p-12">
-            <Loader2 className="w-8 h-8 text-primary animate-spin" />
+            <Icon name="progress_activity" className="w-8 h-8 text-primary animate-spin" />
           </div>
         ) : activities.length === 0 ? (
-          <div className="glass-card rounded-xl p-12 text-center">
-            <Activity className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500">{loadError ? 'تعذر تحميل سجل النشاط، حاول مرة أخرى لاحقاً' : 'لا توجد أنشطة مسجلة'}</p>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center">
+            <Icon name="show_chart" className="w-12 h-12 text-outline mx-auto mb-4" />
+            <p className="text-on-surface-variant">{loadError ? 'تعذر تحميل سجل النشاط، حاول مرة أخرى لاحقاً' : 'لا توجد أنشطة مسجلة'}</p>
           </div>
         ) : (
-          <div className="glass-card rounded-xl overflow-hidden">
-            <div className="divide-y divide-gray-100">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
+            <div className="divide-y divide-outline-variant">
               {activities.map(item => {
                 const { date, time } = formatDate(item.createdAt);
                 return (
-                  <div key={item.id} className="flex items-center gap-4 p-4 hover:bg-primary-50/20 transition">
-                    <div className="w-10 h-10 bg-primary/10 rounded-full flex items-center justify-center text-primary">
+                  <div key={item.id} className="flex items-center gap-4 p-4 hover:bg-surface-container-low transition">
+                    <div className="w-10 h-10 bg-surface-container rounded-full flex items-center justify-center text-primary">
                       {getDeviceIcon(item.userAgent)}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium text-gray-900">{translateAction(item.action)}</p>
-                      <div className="flex items-center gap-3 text-xs text-gray-400 mt-1">
+                      <p className="font-medium text-on-surface">{translateAction(item.action)}</p>
+                      <div className="flex items-center gap-3 text-xs text-on-surface-variant mt-1">
                         {item.ipAddress && <span className="font-mono">{item.ipAddress}</span>}
                         {item.entityType && <span>{item.entityType}</span>}
                       </div>
                     </div>
-                    <div className="text-left">
-                      <p className="text-sm text-gray-500">{time}</p>
-                      <p className="text-xs text-gray-400">{date}</p>
+                    <div className="text-end">
+                      <p className="text-sm text-on-surface-variant">{time}</p>
+                      <p className="text-xs text-on-surface-variant">{date}</p>
                     </div>
                   </div>
                 );
@@ -193,21 +194,13 @@ export default function ActivityLog() {
         {/* Pagination */}
         {totalPages > 1 && (
           <div className="flex items-center justify-center gap-3">
-            <button
-              onClick={() => setPage(p => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="px-4 py-2 bg-gray-100 rounded-xl text-sm disabled:opacity-50 hover:bg-gray-200 transition"
-            >
+            <Button variant="secondary" size="sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1}>
               السابق
-            </button>
-            <span className="text-sm text-gray-600">{page} / {totalPages}</span>
-            <button
-              onClick={() => setPage(p => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="px-4 py-2 bg-gray-100 rounded-xl text-sm disabled:opacity-50 hover:bg-gray-200 transition"
-            >
+            </Button>
+            <span className="type-body-medium text-on-surface-variant font-numbers">{page} / {totalPages}</span>
+            <Button variant="secondary" size="sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages}>
               التالي
-            </button>
+            </Button>
           </div>
         )}
       </div>

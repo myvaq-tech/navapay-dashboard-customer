@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router';
-import { Check, Printer, Share2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { transactionsService, Transaction } from '../services';
+import { Icon } from '@/react-app/components/ui/Icon';
 
 interface TransactionState {
   amount?: number;
@@ -55,42 +55,42 @@ export default function POSSuccess() {
   };
 
   return (
-    <div className="bg-gradient-to-br from-accent-50 to-white p-4 flex items-center justify-center">
+    <div className="bg-surface-container-low p-4 flex items-center justify-center">
       <BackButton to="/pos" label="نقاط البيع" />
       <div className="w-full max-w-md">
-        <div className="glass-card p-8 text-center animate-scaleIn">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-8 text-center animate-scaleIn">
           {/* Success Animation */}
           <div className="relative mb-6">
-            <div className="w-32 h-32 mx-auto bg-accent-700 rounded-full flex items-center justify-center animate-scaleIn">
-              <Check size={64} className="text-white" strokeWidth={3} />
+            <div className="w-32 h-32 mx-auto bg-success rounded-full flex items-center justify-center animate-scaleIn">
+              <Icon name="check" size={64} className="text-on-success" />
             </div>
             {/* Confetti effect could be added here */}
           </div>
 
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
+          <h1 className="text-3xl font-bold text-on-surface mb-2">
             تم الدفع بنجاح! 🎉
           </h1>
 
           <div className="my-8 space-y-3">
-            <div className="bg-surface rounded-xl p-4">
-              <p className="text-sm text-gray-500 mb-1">المبلغ</p>
-              <p className="text-3xl font-bold text-gray-900 font-numbers">
+            <div className="bg-surface-container-low rounded-np-md p-4">
+              <p className="text-sm text-on-surface-variant mb-1">المبلغ</p>
+              <p className="text-3xl font-bold text-on-surface font-numbers">
                 {formatCurrency(transaction.amount)}
               </p>
             </div>
 
-            <div className="bg-surface rounded-xl p-3 text-right">
+            <div className="bg-surface-container-low rounded-np-md p-3 text-start">
               <div className="flex justify-between items-center mb-2">
-                <span className="text-sm text-gray-500">من:</span>
-                <span className="font-medium text-gray-900">{transaction.customerName}</span>
+                <span className="text-sm text-on-surface-variant">من:</span>
+                <span className="font-medium text-on-surface">{transaction.customerName}</span>
               </div>
               <div className="flex justify-between items-center mb-2">
-                <span className="text-sm text-gray-500">الوقت:</span>
-                <span className="font-medium text-gray-900 font-numbers">{transaction.time}</span>
+                <span className="text-sm text-on-surface-variant">الوقت:</span>
+                <span className="font-medium text-on-surface font-numbers">{transaction.time}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-sm text-gray-500">المرجع:</span>
-                <span className="font-medium text-gray-900 font-mono">{transaction.reference}</span>
+                <span className="text-sm text-on-surface-variant">المرجع:</span>
+                <span className="font-medium text-on-surface font-mono">{transaction.reference}</span>
               </div>
             </div>
           </div>
@@ -100,7 +100,7 @@ export default function POSSuccess() {
               <Button
                 variant="outline"
                 fullWidth
-                leftIcon={<Printer size={20} />}
+                leftIcon={<Icon name="print" size={20} />}
                 onClick={() => window.print()}
               >
                 طباعة
@@ -108,7 +108,7 @@ export default function POSSuccess() {
               <Button
                 variant="outline"
                 fullWidth
-                leftIcon={<Share2 size={20} />}
+                leftIcon={<Icon name="share" size={20} />}
                 onClick={async () => {
                   if (navigator.share) {
                     try {
@@ -134,7 +134,7 @@ export default function POSSuccess() {
               fullWidth
               size="lg"
               onClick={() => navigate('/pos')}
-              leftIcon={<Check size={20} />}
+              leftIcon={<Icon name="check" size={20} />}
             >
               عملية جديدة
             </Button>

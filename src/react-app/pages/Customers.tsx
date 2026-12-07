@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 
-import { Users, Search, Plus, Mail, Phone, TrendingUp, DollarSign, ShoppingBag, ChevronLeft } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import AddCustomerModal from '@/react-app/components/AddCustomerModal';
 import EmptyState from '@/react-app/components/EmptyState';
@@ -9,6 +8,7 @@ import { useToast } from '@/react-app/contexts/ToastContext';
 import { useAuth } from '@/react-app/contexts/AuthContext';
 import { customersService, Customer, CreateCustomerDto, getErrorMessage } from '@/react-app/services';
 import { Link, useLocation } from 'react-router';
+import { Icon } from '@/react-app/components/ui/Icon';
 
 const getSubTabs = (isEnterprise: boolean) => {
   const tabs = [
@@ -127,14 +127,14 @@ export default function Customers() {
     return (
       <>
         <div className="animate-fadeIn">
-          <div className="glass-card p-6 mb-6">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-primary to-primary-400 rounded-xl flex items-center justify-center shadow-lg">
-                <Users size={28} className="text-white" />
+              <div className="w-14 h-14 bg-ink-surface rounded-full flex items-center justify-center">
+                <Icon name="group" size={28} className="text-on-ink-surface" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">العملاء</h1>
-                <p className="text-gray-500">إدارة وتتبع عملائك</p>
+                <h1 className="text-3xl font-bold text-on-surface">العملاء</h1>
+                <p className="text-on-surface-variant">إدارة وتتبع عملائك</p>
               </div>
             </div>
           </div>
@@ -148,33 +148,33 @@ export default function Customers() {
     <>
       <div className="animate-fadeIn">
         {/* Header */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center justify-between mb-5">
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-primary to-primary-400 rounded-xl flex items-center justify-center shadow-lg">
-                <Users size={28} className="text-white" />
+              <div className="w-14 h-14 bg-ink-surface rounded-full flex items-center justify-center">
+                <Icon name="group" size={28} className="text-on-ink-surface" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">العملاء</h1>
-                <p className="text-gray-500">إدارة وتتبع عملائك</p>
+                <h1 className="text-3xl font-bold text-on-surface">العملاء</h1>
+                <p className="text-on-surface-variant">إدارة وتتبع عملائك</p>
               </div>
             </div>
-            <Button leftIcon={<Plus size={20} />} onClick={() => setIsAddModalOpen(true)}>
+            <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsAddModalOpen(true)}>
               إضافة عميل
             </Button>
           </div>
 
           {/* Sub-navigation tabs */}
           {subTabs.length > 1 && (
-            <div className="flex gap-1 mb-5 bg-gray-100 p-1 rounded-xl overflow-x-auto">
+            <div className="flex gap-1 mb-5 bg-surface-container p-1 rounded-np-md overflow-x-auto">
               {subTabs.map(tab => (
                 <Link
                   key={tab.path}
                   to={tab.path}
-                  className={`px-4 py-2 rounded-lg font-medium whitespace-nowrap transition-all text-sm ${
+                  className={`px-4 py-2 rounded-np-sm font-medium whitespace-nowrap transition-all text-sm ${
                     location.pathname === tab.path
-                      ? 'bg-white text-primary shadow-sm'
-                      : 'text-gray-500 hover:text-gray-700'
+                      ? 'bg-surface-container-lowest text-primary '
+                      : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   {tab.label}
@@ -185,53 +185,53 @@ export default function Customers() {
 
           {/* Stats Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="bg-gradient-to-br from-primary-50 to-primary-100/50 rounded-xl p-4">
+            <div className="bg-surface-container-low rounded-np-md p-4">
               <div className="flex items-center gap-2 mb-2">
-                <Users size={18} className="text-primary" />
-                <p className="text-xs text-gray-600">إجمالي العملاء</p>
+                <Icon name="group" size={18} className="text-primary" />
+                <p className="text-xs text-on-surface-variant">إجمالي العملاء</p>
               </div>
               <p className="text-2xl font-bold text-primary font-numbers">{totalCustomers}</p>
             </div>
 
-            <div className="bg-gradient-to-br from-accent-50 to-accent-100/50 rounded-xl p-4">
+            <div className="bg-surface-container-low rounded-np-md p-4">
               <div className="flex items-center gap-2 mb-2">
-                <DollarSign size={18} className="text-accent-700" />
-                <p className="text-xs text-gray-600">إجمالي الإيرادات</p>
+                <Icon name="attach_money" size={18} className="text-success" />
+                <p className="text-xs text-on-surface-variant">إجمالي الإيرادات</p>
               </div>
-              <p className="text-xl font-bold text-accent-700 font-numbers">{formatCurrency(totalRevenue)}</p>
+              <p className="text-xl font-bold text-success font-numbers">{formatCurrency(totalRevenue)}</p>
             </div>
 
-            <div className="bg-gradient-to-br from-orange-50 to-orange-100/50 rounded-xl p-4">
+            <div className="bg-surface-container-low rounded-np-md p-4">
               <div className="flex items-center gap-2 mb-2">
-                <ShoppingBag size={18} className="text-orange-600" />
-                <p className="text-xs text-gray-600">متوسط الإنفاق</p>
+                <Icon name="shopping_bag" size={18} className="text-on-surface-variant" />
+                <p className="text-xs text-on-surface-variant">متوسط الإنفاق</p>
               </div>
-              <p className="text-xl font-bold text-orange-600 font-numbers">{formatCurrency(averageSpent)}</p>
+              <p className="text-xl font-bold text-on-surface-variant font-numbers">{formatCurrency(averageSpent)}</p>
             </div>
 
-            <div className="bg-gradient-to-br from-purple-50 to-purple-100/50 rounded-xl p-4">
+            <div className="bg-surface-container-low rounded-np-md p-4">
               <div className="flex items-center gap-2 mb-2">
-                <TrendingUp size={18} className="text-purple-600" />
-                <p className="text-xs text-gray-600">أفضل عميل</p>
+                <Icon name="trending_up" size={18} className="text-on-surface-variant" />
+                <p className="text-xs text-on-surface-variant">أفضل عميل</p>
               </div>
-              <p className="text-sm font-bold text-purple-600 truncate">{topCustomer?.name || '-'}</p>
-              <p className="text-xs text-gray-500 font-numbers">{topCustomer ? formatCurrency(topCustomer.totalSpent) : '-'}</p>
+              <p className="text-sm font-bold text-on-surface-variant truncate">{topCustomer?.name || '-'}</p>
+              <p className="text-xs text-on-surface-variant font-numbers">{topCustomer ? formatCurrency(topCustomer.totalSpent) : '-'}</p>
             </div>
           </div>
         </div>
 
         {/* Filters and Search */}
-        <div className="glass-card p-4 md:p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 md:p-6 mb-6">
           <div className="flex flex-col md:flex-row gap-3">
             {/* Search */}
             <div className="flex-1 relative">
-              <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+              <Icon name="search" className="absolute start-3 top-1/2 -translate-y-1/2 text-on-surface-variant" size={20} />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ابحث بالاسم، الجوال، أو البريد الإلكتروني..."
-                className="w-full pr-10 pl-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/10 focus:border-primary bg-gray-50/50 transition-all"
+                className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 ps-10 pe-4"
               />
             </div>
 
@@ -240,7 +240,7 @@ export default function Customers() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as 'name' | 'totalSpent' | 'lastTransaction')}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/10 focus:border-primary bg-gray-50/50 transition-all"
+                className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
               >
                 <option value="name">الترتيب: الاسم</option>
                 <option value="totalSpent">الترتيب: الإنفاق</option>
@@ -251,17 +251,17 @@ export default function Customers() {
         </div>
 
         {/* Customers List */}
-        <div className="glass-card overflow-hidden animate-slideUp">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden animate-slideUp">
           {customers.length === 0 ? (
             searchQuery ? (
               <EmptyState
-                icon={Search}
+                icon="search"
                 title="لا توجد نتائج"
                 description="جرب البحث بكلمات مختلفة أو تحقق من الإملاء"
               />
             ) : (
               <EmptyState
-                icon={Users}
+                icon="group"
                 title="لا يوجد عملاء بعد"
                 description="ابدأ بإضافة عميلك الأول لتتبع مبيعاتك وعلاقاتك معهم"
                 actionLabel="إضافة عميل"
@@ -273,62 +273,62 @@ export default function Customers() {
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
-                    <tr className="border-b border-gray-100">
-                      <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">العميل</th>
-                      <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">معلومات الاتصال</th>
-                      <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">إجمالي الإنفاق</th>
-                      <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">العمليات</th>
-                      <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">آخر تعامل</th>
-                      <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider"></th>
+                    <tr className="border-b border-outline-variant">
+                      <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">العميل</th>
+                      <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">معلومات الاتصال</th>
+                      <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">إجمالي الإنفاق</th>
+                      <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">العمليات</th>
+                      <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">آخر تعامل</th>
+                      <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase"></th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-gray-50">
+                  <tbody className="divide-y divide-outline-variant">
                     {customers.map((customer) => (
-                      <tr key={customer.id} className="hover:bg-primary-50/20 transition-colors">
+                      <tr key={customer.id} className="hover:bg-surface-container-low transition-colors">
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl flex items-center justify-center flex-shrink-0">
+                            <div className="w-10 h-10 bg-surface-container-low rounded-full flex items-center justify-center flex-shrink-0">
                               <span className="text-primary font-bold text-lg">
                                 {customer.name.charAt(0)}
                               </span>
                             </div>
                             <div>
-                              <p className="font-bold text-gray-900">{customer.name}</p>
+                              <p className="font-bold text-on-surface">{customer.name}</p>
                             </div>
                           </div>
                         </td>
                         <td className="px-6 py-4">
                           <div className="space-y-1">
-                            <div className="flex items-center gap-2 text-sm text-gray-600">
-                              <Phone size={14} />
-                              <span className="font-numbers">{customer.phone}</span>
+                            <div className="flex items-center gap-2 text-sm text-on-surface-variant">
+                              <Icon name="call" size={14} />
+                              <span className="font-numbers"><bdi>{customer.phone}</bdi></span>
                             </div>
                             {customer.email && (
-                              <div className="flex items-center gap-2 text-sm text-gray-500">
-                                <Mail size={14} />
+                              <div className="flex items-center gap-2 text-sm text-on-surface-variant">
+                                <Icon name="mail" size={14} />
                                 <span>{customer.email}</span>
                               </div>
                             )}
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="font-bold text-gray-900 font-numbers">
+                          <p className="font-bold text-on-surface font-numbers">
                             {formatCurrency(customer.totalSpent)}
                           </p>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="text-gray-900 font-numbers">{customer.transactionsCount}</p>
+                          <p className="text-on-surface font-numbers">{customer.transactionsCount}</p>
                         </td>
                         <td className="px-6 py-4">
-                          <p className="text-sm text-gray-500">{formatDate(customer.lastTransactionAt)}</p>
+                          <p className="text-sm text-on-surface-variant">{formatDate(customer.lastTransactionAt)}</p>
                         </td>
                         <td className="px-6 py-4">
                           <Link
                             to={`/customers/${customer.id}`}
-                            className="inline-flex items-center gap-1 text-primary hover:text-primary-600 font-medium transition-colors"
+                            className="inline-flex items-center gap-1 text-primary hover:text-primary font-medium transition-colors"
                           >
                             <span>التفاصيل</span>
-                            <ChevronLeft size={16} />
+                            <Icon name="keyboard_arrow_right" size={16} />
                           </Link>
                         </td>
                       </tr>
@@ -339,7 +339,7 @@ export default function Customers() {
 
               {/* Pagination */}
               {totalPages > 1 && (
-                <div className="flex items-center justify-center gap-2 p-4 border-t border-gray-100">
+                <div className="flex items-center justify-center gap-2 p-4 border-t border-outline-variant">
                   <Button
                     variant="outline"
                     size="sm"
@@ -348,7 +348,7 @@ export default function Customers() {
                   >
                     السابق
                   </Button>
-                  <span className="text-sm text-gray-500">
+                  <span className="text-sm text-on-surface-variant">
                     صفحة {page} من {totalPages}
                   </span>
                   <Button

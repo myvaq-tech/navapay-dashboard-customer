@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 
-import { Calendar, TrendingUp, DollarSign, Receipt, RefreshCw, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Button from '@/react-app/components/Button';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { reportsService, DailyReport as DailyReportData, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
+import { Icon } from '@/react-app/components/ui/Icon';
+import { chart } from '@/react-app/styles/chart';
+import Chip from '@/react-app/components/ui/Chip';
 
 export default function DailyReport() {
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -86,21 +88,21 @@ export default function DailyReport() {
   // Top products - not provided by the daily report API yet, default to empty
   const topProducts: Array<{ name: string; quantity: number; sales: number }> = [];
 
-  const COLORS = ['#1E3A5F', '#2E7D32', '#F5A623'];
+  const COLORS = chart.palette;
 
   return (
     <>
       <div className="animate-fadeIn">
         {/* Header */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-secondary to-secondary/80 rounded-xl flex items-center justify-center shadow-lg">
-                <Calendar size={28} className="text-white" />
+              <div className="w-14 h-14 bg-ink-surface rounded-full flex items-center justify-center">
+                <Icon name="calendar_today" size={28} className="text-on-ink-surface" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">التقرير اليومي</h1>
-                <p className="text-gray-500">
+                <h1 className="text-3xl font-bold text-on-surface">التقرير اليومي</h1>
+                <p className="text-on-surface-variant">
                   {selectedDate.toLocaleDateString('ar-SY-u-nu-latn', {
                     weekday: 'long',
                     year: 'numeric',
@@ -112,28 +114,26 @@ export default function DailyReport() {
             </div>
             <div className="flex items-center gap-2">
               <button
+                aria-label="اليوم السابق"
                 onClick={goToPreviousDay}
-                className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
+                className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
               >
-                <ChevronRight size={24} />
+                <Icon name="chevron_right" size={24} />
               </button>
-              <button
-                onClick={() => setSelectedDate(new Date())}
-                className={`px-4 py-2 rounded-xl font-medium transition-colors ${
-                  isToday ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
+              <Chip selected={isToday}
+                onClick={() => setSelectedDate(new Date())}>
                 اليوم
-              </button>
+              </Chip>
               <button
+                aria-label="اليوم التالي"
                 onClick={goToNextDay}
                 disabled={isToday}
-                className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="p-2 hover:bg-surface-container-low rounded-full transition-colors disabled:opacity-38 disabled:cursor-not-allowed"
               >
-                <ChevronLeft size={24} />
+                <Icon name="keyboard_arrow_right" size={24} />
               </button>
               <Button
-                leftIcon={<Download size={20} />}
+                leftIcon={<Icon name="download" size={20} />}
                 variant="outline"
                 onClick={async () => {
                   try {
@@ -162,42 +162,42 @@ export default function DailyReport() {
           <>
         {/* Key Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <div className="bg-gradient-to-br from-primary to-primary-400 rounded-xl p-6 text-white shadow-lg">
+          <div className="bg-ink-surface rounded-np-md p-6 text-on-ink-surface">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-white/80 text-sm">إجمالي المبيعات</p>
-              <DollarSign size={24} className="text-white/80" />
+              <p className="text-on-ink-surface/80 text-sm">إجمالي المبيعات</p>
+              <Icon name="attach_money" size={24} className="text-on-ink-surface/80" />
             </div>
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(dailyStats.sales)}</p>
           </div>
 
-          <div className="glass-card p-6">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-gray-500 text-sm">صافي الإيرادات</p>
-              <TrendingUp size={24} className="text-accent-700" />
+              <p className="text-on-surface-variant text-sm">صافي الإيرادات</p>
+              <Icon name="trending_up" size={24} className="text-success" />
             </div>
-            <p className="text-3xl font-bold text-gray-900 font-numbers mb-2">
+            <p className="text-3xl font-bold text-on-surface font-numbers mb-2">
               {formatCurrency(dailyStats.netRevenue)}
             </p>
-            <p className="text-sm text-gray-500">بعد الاسترجاعات</p>
+            <p className="text-sm text-on-surface-variant">بعد الاسترجاعات</p>
           </div>
 
-          <div className="glass-card p-6">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-gray-500 text-sm">عدد العمليات</p>
-              <Receipt size={24} className="text-accent" />
+              <p className="text-on-surface-variant text-sm">عدد العمليات</p>
+              <Icon name="receipt" size={24} className="text-success" />
             </div>
-            <p className="text-3xl font-bold text-gray-900 font-numbers mb-2">
+            <p className="text-3xl font-bold text-on-surface font-numbers mb-2">
               {dailyStats.transactions}
             </p>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-on-surface-variant">
               متوسط {formatCurrency(dailyStats.averageTransaction)}
             </p>
           </div>
 
-          <div className="glass-card p-6">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <div className="flex items-center justify-between mb-2">
-              <p className="text-gray-500 text-sm">الاسترجاعات</p>
-              <RefreshCw size={24} className="text-error" />
+              <p className="text-on-surface-variant text-sm">الاسترجاعات</p>
+              <Icon name="refresh" size={24} className="text-error" />
             </div>
             <p className="text-3xl font-bold text-error font-numbers mb-2">
               {formatCurrency(dailyStats.refunds)}
@@ -207,30 +207,25 @@ export default function DailyReport() {
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           {/* Hourly Sales Chart */}
-          <div className="lg:col-span-2 glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">المبيعات حسب الساعة</h2>
+          <div className="lg:col-span-2 rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">المبيعات حسب الساعة</h2>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={hourlyData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="hour" stroke="#6B7280" style={{ fontSize: '12px' }} />
-                <YAxis stroke="#6B7280" style={{ fontSize: '12px' }} />
-                <Tooltip
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
+                <XAxis dataKey="hour" stroke={chart.axis} style={{ fontSize: '12px' }} />
+                <YAxis stroke={chart.axis} style={{ fontSize: '12px' }} />
+                <Tooltip cursor={chart.barCursor}
                   formatter={(value) => formatCurrency(value as number)}
-                  contentStyle={{
-                    backgroundColor: '#fff',
-                    border: '1px solid #E5E7EB',
-                    borderRadius: '8px',
-                    direction: 'rtl'
-                  }}
+                  contentStyle={chart.tooltip}
                 />
-                <Bar dataKey="sales" fill="#1E3A5F" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="sales" fill={chart.primary} radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
           {/* Payment Methods */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">طرق الدفع</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">طرق الدفع</h2>
             <ResponsiveContainer width="100%" height={200}>
               <PieChart>
                 <Pie
@@ -239,7 +234,7 @@ export default function DailyReport() {
                   cy="50%"
                   innerRadius={50}
                   outerRadius={80}
-                  fill="#8884d8"
+                  fill={chart.primary}
                   dataKey="count"
                   label
                 >
@@ -254,13 +249,13 @@ export default function DailyReport() {
                 <div key={method.method} className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-                    <span className="text-sm text-gray-700">{method.method}</span>
+                    <span className="text-sm text-on-surface">{method.method}</span>
                   </div>
-                  <div className="text-left">
-                    <p className="text-sm font-bold text-gray-900 font-numbers">
+                  <div className="text-end">
+                    <p className="text-sm font-bold text-on-surface font-numbers">
                       {formatCurrency(method.amount)}
                     </p>
-                    <p className="text-xs text-gray-500">{method.count} عمليات</p>
+                    <p className="text-xs text-on-surface-variant">{method.count} عمليات</p>
                   </div>
                 </div>
               ))}
@@ -271,19 +266,19 @@ export default function DailyReport() {
         {/* Top Products and Additional Stats */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Top Products */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">المنتجات الأكثر مبيعاً</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">المنتجات الأكثر مبيعاً</h2>
             <div className="space-y-4">
               {topProducts.map((product, index) => (
                 <div key={product.name} className="flex items-center gap-4">
-                  <div className="w-8 h-8 bg-primary/10 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 bg-surface-container rounded-full flex items-center justify-center flex-shrink-0">
                     <span className="font-bold text-primary">{index + 1}</span>
                   </div>
                   <div className="flex-1">
-                    <p className="font-medium text-gray-900">{product.name}</p>
-                    <p className="text-sm text-gray-500">{product.quantity} وحدات</p>
+                    <p className="font-medium text-on-surface">{product.name}</p>
+                    <p className="text-sm text-on-surface-variant">{product.quantity} وحدات</p>
                   </div>
-                  <p className="font-bold text-gray-900 font-numbers">
+                  <p className="font-bold text-on-surface font-numbers">
                     {formatCurrency(product.sales)}
                   </p>
                 </div>
@@ -292,38 +287,38 @@ export default function DailyReport() {
           </div>
 
           {/* Additional Metrics */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">معلومات إضافية</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">معلومات إضافية</h2>
             <div className="space-y-4">
-              <div className="flex items-center justify-between p-4 bg-error/5 rounded-xl">
+              <div className="flex items-center justify-between p-4 bg-error-container rounded-np-md">
                 <div className="flex items-center gap-3">
-                  <RefreshCw size={20} className="text-error" />
-                  <span className="font-medium text-gray-900">الاسترجاعات</span>
+                  <Icon name="refresh" size={20} className="text-error" />
+                  <span className="font-medium text-on-surface">الاسترجاعات</span>
                 </div>
                 <p className="font-bold text-error font-numbers">
                   {formatCurrency(dailyStats.refunds)}
                 </p>
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-surface rounded-xl">
-                <span className="font-medium text-gray-900">ساعات الذروة</span>
-                <p className="font-bold text-gray-900 font-numbers">{peakHour ? formatHourRange(peakHour.hour) : '-'}</p>
+              <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">
+                <span className="font-medium text-on-surface">ساعات الذروة</span>
+                <p className="font-bold text-on-surface font-numbers">{peakHour ? formatHourRange(peakHour.hour) : '-'}</p>
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-surface rounded-xl">
-                <span className="font-medium text-gray-900">أول عملية</span>
-                <p className="font-bold text-gray-900 font-numbers">{activeHours.length ? formatHourRange(activeHours[0].hour) : '-'}</p>
+              <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">
+                <span className="font-medium text-on-surface">أول عملية</span>
+                <p className="font-bold text-on-surface font-numbers">{activeHours.length ? formatHourRange(activeHours[0].hour) : '-'}</p>
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-surface rounded-xl">
-                <span className="font-medium text-gray-900">آخر عملية</span>
-                <p className="font-bold text-gray-900 font-numbers">{activeHours.length ? formatHourRange(activeHours[activeHours.length - 1].hour) : '-'}</p>
+              <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">
+                <span className="font-medium text-on-surface">آخر عملية</span>
+                <p className="font-bold text-on-surface font-numbers">{activeHours.length ? formatHourRange(activeHours[activeHours.length - 1].hour) : '-'}</p>
               </div>
 
-              <div className="flex items-center justify-between p-4 bg-accent-50 rounded-xl">
-                <span className="font-medium text-gray-900">أكبر عملية</span>
+              <div className="flex items-center justify-between p-4 bg-success-container rounded-np-md">
+                <span className="font-medium text-on-surface">أكبر عملية</span>
                 {/* من تقرير المبيعات لنفس اليوم (highestTransaction) */}
-                <p className="font-bold text-accent-700 font-numbers">{highestTransaction !== null ? formatCurrency(highestTransaction) : '-'}</p>
+                <p className="font-bold text-success font-numbers">{highestTransaction !== null ? formatCurrency(highestTransaction) : '-'}</p>
               </div>
             </div>
           </div>

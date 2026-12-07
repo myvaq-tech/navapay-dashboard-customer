@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 
-import { Building2, Plus, Search, Users, DollarSign, TrendingUp, MapPin, Phone, Crown, Star, ChevronLeft, Loader2 } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import AddBranchModal from '@/react-app/components/AddBranchModal';
 import { branchesService, employeesService, Branch, BranchStats, CreateBranchDto, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
 import { Link } from 'react-router';
+import { Icon } from '@/react-app/components/ui/Icon';
 
 export default function Branches() {
   const { isEnterprise } = useAuth();
@@ -95,35 +95,35 @@ export default function Branches() {
     return (
       <>
         <div className="max-w-2xl mx-auto text-center py-16">
-          <div className="w-20 h-20 bg-gradient-to-br from-accent to-accent-600 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg">
-            <Crown size={40} className="text-white" />
+          <div className="w-20 h-20 bg-ink-surface rounded-full flex items-center justify-center mx-auto mb-6">
+            <Icon name="workspace_premium" size={40} className="text-on-ink-surface" />
           </div>
-          <h2 className="text-3xl font-bold text-gray-900 mb-4">ميزة مخصصة للباقة Enterprise</h2>
-          <p className="text-lg text-gray-500 mb-8">
+          <h2 className="text-3xl font-bold text-on-surface mb-4">ميزة مخصصة للباقة Enterprise</h2>
+          <p className="text-lg text-on-surface-variant mb-8">
             إدارة الفروع متاحة فقط في الباقة Enterprise. قم بالترقية للاستفادة من هذه الميزة.
           </p>
-          <div className="glass-card p-6 mb-8">
-            <h3 className="font-bold text-gray-900 mb-4">ما الذي ستحصل عليه؟</h3>
-            <ul className="text-right space-y-3 text-gray-700">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-8">
+            <h3 className="font-bold text-on-surface mb-4">ما الذي ستحصل عليه؟</h3>
+            <ul className="text-start space-y-3 text-on-surface">
               <li className="flex items-start gap-3">
-                <span className="text-accent-700 text-xl">✓</span>
+                <span className="text-success text-xl">✓</span>
                 <span>إضافة فروع متعددة لعملك</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-accent-700 text-xl">✓</span>
+                <span className="text-success text-xl">✓</span>
                 <span>تعيين مديرين وموظفين لكل فرع</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-accent-700 text-xl">✓</span>
+                <span className="text-success text-xl">✓</span>
                 <span>تتبع أداء ومبيعات كل فرع</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-accent-700 text-xl">✓</span>
+                <span className="text-success text-xl">✓</span>
                 <span>تقارير مفصلة لكل فرع على حدة</span>
               </li>
             </ul>
           </div>
-          <Button size="lg" disabled className="opacity-50">
+          <Button size="lg" disabled>
             الترقية للباقة Enterprise (قريباً)
           </Button>
         </div>
@@ -160,69 +160,69 @@ export default function Branches() {
     <>
       <div className="animate-fadeIn">
         {/* Header */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-primary to-primary-600 rounded-xl flex items-center justify-center shadow-lg">
-                <Building2 size={28} className="text-white" />
+              <div className="w-14 h-14 bg-ink-surface rounded-full flex items-center justify-center">
+                <Icon name="apartment" size={28} className="text-on-ink-surface" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">الفروع</h1>
-                <p className="text-gray-500">إدارة فروع العمل</p>
+                <h1 className="text-3xl font-bold text-on-surface">الفروع</h1>
+                <p className="text-on-surface-variant">إدارة فروع العمل</p>
               </div>
             </div>
-            <Button leftIcon={<Plus size={20} />} onClick={() => setIsAddModalOpen(true)}>
+            <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsAddModalOpen(true)}>
               إضافة فرع
             </Button>
           </div>
 
           {/* Stats Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-xl p-4 border border-primary/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
               <div className="flex items-center gap-2 mb-2">
-                <Building2 size={20} className="text-primary" />
-                <p className="text-sm text-gray-700">إجمالي الفروع</p>
+                <Icon name="apartment" size={20} className="text-primary" />
+                <p className="text-sm text-on-surface">إجمالي الفروع</p>
               </div>
               <p className="text-3xl font-bold text-primary font-numbers">{totalBranches}</p>
             </div>
 
-            <div className="bg-gradient-to-br from-success/5 to-success/10 rounded-xl p-4 border border-success/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
               <div className="flex items-center gap-2 mb-2">
-                <Users size={20} className="text-accent-700" />
-                <p className="text-sm text-gray-700">إجمالي الموظفين</p>
+                <Icon name="group" size={20} className="text-success" />
+                <p className="text-sm text-on-surface">إجمالي الموظفين</p>
               </div>
-              <p className="text-3xl font-bold text-accent-700 font-numbers">{totalEmployees}</p>
+              <p className="text-3xl font-bold text-success font-numbers">{totalEmployees}</p>
             </div>
 
-            <div className="bg-gradient-to-br from-accent/5 to-accent/10 rounded-xl p-4 border border-accent/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
               <div className="flex items-center gap-2 mb-2">
-                <DollarSign size={20} className="text-accent" />
-                <p className="text-sm text-gray-700">إجمالي المبيعات</p>
+                <Icon name="attach_money" size={20} className="text-success" />
+                <p className="text-sm text-on-surface">إجمالي المبيعات</p>
               </div>
-              <p className="text-2xl font-bold text-accent font-numbers">{formatCurrency(totalSales)}</p>
+              <p className="text-2xl font-bold text-success font-numbers">{formatCurrency(totalSales)}</p>
             </div>
 
-            <div className="bg-gradient-to-br from-secondary/5 to-secondary/10 rounded-xl p-4 border border-secondary/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
               <div className="flex items-center gap-2 mb-2">
-                <TrendingUp size={20} className="text-secondary" />
-                <p className="text-sm text-gray-700">أفضل فرع</p>
+                <Icon name="trending_up" size={20} className="text-on-surface" />
+                <p className="text-sm text-on-surface">أفضل فرع</p>
               </div>
-              <p className="text-lg font-bold text-secondary truncate">{topBranch?.name || '-'}</p>
-              <p className="text-sm text-gray-500 font-numbers">{topBranch && branchStats[topBranch.id] ? formatCurrency(branchSales(topBranch.id)) : '-'}</p>
+              <p className="text-lg font-bold text-on-surface truncate">{topBranch?.name || '-'}</p>
+              <p className="text-sm text-on-surface-variant font-numbers">{topBranch && branchStats[topBranch.id] ? formatCurrency(branchSales(topBranch.id)) : '-'}</p>
             </div>
           </div>
         </div>
 
         {/* Search */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="relative">
-            <Search className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+            <Icon name="search" className="absolute start-3 top-1/2 -translate-y-1/2 text-on-surface-variant" size={20} />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث بالاسم، العنوان، أو رقم الهاتف..."
-              className="w-full pr-10 pl-4 py-2.5 border border-gray-200 rounded-xl bg-gray-50/50 focus:ring-2 focus:ring-primary/10 focus:border-primary transition-colors"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 ps-10 pe-4"
             />
           </div>
         </div>
@@ -231,20 +231,20 @@ export default function Branches() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {isLoading ? (
             <div className="col-span-full flex items-center justify-center py-16">
-              <Loader2 size={48} className="animate-spin text-primary" />
+              <Icon name="progress_activity" size={48} className="animate-spin text-primary" />
             </div>
           ) : filteredBranches.length === 0 ? (
             <div className="col-span-full">
-              <div className="glass-card p-16 text-center">
-                <Building2 size={64} className="mx-auto text-gray-300 mb-4" />
-                <h3 className="text-xl font-bold text-gray-900 mb-2">
+              <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-16 text-center">
+                <Icon name="apartment" size={64} className="mx-auto text-outline mb-4" />
+                <h3 className="text-xl font-bold text-on-surface mb-2">
                   {searchQuery ? 'لا توجد نتائج' : 'لا يوجد فروع بعد'}
                 </h3>
-                <p className="text-gray-500 mb-6">
+                <p className="text-on-surface-variant mb-6">
                   {searchQuery ? 'جرب البحث بكلمات مختلفة' : 'ابدأ بإضافة فرعك الأول'}
                 </p>
                 {!searchQuery && (
-                  <Button leftIcon={<Plus size={20} />} onClick={() => setIsAddModalOpen(true)}>
+                  <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsAddModalOpen(true)}>
                     إضافة فرع
                   </Button>
                 )}
@@ -270,21 +270,21 @@ export default function Branches() {
 
 function BranchCard({ branch, sales }: { branch: Branch; sales?: number }) {
   return (
-    <div className="glass-card hover:shadow-md transition-all overflow-hidden">
+    <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest transition-all overflow-hidden">
       {/* Header */}
-      <div className={`p-6 ${branch.isMain ? 'bg-gradient-to-br from-primary/10 to-primary/5' : 'bg-surface'}`}>
+      <div className={`p-6 ${branch.isMain ? 'bg-surface-container-low' : 'bg-surface-container-low'}`}>
         <div className="flex items-start justify-between mb-3">
           <div className="flex items-center gap-3">
-            <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${
-              branch.isMain ? 'bg-primary text-white' : 'bg-gray-200 text-gray-600'
+            <div className={`w-12 h-12 rounded-full flex items-center justify-center ${
+              branch.isMain ? 'bg-primary text-on-primary' : 'bg-surface-container-high text-on-surface-variant'
             }`}>
-              <Building2 size={24} />
+              <Icon name="apartment" size={24} />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2">
+              <h3 className="text-xl font-bold text-on-surface flex items-center gap-2">
                 {branch.name}
                 {branch.isMain && (
-                  <Star size={16} className="text-primary fill-primary" />
+                  <Icon name="star" size={16} className="text-primary fill-primary" />
                 )}
               </h3>
               {branch.isMain && (
@@ -295,44 +295,44 @@ function BranchCard({ branch, sales }: { branch: Branch; sales?: number }) {
         </div>
 
         <div className="space-y-2 text-sm">
-          <div className="flex items-start gap-2 text-gray-700">
-            <MapPin size={16} className="flex-shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 text-on-surface">
+            <Icon name="location_on" size={16} className="flex-shrink-0 mt-0.5" />
             <span>{branch.address}</span>
           </div>
           {branch.phone && (
-            <div className="flex items-center gap-2 text-gray-700">
-              <Phone size={16} className="flex-shrink-0" />
-              <span className="font-numbers">{branch.phone}</span>
+            <div className="flex items-center gap-2 text-on-surface">
+              <Icon name="call" size={16} className="flex-shrink-0" />
+              <span className="font-numbers"><bdi>{branch.phone}</bdi></span>
             </div>
           )}
         </div>
       </div>
 
       {/* Stats */}
-      <div className="p-6 border-t border-gray-100">
+      <div className="p-6 border-t border-outline-variant">
         <div className="grid grid-cols-2 gap-4 mb-4">
-          <div className="text-center p-3 bg-surface rounded-xl">
-            <p className="text-xs text-gray-500 mb-1">عدد الموظفين</p>
+          <div className="text-center p-3 bg-surface-container-low rounded-np-md">
+            <p className="text-xs text-on-surface-variant mb-1">عدد الموظفين</p>
             <p className="text-2xl font-bold text-primary font-numbers">{branch.employeesCount}</p>
           </div>
-          <div className="text-center p-3 bg-surface rounded-xl">
-            <p className="text-xs text-gray-500 mb-1">المبيعات الشهرية</p>
+          <div className="text-center p-3 bg-surface-container-low rounded-np-md">
+            <p className="text-xs text-on-surface-variant mb-1">المبيعات الشهرية</p>
             {/* Branch stats total (GET /merchant/branches/:id/stats) */}
-            <p className="text-lg font-bold text-accent-700 font-numbers">
+            <p className="text-lg font-bold text-success font-numbers">
               {sales !== undefined ? new Intl.NumberFormat('ar-SY-u-nu-latn').format(sales) + ' ل.س' : '-'}
             </p>
           </div>
         </div>
 
         {/* Manager */}
-        <div className="mb-4 p-3 bg-surface rounded-xl">
-          <p className="text-xs text-gray-500 mb-1">المدير المسؤول</p>
-          <p className="font-medium text-gray-900">{branch.managerName || 'غير محدد'}</p>
+        <div className="mb-4 p-3 bg-surface-container-low rounded-np-md">
+          <p className="text-xs text-on-surface-variant mb-1">المدير المسؤول</p>
+          <p className="font-medium text-on-surface">{branch.managerName || 'غير محدد'}</p>
         </div>
 
         {/* Actions */}
         <Link to={`/branches/${branch.id}`}>
-          <Button variant="outline" size="sm" fullWidth leftIcon={<ChevronLeft size={16} />}>
+          <Button variant="outline" size="sm" fullWidth leftIcon={<Icon name="keyboard_arrow_right" size={16} />}>
             عرض التفاصيل
           </Button>
         </Link>

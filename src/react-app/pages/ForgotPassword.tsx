@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { Smartphone, ArrowRight, Lock } from 'lucide-react';
 import Input from '@/react-app/components/Input';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { authService } from '../services';
+import { Icon } from '@/react-app/components/ui/Icon';
+import { isolate } from '@/react-app/components/ui/bidi';
 
 interface ForgotPasswordForm {
   phone: string;
@@ -134,33 +135,29 @@ export default function ForgotPassword() {
   const maskedPhone = phone ? phone.replace(/(\d{2})(\d{4})(\d{4})/, '$1****$3') : '';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-900 via-primary to-primary-400 flex items-center justify-center px-4 py-8 relative overflow-hidden">
-      {/* Decorative shapes */}
-      <div className="absolute top-[-10%] right-[-5%] w-[400px] h-[400px] bg-white/5 rounded-full blur-3xl" />
-      <div className="absolute bottom-[-15%] left-[-10%] w-[500px] h-[500px] bg-accent/10 rounded-full blur-3xl" />
-      <div className="absolute top-[40%] left-[20%] w-[200px] h-[200px] bg-white/5 rounded-full blur-2xl" />
+    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-8 relative overflow-hidden">
 
       <BackButton to="/login" label="تسجيل الدخول" />
       <div className="w-full max-w-md relative z-10">
         {/* Logo and Header */}
         <div className="text-center mb-8 animate-fadeIn">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-white/10 backdrop-blur-xl rounded-2xl mb-4 shadow-glass-lg border border-white/20">
-            <span className="text-3xl font-bold text-white">NP</span>
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-brand rounded-full mb-4">
+            <span className="text-3xl font-bold text-on-brand-accent">NP</span>
           </div>
-          <h1 className="text-3xl font-bold text-white mb-2">
+          <h1 className="text-3xl font-bold text-on-surface mb-2">
             {step === 'phone' && 'استعادة رمز PIN'}
             {step === 'otp' && 'التحقق من رقم الجوال'}
             {step === 'reset' && 'إعادة تعيين رمز PIN'}
           </h1>
-          <p className="text-white/60">
+          <p className="text-on-surface-variant">
             {step === 'phone' && 'أدخل رقم جوالك لاستلام رمز التحقق'}
-            {step === 'otp' && `أدخل الرمز المرسل إلى ${maskedPhone}`}
+            {step === 'otp' && `أدخل الرمز المرسل إلى ${isolate(maskedPhone)}`}
             {step === 'reset' && 'أدخل رمز PIN الجديد'}
           </p>
         </div>
 
         {/* Form Container */}
-        <div className="bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl p-8 animate-slideUp border border-white/30">
+        <div className="bg-surface-container-lowest rounded-np-md p-8 animate-slideUp border border-outline-variant">
           {/* Phone Step */}
           {step === 'phone' && (
             <form onSubmit={handleSubmitPhone(onSubmitPhone)} className="space-y-5">
@@ -168,7 +165,7 @@ export default function ForgotPassword() {
                 label="رقم الجوال"
                 type="tel"
                 placeholder="0912345678"
-                leftIcon={<Smartphone size={20} />}
+                leftIcon={<Icon name="mobile" size={20} />}
                 error={errorsPhone.phone?.message}
                 {...registerPhone('phone', {
                   required: 'رقم الجوال مطلوب',
@@ -180,7 +177,7 @@ export default function ForgotPassword() {
               />
 
               {error && (
-                <div className="bg-error/5 border border-error/20 rounded-xl p-3 text-error text-sm">
+                <div className="bg-error-container border border-error/20 rounded-np-md p-3 text-error text-sm">
                   {error}
                 </div>
               )}
@@ -194,7 +191,7 @@ export default function ForgotPassword() {
                   type="button"
                   variant="ghost"
                   fullWidth
-                  leftIcon={<ArrowRight size={18} />}
+                  leftIcon={<Icon name="arrow_back" size={18} />}
                 >
                   العودة لتسجيل الدخول
                 </Button>
@@ -216,7 +213,7 @@ export default function ForgotPassword() {
                     value={digit}
                     onChange={(e) => handleOtpChange(index, e.target.value)}
                     onKeyDown={(e) => handleKeyDown(index, e)}
-                    className="w-12 h-14 text-center text-2xl font-bold border-2 border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all bg-gray-50/50"
+                    className="min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 w-12 h-14 text-center text-2xl font-bold"
                     disabled={isLoading}
                   />
                 ))}
@@ -224,14 +221,14 @@ export default function ForgotPassword() {
 
               <div className="text-center mb-4">
                 {!canResend ? (
-                  <p className="text-sm text-gray-500">
+                  <p className="text-sm text-on-surface-variant">
                     ينتهي خلال <span className="font-mono font-bold text-primary">{String(timer).padStart(2, '0')}</span> ثانية
                   </p>
                 ) : (
                   <button
                     type="button"
                     onClick={handleResend}
-                    className="text-sm text-primary hover:text-primary-600 font-medium"
+                    className="text-sm text-primary hover:text-primary font-medium"
                   >
                     إعادة الإرسال
                   </button>
@@ -239,7 +236,7 @@ export default function ForgotPassword() {
               </div>
 
               {error && (
-                <div className="bg-error/5 border border-error/20 rounded-xl p-3 text-error text-sm text-center">
+                <div className="bg-error-container border border-error/20 rounded-np-md p-3 text-error text-sm text-center">
                   {error}
                 </div>
               )}
@@ -249,12 +246,12 @@ export default function ForgotPassword() {
                 variant="outline"
                 fullWidth
                 size="lg"
-                leftIcon={<ArrowRight size={18} />}
+                leftIcon={<Icon name="arrow_back" size={18} />}
               >
                 تغيير رقم الجوال
               </Button>
 
-              <div className="mt-4 text-center text-sm text-gray-500 bg-primary-50/30 rounded-xl p-3">
+              <div className="mt-4 text-center text-sm text-on-surface-variant bg-surface-container-low rounded-np-md p-3">
                 <p>للاختبار، استخدم الرمز: <span className="font-mono font-bold">123456</span></p>
               </div>
             </div>
@@ -267,7 +264,7 @@ export default function ForgotPassword() {
                 label="رمز PIN الجديد"
                 type="password"
                 placeholder="••••••"
-                leftIcon={<Lock size={20} />}
+                leftIcon={<Icon name="lock" size={20} />}
                 error={errorsReset.newPin?.message}
                 maxLength={6}
                 inputMode="numeric"
@@ -284,7 +281,7 @@ export default function ForgotPassword() {
                 label="تأكيد رمز PIN"
                 type="password"
                 placeholder="••••••"
-                leftIcon={<Lock size={20} />}
+                leftIcon={<Icon name="lock" size={20} />}
                 error={errorsReset.confirmNewPin?.message}
                 {...registerReset('confirmNewPin', {
                   required: 'تأكيد رمز PIN مطلوب',
@@ -293,7 +290,7 @@ export default function ForgotPassword() {
               />
 
               {error && (
-                <div className="bg-error/5 border border-error/20 rounded-xl p-3 text-error text-sm">
+                <div className="bg-error-container border border-error/20 rounded-np-md p-3 text-error text-sm">
                   {error}
                 </div>
               )}
@@ -306,7 +303,7 @@ export default function ForgotPassword() {
         </div>
 
         {/* Footer */}
-        <p className="text-center text-sm text-white/40 mt-6">
+        <p className="text-center text-sm text-on-surface-variant mt-6">
           مدعوم بتقنية NavaPay &copy; 2026
         </p>
       </div>

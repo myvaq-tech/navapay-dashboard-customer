@@ -39,7 +39,18 @@
     />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Tajawal:wght@400;500;700;800&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- NavaPay design system fonts: IBM Plex Sans (display), Readex Pro (body + Arabic). Mono uses the system ui-monospace stack. -->
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Readex+Pro:wght@160..700&display=swap" rel="stylesheet">
+    <meta name="color-scheme" content="light dark" />
+    <!-- Apply a saved theme choice before first paint (no flash). "system" = no attribute, follow the OS. -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('np-theme');
+          if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
     <title>NavaPay - لوحة تحكم التاجر</title>
   </head>
   <body>

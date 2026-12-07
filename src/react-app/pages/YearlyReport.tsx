@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 
-import { Calendar, TrendingUp, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import Button from '@/react-app/components/Button';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { reportsService, YearlyReport as YearlyReportData, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
+import { Icon } from '@/react-app/components/ui/Icon';
+import { chart } from '@/react-app/styles/chart';
+import Chip from '@/react-app/components/ui/Chip';
+import { LRM } from '@/react-app/components/ui/bidi';
 
 export default function YearlyReport() {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
@@ -109,41 +112,39 @@ export default function YearlyReport() {
     <>
       <div className="animate-fadeIn">
         {/* Header */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-primary to-primary-400 rounded-xl flex items-center justify-center shadow-lg">
-                <Calendar size={28} className="text-white" />
+              <div className="w-14 h-14 bg-ink-surface rounded-full flex items-center justify-center">
+                <Icon name="calendar_today" size={28} className="text-on-ink-surface" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">التقرير السنوي</h1>
-                <p className="text-gray-500">عام {selectedYear}</p>
+                <h1 className="text-3xl font-bold text-on-surface">التقرير السنوي</h1>
+                <p className="text-on-surface-variant">عام {selectedYear}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <button
+                aria-label="السنة السابقة"
                 onClick={goToPreviousYear}
-                className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
+                className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
               >
-                <ChevronRight size={24} />
+                <Icon name="chevron_right" size={24} />
               </button>
-              <button
-                onClick={() => setSelectedYear(new Date().getFullYear())}
-                className={`px-4 py-2 rounded-xl font-medium transition-colors ${
-                  isCurrentYear ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
+              <Chip selected={isCurrentYear}
+                onClick={() => setSelectedYear(new Date().getFullYear())}>
                 هذه السنة
-              </button>
+              </Chip>
               <button
+                aria-label="السنة التالية"
                 onClick={goToNextYear}
                 disabled={isCurrentYear}
-                className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="p-2 hover:bg-surface-container-low rounded-full transition-colors disabled:opacity-38 disabled:cursor-not-allowed"
               >
-                <ChevronLeft size={24} />
+                <Icon name="keyboard_arrow_right" size={24} />
               </button>
               <Button
-                leftIcon={<Download size={20} />}
+                leftIcon={<Icon name="download" size={20} />}
                 variant="outline"
                 onClick={async () => {
                   try {
@@ -169,64 +170,59 @@ export default function YearlyReport() {
           <>
         {/* Key Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <div className="bg-gradient-to-br from-primary to-primary-400 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">إجمالي المبيعات</p>
+          <div className="bg-ink-surface rounded-np-md p-6 text-on-ink-surface">
+            <p className="text-on-ink-surface/80 text-sm mb-2">إجمالي المبيعات</p>
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(yearlyStats.totalSales)}</p>
             <div className="flex items-center gap-1 text-sm">
-              <TrendingUp size={16} />
-              <span>{yearlyStats.growthRate >= 0 ? '+' : ''}{yearlyStats.growthRate}% عن العام الماضي</span>
+              <Icon name="trending_up" size={16} />
+              <span>{LRM}{yearlyStats.growthRate >= 0 ? '+' : ''}{yearlyStats.growthRate}% عن العام الماضي</span>
             </div>
           </div>
 
-          <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">متوسط المبيعات الشهرية</p>
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-np-md p-6 text-on-surface">
+            <p className="text-on-surface-variant text-sm mb-2">متوسط المبيعات الشهرية</p>
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(yearlyStats.averageMonthly)}</p>
           </div>
 
-          <div className="bg-gradient-to-br from-accent to-accent/80 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">إجمالي العمليات</p>
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-np-md p-6 text-on-surface">
+            <p className="text-on-surface-variant text-sm mb-2">إجمالي العمليات</p>
             <p className="text-3xl font-bold font-numbers mb-2">{yearlyStats.totalTransactions}</p>
-            <p className="text-white/80 text-sm">
+            <p className="text-on-surface-variant text-sm">
               متوسط {formatCurrency(yearlyStats.averageTransaction)}
             </p>
           </div>
 
-          <div className="bg-gradient-to-br from-secondary to-secondary/80 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">أفضل شهر</p>
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-np-md p-6 text-on-surface">
+            <p className="text-on-surface-variant text-sm mb-2">أفضل شهر</p>
             <p className="text-2xl font-bold font-numbers mb-1">{formatCurrency(yearlyStats.bestMonthSales)}</p>
-            <p className="text-xs text-white/80">{yearlyStats.bestMonth}</p>
+            <p className="text-xs text-on-surface-variant">{yearlyStats.bestMonth}</p>
           </div>
         </div>
 
         {/* Main Charts */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           {/* Monthly Sales Trend */}
-          <div className="lg:col-span-2 glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">المبيعات الشهرية</h2>
+          <div className="lg:col-span-2 rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">المبيعات الشهرية</h2>
             <ResponsiveContainer width="100%" height={350}>
               <AreaChart data={monthlyData}>
                 <defs>
                   <linearGradient id="colorYearlySales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1E3A5F" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#1E3A5F" stopOpacity={0}/>
+                    <stop offset="5%" stopColor={chart.primary} stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor={chart.primary} stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="month" stroke="#6B7280" style={{ fontSize: '11px' }} />
-                <YAxis stroke="#6B7280" style={{ fontSize: '12px' }} />
-                <Tooltip
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
+                <XAxis dataKey="month" stroke={chart.axis} style={{ fontSize: '11px' }} />
+                <YAxis stroke={chart.axis} style={{ fontSize: '12px' }} />
+                <Tooltip cursor={chart.lineCursor}
                   formatter={(value) => formatCurrency(value as number)}
-                  contentStyle={{
-                    backgroundColor: '#fff',
-                    border: '1px solid #E5E7EB',
-                    borderRadius: '8px',
-                    direction: 'rtl'
-                  }}
+                  contentStyle={chart.tooltip}
                 />
                 <Area
                   type="monotone"
                   dataKey="sales"
-                  stroke="#1E3A5F"
+                  stroke={chart.primary}
                   strokeWidth={3}
                   fillOpacity={1}
                   fill="url(#colorYearlySales)"
@@ -236,24 +232,24 @@ export default function YearlyReport() {
           </div>
 
           {/* Quarterly Breakdown */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">الأداء الفصلي</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">الأداء الفصلي</h2>
             <div className="space-y-4">
               {quarterlyData.map((quarter) => (
-                <div key={quarter.quarter} className="p-4 bg-surface rounded-xl">
+                <div key={quarter.quarter} className="p-4 bg-surface-container-low rounded-np-md">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-gray-900">{quarter.quarter}</span>
-                    <div className={`flex items-center gap-1 px-2 py-1 rounded-xl ${
-                      quarter.growth > 25 ? 'bg-accent-50 text-accent-700' : 'bg-gray-200 text-gray-700'
+                    <span className="font-bold text-on-surface">{quarter.quarter}</span>
+                    <div className={`flex items-center gap-1 px-2 py-1 rounded-np-md ${
+                      quarter.growth > 25 ? 'bg-success-container text-success' : 'bg-surface-container-high text-on-surface'
                     }`}>
-                      <TrendingUp size={14} />
-                      <span className="text-xs font-bold">{quarter.growth >= 0 ? '+' : ''}{quarter.growth}%</span>
+                      <Icon name="trending_up" size={14} />
+                      <span className="text-xs font-bold">{LRM}{quarter.growth >= 0 ? '+' : ''}{quarter.growth}%</span>
                     </div>
                   </div>
-                  <p className="text-2xl font-bold text-gray-900 font-numbers mb-1">
+                  <p className="text-2xl font-bold text-on-surface font-numbers mb-1">
                     {formatCurrency(quarter.sales)}
                   </p>
-                  <p className="text-sm text-gray-500">{quarter.transactions} عملية</p>
+                  <p className="text-sm text-on-surface-variant">{quarter.transactions} عملية</p>
                 </div>
               ))}
             </div>
@@ -263,41 +259,36 @@ export default function YearlyReport() {
         {/* Additional Insights */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
           {/* Year-over-Year Comparison */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">المقارنة السنوية</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">المقارنة السنوية</h2>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={yearComparison}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="year" stroke="#6B7280" style={{ fontSize: '12px' }} />
-                <YAxis stroke="#6B7280" style={{ fontSize: '12px' }} />
-                <Tooltip
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
+                <XAxis dataKey="year" stroke={chart.axis} style={{ fontSize: '12px' }} />
+                <YAxis stroke={chart.axis} style={{ fontSize: '12px' }} />
+                <Tooltip cursor={chart.barCursor}
                   formatter={(value) => formatCurrency(value as number)}
-                  contentStyle={{
-                    backgroundColor: '#fff',
-                    border: '1px solid #E5E7EB',
-                    borderRadius: '8px',
-                    direction: 'rtl'
-                  }}
+                  contentStyle={chart.tooltip}
                 />
-                <Bar dataKey="sales" fill="#1E3A5F" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="sales" fill={chart.primary} radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
           {/* Top Performing Months */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">أفضل 5 أشهر</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">أفضل 5 أشهر</h2>
             <div className="space-y-4">
               {topMonths.map((month, index) => (
                 <div key={month.month} className="flex items-center gap-4">
-                  <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center flex-shrink-0">
+                  <div className="w-10 h-10 bg-surface-container rounded-full flex items-center justify-center flex-shrink-0">
                     <span className="font-bold text-primary text-lg">{index + 1}</span>
                   </div>
                   <div className="flex-1">
-                    <p className="font-bold text-gray-900">{month.month}</p>
-                    <p className="text-sm text-gray-500">{month.transactions} عمليات</p>
+                    <p className="font-bold text-on-surface">{month.month}</p>
+                    <p className="text-sm text-on-surface-variant">{month.transactions} عمليات</p>
                   </div>
-                  <p className="font-bold text-gray-900 font-numbers">
+                  <p className="font-bold text-on-surface font-numbers">
                     {formatCurrency(month.sales)}
                   </p>
                 </div>
@@ -307,37 +298,37 @@ export default function YearlyReport() {
         </div>
 
         {/* Performance Metrics */}
-        <div className="glass-card p-6">
-          <h2 className="text-xl font-bold text-gray-900 mb-6">مؤشرات الأداء</h2>
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+          <h2 className="text-xl font-bold text-on-surface mb-6">مؤشرات الأداء</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            <div className="p-4 bg-surface rounded-xl">
-              <p className="text-sm text-gray-500 mb-2">معدل النمو السنوي</p>
-              <p className="text-3xl font-bold text-gray-900 font-numbers mb-2">
+            <div className="p-4 bg-surface-container-low rounded-np-md">
+              <p className="text-sm text-on-surface-variant mb-2">معدل النمو السنوي</p>
+              <p className="text-3xl font-bold text-on-surface font-numbers mb-2">
                 {yearlyStats.growthRate}%
               </p>
               <div className="flex items-center gap-1">
-                <TrendingUp size={16} className="text-accent-700" />
-                <p className="text-sm text-gray-500">مقارنة بالسنة الماضية</p>
+                <Icon name="trending_up" size={16} className="text-success" />
+                <p className="text-sm text-on-surface-variant">مقارنة بالسنة الماضية</p>
               </div>
             </div>
-            <div className="p-4 bg-surface rounded-xl">
-              <p className="text-sm text-gray-500 mb-2">متوسط العملية</p>
-              <p className="text-3xl font-bold text-gray-900 font-numbers mb-2">
+            <div className="p-4 bg-surface-container-low rounded-np-md">
+              <p className="text-sm text-on-surface-variant mb-2">متوسط العملية</p>
+              <p className="text-3xl font-bold text-on-surface font-numbers mb-2">
                 {formatCurrency(yearlyStats.averageTransaction)}
               </p>
             </div>
-            <div className="p-4 bg-surface rounded-xl">
-              <p className="text-sm text-gray-500 mb-2">إجمالي العمليات</p>
-              <p className="text-3xl font-bold text-gray-900 font-numbers mb-2">
+            <div className="p-4 bg-surface-container-low rounded-np-md">
+              <p className="text-sm text-on-surface-variant mb-2">إجمالي العمليات</p>
+              <p className="text-3xl font-bold text-on-surface font-numbers mb-2">
                 {yearlyStats.totalTransactions}
               </p>
             </div>
-            <div className="p-4 bg-surface rounded-xl">
-              <p className="text-sm text-gray-500 mb-2">أفضل شهر</p>
-              <p className="text-xl font-bold text-gray-900 mb-1">
+            <div className="p-4 bg-surface-container-low rounded-np-md">
+              <p className="text-sm text-on-surface-variant mb-2">أفضل شهر</p>
+              <p className="text-xl font-bold text-on-surface mb-1">
                 {yearlyStats.bestMonth}
               </p>
-              <p className="text-sm text-accent-700 font-numbers">
+              <p className="text-sm text-success font-numbers">
                 {formatCurrency(yearlyStats.bestMonthSales)}
               </p>
             </div>

@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 
-import { Bell, Check, CheckCheck, Trash2, DollarSign, FileText, RefreshCw, AlertCircle, ShieldAlert, Megaphone } from 'lucide-react';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { notificationsService, Notification, getErrorMessage } from '../services';
+import { Icon } from '@/react-app/components/ui/Icon';
 
 export default function Notifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
@@ -78,44 +78,44 @@ export default function Notifications() {
   const getNotificationIcon = (type: Notification['type']) => {
     switch (type) {
       case 'payment':
-        return <DollarSign size={20} className="text-accent-700" />;
+        return <Icon name="attach_money" size={20} className="text-success" />;
       case 'invoice':
-        return <FileText size={20} className="text-warning" />;
+        return <Icon name="description" size={20} className="text-pending" />;
       case 'refund':
-        return <RefreshCw size={20} className="text-error" />;
+        return <Icon name="refresh" size={20} className="text-error" />;
       case 'system':
-        return <AlertCircle size={20} className="text-primary" />;
+        return <Icon name="error" size={20} className="text-primary" />;
       // Backend NotificationType values
       case 'transaction':
-        return <DollarSign size={20} className="text-accent-700" />;
+        return <Icon name="attach_money" size={20} className="text-success" />;
       case 'security':
-        return <ShieldAlert size={20} className="text-error" />;
+        return <Icon name="gpp_maybe" size={20} className="text-error" />;
       case 'marketing':
-        return <Megaphone size={20} className="text-purple-600" />;
+        return <Icon name="campaign" size={20} className="text-on-surface-variant" />;
       default:
-        return <Bell size={20} className="text-primary" />;
+        return <Icon name="notifications" size={20} className="text-primary" />;
     }
   };
 
   const getNotificationBg = (type: Notification['type']) => {
     switch (type) {
       case 'payment':
-        return 'bg-accent-50';
+        return 'bg-success-container';
       case 'invoice':
-        return 'bg-warning/10';
+        return 'bg-pending-container';
       case 'refund':
-        return 'bg-error/10';
+        return 'bg-error-container';
       case 'system':
-        return 'bg-primary/10';
+        return 'bg-surface-container';
       // Backend NotificationType values
       case 'transaction':
-        return 'bg-accent-50';
+        return 'bg-success-container';
       case 'security':
-        return 'bg-error/10';
+        return 'bg-error-container';
       case 'marketing':
-        return 'bg-purple-50';
+        return 'bg-surface-container';
       default:
-        return 'bg-primary/10';
+        return 'bg-surface-container';
     }
   };
 
@@ -146,13 +146,13 @@ export default function Notifications() {
         <div className="mb-6">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 bg-gradient-to-br from-primary to-primary-600 rounded-xl flex items-center justify-center shadow-lg">
-                <Bell size={24} className="text-white" />
+              <div className="w-12 h-12 bg-ink-surface rounded-full flex items-center justify-center">
+                <Icon name="notifications" size={24} className="text-on-ink-surface" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">الإشعارات</h1>
+                <h1 className="text-3xl font-bold text-on-surface">الإشعارات</h1>
                 {unreadCount > 0 && (
-                  <p className="text-gray-500">لديك {unreadCount} إشعار غير مقروء</p>
+                  <p className="text-on-surface-variant">لديك {unreadCount} إشعار غير مقروء</p>
                 )}
               </div>
             </div>
@@ -160,32 +160,32 @@ export default function Notifications() {
             {unreadCount > 0 && (
               <button
                 onClick={markAllAsRead}
-                className="flex items-center gap-2 px-4 py-2 text-primary hover:bg-primary/5 rounded-xl transition-colors font-medium"
+                className="flex items-center gap-2 px-4 py-2 text-primary hover:bg-on-surface/8 rounded-full transition-colors font-medium"
               >
-                <CheckCheck size={18} />
+                <Icon name="done_all" size={18} />
                 <span>تحديد الكل كمقروء</span>
               </button>
             )}
           </div>
 
           {/* Filter Tabs */}
-          <div className="flex gap-2 bg-gray-100 p-1 rounded-xl inline-flex">
+          <div className="flex gap-2 bg-surface-container p-1 rounded-np-md inline-flex">
             <button
               onClick={() => setFilter('all')}
-              className={`px-6 py-2 rounded-xl font-medium transition-all ${
+              className={`px-6 py-2 rounded-full font-medium transition-all ${
                 filter === 'all'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-900'
+                  ? 'bg-surface-container-lowest text-on-surface '
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               الكل ({Math.max(totalCount, notifications.length)})
             </button>
             <button
               onClick={() => setFilter('unread')}
-              className={`px-6 py-2 rounded-xl font-medium transition-all ${
+              className={`px-6 py-2 rounded-full font-medium transition-all ${
                 filter === 'unread'
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-900'
+                  ? 'bg-surface-container-lowest text-on-surface '
+                  : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
               غير مقروءة ({unreadCount})
@@ -197,14 +197,14 @@ export default function Notifications() {
         {isLoading ? (
           <SkeletonList items={5} />
         ) : filteredNotifications.length === 0 ? (
-          <div className="glass-card p-12 text-center">
-            <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Bell size={32} className="text-gray-400" />
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center">
+            <div className="w-20 h-20 bg-surface-container rounded-full flex items-center justify-center mx-auto mb-4">
+              <Icon name="notifications" size={32} className="text-on-surface-variant" />
             </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">
+            <h3 className="text-xl font-bold text-on-surface mb-2">
               {filter === 'unread' ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}
             </h3>
-            <p className="text-gray-500">
+            <p className="text-on-surface-variant">
               {filter === 'unread'
                 ? 'رائع! لقد قرأت جميع إشعاراتك'
                 : 'ستظهر الإشعارات الجديدة هنا'}
@@ -215,29 +215,29 @@ export default function Notifications() {
             {filteredNotifications.map((notification) => (
               <div
                 key={notification.id}
-                className={`glass-card p-5 transition-all group hover:shadow-md ${
+                className={`rounded-np-md border border-outline-variant bg-surface-container-lowest p-5 transition-all group ${
                   notification.read
                     ? ''
-                    : 'border-primary/20 shadow-sm'
+                    : 'border-outline-variant '
                 }`}
               >
                 <div className="flex gap-4">
                   {/* Icon */}
-                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${getNotificationBg(notification.type)}`}>
+                  <div className={`w-12 h-12 rounded-full flex items-center justify-center flex-shrink-0 ${getNotificationBg(notification.type)}`}>
                     {getNotificationIcon(notification.type)}
                   </div>
 
                   {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-4 mb-1">
-                      <h3 className={`font-bold ${notification.read ? 'text-gray-700' : 'text-gray-900'}`}>
+                      <h3 className={`font-bold ${notification.read ? 'text-on-surface' : 'text-on-surface'}`}>
                         {notification.title}
                       </h3>
-                      <span className="text-sm text-gray-500 whitespace-nowrap">
+                      <span className="text-sm text-on-surface-variant whitespace-nowrap">
                         {formatTime(notification.createdAt)}
                       </span>
                     </div>
-                    <p className={`text-sm mb-3 ${notification.read ? 'text-gray-500' : 'text-gray-700'}`}>
+                    <p className={`text-sm mb-3 ${notification.read ? 'text-on-surface-variant' : 'text-on-surface'}`}>
                       {notification.message}
                     </p>
 
@@ -246,17 +246,17 @@ export default function Notifications() {
                       {!notification.read && (
                         <button
                           onClick={() => markAsRead(notification.id)}
-                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-primary/5 rounded-xl transition-colors"
+                          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-primary hover:bg-on-surface/8 rounded-full transition-colors"
                         >
-                          <Check size={14} />
+                          <Icon name="check" size={14} />
                           <span>تحديد كمقروء</span>
                         </button>
                       )}
                       <button
                         onClick={() => deleteNotification(notification.id)}
-                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-error hover:bg-error/5 rounded-xl transition-colors"
+                        className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-error hover:bg-error-container rounded-full transition-colors"
                       >
-                        <Trash2 size={14} />
+                        <Icon name="delete" size={14} />
                         <span>حذف</span>
                       </button>
                     </div>

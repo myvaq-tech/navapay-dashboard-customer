@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router';
 
-import { Phone, Mail, Calendar, DollarSign, ShoppingBag, Shield, Lock, Edit, AlertCircle, CheckCircle, Eye, Loader2, X } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { employeesService, transactionsService, branchesService, Employee, Transaction, EMPLOYEE_PERMISSIONS, getErrorMessage } from '../services';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Dialog from '@/react-app/components/ui/Dialog';
 
 export default function EmployeeDetails() {
   const { id } = useParams<{ id: string }>();
@@ -67,8 +68,8 @@ export default function EmployeeDetails() {
     return (
       <>
         <div className="text-center py-16">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">الموظف غير موجود</h2>
-          <p className="text-gray-500 mb-6">لم يتم العثور على هذا الموظف</p>
+          <h2 className="text-2xl font-bold text-on-surface mb-2">الموظف غير موجود</h2>
+          <p className="text-on-surface-variant mb-6">لم يتم العثور على هذا الموظف</p>
           <Link to="/employees">
             <Button>العودة للموظفين</Button>
           </Link>
@@ -99,19 +100,19 @@ export default function EmployeeDetails() {
 
   const getRoleBadge = (role: Employee['role']) => {
     const badges: Record<string, { text: string; class: string }> = {
-      owner: { text: 'مالك', class: 'bg-purple-100 text-purple-700' },
-      admin: { text: 'مدير', class: 'bg-red-100 text-red-700' },
-      manager: { text: 'مشرف', class: 'bg-primary-100 text-primary-700' },
-      cashier: { text: 'كاشير', class: 'bg-accent-100 text-accent-700' },
-      accountant: { text: 'محاسب', class: 'bg-secondary-100 text-secondary-700' }
+      owner: { text: 'مالك', class: 'bg-surface-container text-on-surface-variant' },
+      admin: { text: 'مدير', class: 'bg-error-container text-error' },
+      manager: { text: 'مشرف', class: 'bg-surface-container text-primary' },
+      cashier: { text: 'كاشير', class: 'bg-success-container text-success' },
+      accountant: { text: 'محاسب', class: 'bg-surface-container-high text-on-surface' }
     };
-    return badges[role] || { text: role, class: 'bg-gray-100 text-gray-700' };
+    return badges[role] || { text: role, class: 'bg-surface-container text-on-surface' };
   };
 
   const getStatusBadge = (isActive: boolean) => {
     return isActive
-      ? { text: 'نشط', class: 'bg-accent-50 text-accent-700', icon: <CheckCircle size={16} /> }
-      : { text: 'معلق', class: 'bg-gray-100 text-gray-700', icon: <AlertCircle size={16} /> };
+      ? { text: 'نشط', class: 'bg-success-container text-success', icon: <Icon name="check_circle" size={16} /> }
+      : { text: 'معلق', class: 'bg-surface-container text-on-surface', icon: <Icon name="error" size={16} /> };
   };
 
   const roleBadge = getRoleBadge(employee.role);
@@ -137,39 +138,39 @@ export default function EmployeeDetails() {
         {/* Header */}
         <div className="mb-6">
 
-          <div className="glass-card p-6">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <div className="flex items-start justify-between mb-6">
               <div className="flex items-center gap-4">
-                <div className="w-16 h-16 bg-gradient-to-br from-primary to-primary-600 rounded-xl flex items-center justify-center shadow-lg flex-shrink-0">
-                  <span className="text-white font-bold text-3xl">
+                <div className="w-16 h-16 bg-ink-surface rounded-full flex items-center justify-center flex-shrink-0">
+                  <span className="text-on-ink-surface font-bold text-3xl">
                     {employee.name.charAt(0)}
                   </span>
                 </div>
                 <div>
-                  <h1 className="text-3xl font-bold text-gray-900 mb-1">{employee.name}</h1>
-                  <div className="flex flex-wrap items-center gap-4 text-gray-500 mb-2">
+                  <h1 className="text-3xl font-bold text-on-surface mb-1">{employee.name}</h1>
+                  <div className="flex flex-wrap items-center gap-4 text-on-surface-variant mb-2">
                     <div className="flex items-center gap-2">
-                      <Phone size={16} />
-                      <span className="font-numbers">{employee.phone}</span>
+                      <Icon name="call" size={16} />
+                      <span className="font-numbers"><bdi>{employee.phone}</bdi></span>
                     </div>
                     {employee.email && (
                       <div className="flex items-center gap-2">
-                        <Mail size={16} />
+                        <Icon name="mail" size={16} />
                         <span>{employee.email}</span>
                       </div>
                     )}
                     {employee.lastLoginAt && (
                       <div className="flex items-center gap-2">
-                        <Calendar size={16} />
+                        <Icon name="calendar_today" size={16} />
                         <span>آخر دخول: {formatDate(employee.lastLoginAt)}</span>
                       </div>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium ${roleBadge.class}`}>
+                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-np-xs text-xs font-medium ${roleBadge.class}`}>
                       {roleBadge.text}
                     </span>
-                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium ${statusBadge.class}`}>
+                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-np-xs text-xs font-medium ${statusBadge.class}`}>
                       {statusBadge.icon}
                       {statusBadge.text}
                     </span>
@@ -177,7 +178,7 @@ export default function EmployeeDetails() {
                 </div>
               </div>
               <div className="flex gap-2">
-                <Button variant="outline" leftIcon={<Edit size={20} />} onClick={() => {
+                <Button variant="outline" leftIcon={<Icon name="edit" size={20} />} onClick={() => {
                   setEditName(employee.name);
                   setIsEditNameOpen(true);
                 }}>
@@ -185,7 +186,7 @@ export default function EmployeeDetails() {
                 </Button>
                 <Button
                   variant={employee.isActive ? 'outline' : 'primary'}
-                  leftIcon={<Lock size={20} />}
+                  leftIcon={<Icon name="lock" size={20} />}
                   onClick={async () => {
                     try {
                       // POST /:id/suspend | /:id/activate (backend refuses to suspend the owner)
@@ -207,57 +208,57 @@ export default function EmployeeDetails() {
 
             {/* Stats Cards */}
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-xl p-4 border border-primary/20">
+              <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
-                  <ShoppingBag size={20} className="text-primary" />
-                  <p className="text-sm text-gray-700">عدد العمليات</p>
+                  <Icon name="shopping_bag" size={20} className="text-primary" />
+                  <p className="text-sm text-on-surface">عدد العمليات</p>
                 </div>
                 <p className="text-3xl font-bold text-primary font-numbers">{employeeTransactions.length}</p>
               </div>
 
-              <div className="bg-gradient-to-br from-success/5 to-success/10 rounded-xl p-4 border border-success/20">
+              <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
                 <div className="flex items-center gap-2 mb-2">
-                  <DollarSign size={20} className="text-accent-700" />
-                  <p className="text-sm text-gray-700">إجمالي المبيعات</p>
+                  <Icon name="attach_money" size={20} className="text-success" />
+                  <p className="text-sm text-on-surface">إجمالي المبيعات</p>
                 </div>
-                <p className="text-2xl font-bold text-accent-700 font-numbers">{formatCurrency(employeeTransactions.reduce((sum, t) => sum + t.amount, 0))}</p>
+                <p className="text-2xl font-bold text-success font-numbers">{formatCurrency(employeeTransactions.reduce((sum, t) => sum + t.amount, 0))}</p>
               </div>
 
-              <div className="bg-gradient-to-br from-accent/5 to-accent/10 rounded-xl p-4 border border-accent/20">
+              <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
-                  <DollarSign size={20} className="text-accent" />
-                  <p className="text-sm text-gray-700">متوسط العملية</p>
+                  <Icon name="attach_money" size={20} className="text-success" />
+                  <p className="text-sm text-on-surface">متوسط العملية</p>
                 </div>
-                <p className="text-xl font-bold text-accent font-numbers">
+                <p className="text-xl font-bold text-success font-numbers">
                   {formatCurrency(averageTransaction)}
                 </p>
               </div>
 
-              <div className="bg-gradient-to-br from-secondary/5 to-secondary/10 rounded-xl p-4 border border-secondary/20">
+              <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
-                  <ShoppingBag size={20} className="text-secondary" />
-                  <p className="text-sm text-gray-700">الفرع</p>
+                  <Icon name="shopping_bag" size={20} className="text-on-surface" />
+                  <p className="text-sm text-on-surface">الفرع</p>
                 </div>
-                <p className="text-lg font-bold text-secondary truncate">{employee.branchName || 'غير محدد'}</p>
+                <p className="text-lg font-bold text-on-surface truncate">{employee.branchName || 'غير محدد'}</p>
               </div>
             </div>
           </div>
         </div>
 
         {/* Permissions Section */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center gap-3">
-              <Shield size={24} className="text-primary" />
+              <Icon name="shield" size={24} className="text-primary" />
               <div>
-                <h2 className="text-xl font-bold text-gray-900">الصلاحيات والأذونات</h2>
-                <p className="text-sm text-gray-500">إدارة ما يمكن للموظف الوصول إليه</p>
+                <h2 className="text-xl font-bold text-on-surface">الصلاحيات والأذونات</h2>
+                <p className="text-sm text-on-surface-variant">إدارة ما يمكن للموظف الوصول إليه</p>
               </div>
             </div>
             <Button
               variant="outline"
               size="sm"
-              leftIcon={<Edit size={18} />}
+              leftIcon={<Icon name="edit" size={18} />}
               onClick={() => setIsEditPermissionsOpen(true)}
             >
               تعديل الصلاحيات
@@ -309,23 +310,23 @@ export default function EmployeeDetails() {
         </div>
 
         {/* Security Section */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center gap-3 mb-6">
-            <Lock size={24} className="text-primary" />
+            <Icon name="lock" size={24} className="text-primary" />
             <div>
-              <h2 className="text-xl font-bold text-gray-900">الأمان والخصوصية</h2>
-              <p className="text-sm text-gray-500">إعدادات الأمان وتسجيل الدخول</p>
+              <h2 className="text-xl font-bold text-on-surface">الأمان والخصوصية</h2>
+              <p className="text-sm text-on-surface-variant">إعدادات الأمان وتسجيل الدخول</p>
             </div>
           </div>
 
           <div className="space-y-4">
-            <div className="flex items-center justify-between p-4 bg-surface rounded-xl border border-gray-100">
+            <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
               <div>
-                <p className="font-medium text-gray-900">رقم PIN</p>
-                <p className="text-sm text-gray-500">يستخدم لتسجيل الدخول إلى نقطة البيع</p>
+                <p className="font-medium text-on-surface">رقم PIN</p>
+                <p className="text-sm text-on-surface-variant">يستخدم لتسجيل الدخول إلى نقطة البيع</p>
               </div>
               <div className="flex items-center gap-3">
-                <span className="font-mono text-lg text-gray-900">****</span>
+                <span className="font-mono text-lg text-on-surface">****</span>
                 <Button variant="outline" size="sm" onClick={() => {
                   setNewPin('');
                   setIsChangePinOpen(true);
@@ -335,20 +336,20 @@ export default function EmployeeDetails() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between p-4 bg-surface rounded-xl border border-gray-100">
+            <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
               <div>
-                <p className="font-medium text-gray-900">كلمة المرور</p>
-                <p className="text-sm text-gray-500">لتسجيل الدخول إلى لوحة التحكم</p>
+                <p className="font-medium text-on-surface">كلمة المرور</p>
+                <p className="text-sm text-on-surface-variant">لتسجيل الدخول إلى لوحة التحكم</p>
               </div>
               <Button variant="outline" size="sm" disabled title="قريباً">
                 إعادة تعيين
               </Button>
             </div>
 
-            <div className="flex items-center justify-between p-4 bg-surface rounded-xl border border-gray-100">
+            <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
               <div>
-                <p className="font-medium text-gray-900">المصادقة الثنائية</p>
-                <p className="text-sm text-gray-500">طبقة حماية إضافية للحساب</p>
+                <p className="font-medium text-on-surface">المصادقة الثنائية</p>
+                <p className="text-sm text-on-surface-variant">طبقة حماية إضافية للحساب</p>
               </div>
               <Button variant="outline" size="sm" disabled title="قريباً">
                 تفعيل
@@ -358,77 +359,77 @@ export default function EmployeeDetails() {
         </div>
 
         {/* Activity History */}
-        <div className="glass-card overflow-hidden">
-          <div className="px-6 py-4 border-b border-gray-100">
-            <h2 className="text-xl font-bold text-gray-900">سجل النشاط</h2>
-            <p className="text-sm text-gray-500">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
+          <div className="px-6 py-4 border-b border-outline-variant">
+            <h2 className="text-xl font-bold text-on-surface">سجل النشاط</h2>
+            <p className="text-sm text-on-surface-variant">
               عرض <span className="font-bold font-numbers">{employeeTransactions.length}</span> عملية
             </p>
           </div>
 
           {employeeTransactions.length === 0 ? (
             <div className="text-center py-16">
-              <ShoppingBag size={64} className="mx-auto text-gray-300 mb-4" />
-              <h3 className="text-xl font-bold text-gray-900 mb-2">لا توجد عمليات</h3>
-              <p className="text-gray-500">لم يقم هذا الموظف بأي عمليات بعد</p>
+              <Icon name="shopping_bag" size={64} className="mx-auto text-outline mb-4" />
+              <h3 className="text-xl font-bold text-on-surface mb-2">لا توجد عمليات</h3>
+              <p className="text-on-surface-variant">لم يقم هذا الموظف بأي عمليات بعد</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
-                <thead className="border-b border-gray-100">
+                <thead className="border-b border-outline-variant">
                   <tr>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">رقم العملية</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">العميل</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">النوع</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">المبلغ</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">الطريقة</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">التاريخ</th>
-                    <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">إجراءات</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">رقم العملية</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">العميل</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">النوع</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">المبلغ</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الطريقة</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">التاريخ</th>
+                    <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">إجراءات</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-outline-variant">
                   {employeeTransactions.map((transaction) => {
                     const { date, time } = formatDateTime(transaction.createdAt);
 
                     return (
-                      <tr key={transaction.id} className="hover:bg-primary-50/20 transition-colors">
+                      <tr key={transaction.id} className="hover:bg-surface-container-low transition-colors">
                         <td className="px-6 py-4">
-                          <span className="font-mono text-sm text-gray-900">{transaction.id}</span>
+                          <span className="font-mono text-sm text-on-surface">{transaction.id}</span>
                         </td>
                         <td className="px-6 py-4">
                           <div>
-                            <p className="font-medium text-gray-900">{transaction.customerName}</p>
-                            <p className="text-sm text-gray-500 font-numbers">{transaction.customerPhone}</p>
+                            <p className="font-medium text-on-surface">{transaction.customerName}</p>
+                            <p className="text-sm text-on-surface-variant font-numbers"><bdi>{transaction.customerPhone}</bdi></p>
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="text-sm text-gray-900">
+                          <span className="text-sm text-on-surface">
                             {transaction.type === 'payment' ? '💰 دفع' : '↩️ استرجاع'}
                           </span>
                         </td>
                         <td className="px-6 py-4">
                           <span className={`font-bold font-numbers ${
-                            transaction.type === 'payment' ? 'text-accent-700' : 'text-error'
+                            transaction.type === 'payment' ? 'text-success' : 'text-error'
                           }`}>
                             {formatCurrency(transaction.amount)}
                           </span>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary-50 text-primary">
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-np-xs text-xs font-medium bg-surface-container-low text-primary">
                             {transaction.method === 'nfc' ? 'NFC' : transaction.method === 'qr' ? 'QR' : 'جوال'}
                           </span>
                         </td>
                         <td className="px-6 py-4">
                           <div className="text-sm">
-                            <p className="text-gray-900">{date}</p>
-                            <p className="text-gray-500 font-numbers">{time}</p>
+                            <p className="text-on-surface">{date}</p>
+                            <p className="text-on-surface-variant font-numbers">{time}</p>
                           </div>
                         </td>
                         <td className="px-6 py-4">
                           <Button
                             size="sm"
                             variant="outline"
-                            leftIcon={<Eye size={16} />}
+                            leftIcon={<Icon name="visibility" size={16} />}
                             onClick={() => setSelectedTransaction(transaction)}
                           >
                             عرض
@@ -446,23 +447,7 @@ export default function EmployeeDetails() {
 
       {/* Edit Name Modal */}
       {isEditNameOpen && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
-          <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 shadow-2xl animate-slideUp">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-gray-900">تعديل اسم الموظف</h3>
-              <button onClick={() => setIsEditNameOpen(false)} className="p-1 hover:bg-gray-100 rounded-lg">
-                <X size={20} className="text-gray-500" />
-              </button>
-            </div>
-            <input
-              type="text"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary mb-4"
-              placeholder="اسم الموظف"
-            />
-            <div className="flex gap-3">
-              <Button fullWidth onClick={async () => {
+        <Dialog open onClose={() => setIsEditNameOpen(false)} title="تعديل اسم الموظف" size="md" dismissible={false} footer={<>              <Button fullWidth onClick={async () => {
                 if (editName && editName !== employee.name) {
                   try {
                     const updated = await employeesService.update(employee.id, { name: editName });
@@ -480,33 +465,20 @@ export default function EmployeeDetails() {
               <Button variant="outline" fullWidth onClick={() => setIsEditNameOpen(false)}>
                 إلغاء
               </Button>
-            </div>
-          </div>
-        </div>
+        </>}>
+            <input
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 mb-4"
+              placeholder="اسم الموظف"
+            />
+        </Dialog>
       )}
 
       {/* Change PIN Modal */}
       {isChangePinOpen && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
-          <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 shadow-2xl animate-slideUp">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-bold text-gray-900">تغيير رقم PIN</h3>
-              <button onClick={() => setIsChangePinOpen(false)} className="p-1 hover:bg-gray-100 rounded-lg">
-                <X size={20} className="text-gray-500" />
-              </button>
-            </div>
-            <p className="text-sm text-gray-500 mb-3">أدخل رقم PIN الجديد (4 - 6 أرقام)</p>
-            <input
-              type="password"
-              value={newPin}
-              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary mb-4 text-center text-2xl tracking-[0.5em] font-mono"
-              placeholder="----"
-              maxLength={6}
-              dir="ltr"
-            />
-            <div className="flex gap-3">
-              <Button fullWidth onClick={async () => {
+        <Dialog open onClose={() => setIsChangePinOpen(false)} title="تغيير رقم PIN" size="md" dismissible={false} footer={<>              <Button fullWidth onClick={async () => {
                 if (!/^\d{4,6}$/.test(newPin)) {
                   showToast('error', 'يجب أن يكون PIN مكوناً من 4 إلى 6 أرقام');
                   return;
@@ -524,9 +496,18 @@ export default function EmployeeDetails() {
               <Button variant="outline" fullWidth onClick={() => setIsChangePinOpen(false)}>
                 إلغاء
               </Button>
-            </div>
-          </div>
-        </div>
+        </>}>
+            <p className="text-sm text-on-surface-variant mb-3">أدخل رقم PIN الجديد (4 - 6 أرقام)</p>
+            <input
+              type="password"
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 mb-4 text-center text-2xl font-mono"
+              placeholder="----"
+              maxLength={6}
+              dir="ltr"
+            />
+        </Dialog>
       )}
 
       {/* Edit Permissions Modal */}
@@ -551,20 +532,20 @@ export default function EmployeeDetails() {
 
 function PermissionCard({ title, description, granted }: { title: string; description: string; granted: boolean }) {
   return (
-    <div className={`p-4 rounded-xl border-2 transition-all ${
+    <div className={`p-4 rounded-np-md border-2 transition-all ${
       granted
-        ? 'bg-success/5 border-success/30'
-        : 'bg-surface border-gray-100'
+        ? 'bg-success-container border-success/30'
+        : 'bg-surface-container-low border-outline-variant'
     }`}>
       <div className="flex items-start gap-3">
         <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
-          granted ? 'bg-accent-700 text-white' : 'bg-gray-300 text-gray-500'
+          granted ? 'bg-success text-on-success' : 'bg-surface-container-highest text-on-surface-variant'
         }`}>
-          {granted ? <CheckCircle size={14} /> : <span className="text-xs">✕</span>}
+          {granted ? <Icon name="check_circle" size={14} /> : <span className="text-xs">✕</span>}
         </div>
         <div>
-          <p className="font-medium text-gray-900 mb-1">{title}</p>
-          <p className="text-sm text-gray-500">{description}</p>
+          <p className="font-medium text-on-surface mb-1">{title}</p>
+          <p className="text-sm text-on-surface-variant">{description}</p>
         </div>
       </div>
     </div>
@@ -626,61 +607,45 @@ function EditPermissionsModal({ employee, onClose, onSave }: { employee: Employe
   };
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-2xl w-full p-8 shadow-2xl animate-slideUp max-h-[90vh] overflow-y-auto">
-        <div className="flex items-start justify-between mb-6">
-          <div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">تعديل الصلاحيات</h3>
-            <p className="text-gray-500">{employee.name}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
-          >
-            <span className="text-2xl">×</span>
-          </button>
-        </div>
-
+    <Dialog open onClose={onClose} title="تعديل الصلاحيات" description={<>{employee.name}</>} size="lg" dismissible={false} footer={<>          <Button variant="outline" onClick={onClose} fullWidth disabled={isSaving}>
+            إلغاء
+          </Button>
+          <Button fullWidth onClick={handleSave} disabled={isSaving}>
+            {isSaving ? <Icon name="progress_activity" className="animate-spin" size={20} /> : 'حفظ التغييرات'}
+          </Button>
+        </>}>
         <div className="space-y-3 mb-6">
           {roles.map((role) => (
             <button
               key={role.value}
+              type="button"
               onClick={() => setSelectedRole(role.value as Employee['role'])}
-              className={`w-full p-4 rounded-xl border-2 text-right transition-all ${
+              aria-pressed={selectedRole === role.value}
+              className={`press w-full p-4 rounded-np-md border-2 text-start transition-colors ${
                 selectedRole === role.value
-                  ? `border-${role.color}-500 bg-${role.color}-50`
-                  : 'border-gray-100 hover:border-gray-200'
+                  ? 'border-on-surface bg-surface-container'
+                  : 'border-outline-variant hover:bg-surface-container-low'
               }`}
             >
               <div className="flex items-start gap-3">
                 <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 mt-1 ${
                   selectedRole === role.value
-                    ? `border-${role.color}-500 bg-${role.color}-500`
-                    : 'border-gray-300'
+                    ? 'border-primary bg-primary'
+                    : 'border-outline'
                 }`}>
                   {selectedRole === role.value && (
-                    <div className="w-2 h-2 bg-white rounded-full" />
+                    <div className="w-2 h-2 bg-on-primary rounded-full" />
                   )}
                 </div>
                 <div className="flex-1">
-                  <p className="font-bold text-gray-900 mb-1">{role.label}</p>
-                  <p className="text-sm text-gray-500">{role.description}</p>
+                  <p className="font-bold text-on-surface mb-1">{role.label}</p>
+                  <p className="text-sm text-on-surface-variant">{role.description}</p>
                 </div>
               </div>
             </button>
           ))}
         </div>
-
-        <div className="flex gap-3 pt-4 border-t border-gray-100">
-          <Button variant="outline" onClick={onClose} fullWidth disabled={isSaving}>
-            إلغاء
-          </Button>
-          <Button fullWidth onClick={handleSave} disabled={isSaving}>
-            {isSaving ? <Loader2 className="animate-spin" size={20} /> : 'حفظ التغييرات'}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -701,27 +666,13 @@ function TransactionDetailsModal({ transaction, onClose }: { transaction: Transa
   };
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn">
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-2xl w-full p-8 shadow-2xl animate-slideUp">
-        <div className="flex items-start justify-between mb-6">
-          <div>
-            <h3 className="text-2xl font-bold text-gray-900 mb-2">تفاصيل العملية</h3>
-            <p className="font-mono text-gray-500">{transaction.id}</p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
-          >
-            <span className="text-2xl">×</span>
-          </button>
-        </div>
-
+    <Dialog open onClose={onClose} title="تفاصيل العملية" description={<bdi>{transaction.id}</bdi>} size="lg" dismissible={false}>
         <div className="space-y-4">
           {/* Amount */}
-          <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-6 text-center border border-gray-100">
-            <p className="text-sm text-gray-500 mb-2">المبلغ</p>
+          <div className="bg-surface-container-low rounded-np-md p-6 text-center border border-outline-variant">
+            <p className="text-sm text-on-surface-variant mb-2">المبلغ</p>
             <p className={`text-4xl font-bold font-numbers ${
-              transaction.type === 'payment' ? 'text-accent-700' : 'text-error'
+              transaction.type === 'payment' ? 'text-success' : 'text-error'
             }`}>
               {formatCurrency(transaction.amount)}
             </p>
@@ -729,25 +680,25 @@ function TransactionDetailsModal({ transaction, onClose }: { transaction: Transa
 
           {/* Details Grid */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">اسم العميل</p>
-              <p className="font-medium text-gray-900">{transaction.customerName}</p>
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">اسم العميل</p>
+              <p className="font-medium text-on-surface">{transaction.customerName}</p>
             </div>
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">رقم الجوال</p>
-              <p className="font-medium text-gray-900 font-numbers">{transaction.customerPhone}</p>
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">رقم الجوال</p>
+              <p className="font-medium text-on-surface font-numbers"><bdi>{transaction.customerPhone}</bdi></p>
             </div>
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">طريقة الدفع</p>
-              <p className="font-medium text-gray-900">
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">طريقة الدفع</p>
+              <p className="font-medium text-on-surface">
                 {transaction.method === 'nfc' ? 'NFC - تقريب الجوال' :
                  transaction.method === 'qr' ? 'QR - مسح الرمز' :
                  'رقم الجوال'}
               </p>
             </div>
-            <div className="p-4 bg-surface rounded-xl border border-gray-100">
-              <p className="text-sm text-gray-500 mb-1">التاريخ والوقت</p>
-              <p className="font-medium text-gray-900 text-sm">{formatDateTime(transaction.createdAt)}</p>
+            <div className="p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+              <p className="text-sm text-on-surface-variant mb-1">التاريخ والوقت</p>
+              <p className="font-medium text-on-surface text-sm">{formatDateTime(transaction.createdAt)}</p>
             </div>
           </div>
 
@@ -755,7 +706,6 @@ function TransactionDetailsModal({ transaction, onClose }: { transaction: Transa
             إغلاق
           </Button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

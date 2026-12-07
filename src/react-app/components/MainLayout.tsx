@@ -1,19 +1,20 @@
 import { useState, ReactNode } from 'react';
-import { Link, useLocation } from 'react-router';
-import { Home, CreditCard, Wallet, FileText, MoreHorizontal } from 'lucide-react';
+import { useLocation } from 'react-router';
 import Sidebar from './Sidebar';
 import Header from './Header';
+import FloatingNavBar from './ui/FloatingNavBar';
+import type { IconName } from './ui/Icon';
 
 interface MainLayoutProps {
   children: ReactNode;
   title?: string;
 }
 
-const bottomTabs = [
-  { label: 'الرئيسية', icon: Home, path: '/' },
-  { label: 'POS', icon: CreditCard, path: '/pos' },
-  { label: 'المحفظة', icon: Wallet, path: '/wallet' },
-  { label: 'الفواتير', icon: FileText, path: '/invoices' },
+const bottomTabs: Array<{ label: string; icon: IconName; path: string }> = [
+  { label: 'الرئيسية', icon: 'home', path: '/' },
+  { label: 'POS', icon: 'credit_card', path: '/pos' },
+  { label: 'المحفظة', icon: 'wallet', path: '/wallet' },
+  { label: 'الفواتير', icon: 'description', path: '/invoices' },
 ];
 
 export default function MainLayout({ children, title }: MainLayoutProps) {
@@ -26,56 +27,28 @@ export default function MainLayout({ children, title }: MainLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-surface flex">
+    <div className="min-h-screen bg-background flex">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
       <div className="flex-1 flex flex-col min-w-0">
         <Header onMenuClick={() => setSidebarOpen(true)} />
 
-        <main className="flex-1 p-4 md:p-6 lg:p-8 pb-24 lg:pb-8">
+        {/* Bottom padding clears the floating nav bar (58px bar + 12px margin + safe area) on mobile */}
+        <main className="flex-1 px-[var(--np-space-screen-x)] py-[var(--np-space-screen-y)] pb-[calc(58px+2rem+env(safe-area-inset-bottom))] lg:pb-[var(--np-space-screen-y)]">
           {title && (
             <div className="mb-6">
-              <h1 className="text-2xl md:text-3xl font-bold text-gray-900">{title}</h1>
+              <h1 className="type-headline-large text-on-surface">{title}</h1>
             </div>
           )}
           {children}
         </main>
       </div>
 
-      {/* Mobile Bottom Tab Bar */}
-      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white/90 backdrop-blur-xl border-t border-gray-100 shadow-bottom-bar">
-        <div className="flex items-center justify-around px-2 py-1.5">
-          {bottomTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = isActive(tab.path);
-
-            return (
-              <Link
-                key={tab.path}
-                to={tab.path}
-                className={`flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all duration-200 min-w-[56px] ${
-                  active
-                    ? 'text-primary'
-                    : 'text-gray-400 hover:text-gray-600'
-                }`}
-              >
-                <Icon size={22} strokeWidth={active ? 2.5 : 2} />
-                <span className={`text-[10px] ${active ? 'font-bold' : 'font-medium'}`}>
-                  {tab.label}
-                </span>
-              </Link>
-            );
-          })}
-          {/* More button - opens sidebar */}
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all duration-200 min-w-[56px] text-gray-400 hover:text-gray-600"
-          >
-            <MoreHorizontal size={22} />
-            <span className="text-[10px] font-medium">المزيد</span>
-          </button>
-        </div>
-      </div>
+      {/* Mobile floating nav bar */}
+      <FloatingNavBar
+        items={bottomTabs.map((tab) => ({ ...tab, active: isActive(tab.path) }))}
+        onMore={() => setSidebarOpen(true)}
+      />
     </div>
   );
 }

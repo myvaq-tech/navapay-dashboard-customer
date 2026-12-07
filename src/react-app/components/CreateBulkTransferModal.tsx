@@ -1,6 +1,11 @@
 import { useState } from 'react';
-import { X, Plus, Trash2 } from 'lucide-react';
 import Button from './Button';
+import Input from './Input';
+import Amount from './ui/Amount';
+import Card from './ui/Card';
+import Dialog from './ui/Dialog';
+import { Icon } from './ui/Icon';
+import Select from './ui/Select';
 
 interface Recipient {
   id: string;
@@ -52,7 +57,7 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
   };
 
   const updateRecipient = (id: string, field: keyof Recipient, value: string | number) => {
-    setRecipients(recipients.map(r => 
+    setRecipients(recipients.map(r =>
       r.id === id ? { ...r, [field]: value } : r
     ));
   };
@@ -67,7 +72,7 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
       newErrors.name = 'اسم الدفعة مطلوب';
     }
 
-    const validRecipients = recipients.filter(r => 
+    const validRecipients = recipients.filter(r =>
       r.name.trim() && r.phone.trim() && r.amount > 0
     );
 
@@ -84,9 +89,9 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
-    
+
     if (validateForm()) {
-      const validRecipients = recipients.filter(r => 
+      const validRecipients = recipients.filter(r =>
         r.name.trim() && r.phone.trim() && r.amount > 0
       );
 
@@ -119,9 +124,8 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
   };
 
   const totalAmount = recipients.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
-  };
+  // Same formatting as before (Intl, ar-SY with Latin digits); Amount only isolates it from the Arabic text.
+  const formatNumber = (amount: number) => new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount);
 
   const typeLabels = {
     payroll: 'رواتب الموظفين',
@@ -131,189 +135,154 @@ export default function CreateBulkTransferModal({ isOpen, onClose, onSubmit }: C
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fadeIn">
-      <div className="bg-white rounded-xl max-w-4xl w-full shadow-2xl animate-slideUp max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 sticky top-0 bg-white">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">إنشاء دفعة جماعية</h2>
-            <p className="text-sm text-gray-600">أرسل دفعات متعددة في عملية واحدة</p>
-          </div>
-          <button
-            onClick={handleClose}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+    <Dialog
+      open={isOpen}
+      onClose={handleClose}
+      title="إنشاء دفعة جماعية"
+      description="أرسل دفعات متعددة في عملية واحدة"
+      size="xl"
+    >
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Basic Info */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Input
+            label={<>اسم الدفعة <span className="text-error">*</span></>}
+            type="text"
+            value={formData.name}
+            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            error={errors.name}
+            placeholder="مثال: رواتب يناير 2026"
+          />
+
+          <Select
+            label={<>نوع الدفعة <span className="text-error">*</span></>}
+            value={formData.type}
+            onChange={(e) => setFormData({ ...formData, type: e.target.value as 'payroll' | 'suppliers' | 'refunds' | 'other' })}
           >
-            <X size={24} />
-          </button>
+            <option value="payroll">{typeLabels.payroll}</option>
+            <option value="suppliers">{typeLabels.suppliers}</option>
+            <option value="refunds">{typeLabels.refunds}</option>
+            <option value="other">{typeLabels.other}</option>
+          </Select>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-6">
-          {/* Basic Info */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Recipients */}
+        <div>
+          <div className="flex items-center justify-between gap-3 mb-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                اسم الدفعة <span className="text-error">*</span>
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors ${
-                  errors.name ? 'border-error' : 'border-gray-300'
-                }`}
-                placeholder="مثال: رواتب يناير 2026"
-              />
-              {errors.name && (
-                <p className="text-sm text-error mt-1">{errors.name}</p>
-              )}
+              <h3 className="type-title-large text-on-surface">المستلمون</h3>
+              <p className="type-body-medium text-on-surface-variant">أضف الأشخاص أو الجهات التي ستستلم الدفعات</p>
             </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                نوع الدفعة <span className="text-error">*</span>
-              </label>
-              <select
-                value={formData.type}
-                onChange={(e) => setFormData({ ...formData, type: e.target.value as 'payroll' | 'suppliers' | 'refunds' | 'other' })}
-                className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors"
-              >
-                <option value="payroll">{typeLabels.payroll}</option>
-                <option value="suppliers">{typeLabels.suppliers}</option>
-                <option value="refunds">{typeLabels.refunds}</option>
-                <option value="other">{typeLabels.other}</option>
-              </select>
-            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              leftIcon={<Icon name="add" size={20} />}
+              onClick={addRecipient}
+            >
+              إضافة مستلم
+            </Button>
           </div>
 
-          {/* Recipients */}
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">المستلمون</h3>
-                <p className="text-sm text-gray-600">أضف الأشخاص أو الجهات التي ستستلم الدفعات</p>
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                leftIcon={<Plus size={18} />}
-                onClick={addRecipient}
-              >
-                إضافة مستلم
-              </Button>
-            </div>
+          {errors.recipients && (
+            <p className="type-body-medium text-error mb-3">{errors.recipients}</p>
+          )}
 
-            {errors.recipients && (
-              <p className="text-sm text-error mb-3">{errors.recipients}</p>
-            )}
-
-            <div className="space-y-3">
-              {recipients.map((recipient, index) => (
-                <div key={recipient.id} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
-                  <div className="flex items-center justify-between mb-3">
-                    <h4 className="font-medium text-gray-900">مستلم #{index + 1}</h4>
-                    {recipients.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeRecipient(recipient.id)}
-                        className="text-error hover:bg-error/10 p-2 rounded-lg transition-colors"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        الاسم
-                      </label>
-                      <input
-                        type="text"
-                        value={recipient.name}
-                        onChange={(e) => updateRecipient(recipient.id, 'name', e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors text-sm"
-                        placeholder="أدخل الاسم"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        رقم الجوال
-                      </label>
-                      <input
-                        type="tel"
-                        value={recipient.phone}
-                        onChange={(e) => updateRecipient(recipient.id, 'phone', e.target.value)}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors text-sm font-numbers"
-                        placeholder="09xxxxxxxx"
-                        maxLength={10}
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">
-                        المبلغ (ل.س)
-                      </label>
-                      <input
-                        type="number"
-                        value={recipient.amount || ''}
-                        onChange={(e) => updateRecipient(recipient.id, 'amount', Number(e.target.value))}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors text-sm font-numbers"
-                        placeholder="0"
-                        min="0"
-                      />
-                    </div>
-                  </div>
+          <div className="space-y-3">
+            {recipients.map((recipient, index) => (
+              <Card key={recipient.id} variant="tile">
+                <div className="flex items-center justify-between mb-3">
+                  <h4 className="type-title-small text-on-surface">مستلم #<bdi>{index + 1}</bdi></h4>
+                  {recipients.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeRecipient(recipient.id)}
+                      aria-label="حذف المستلم"
+                      className="press flex h-10 w-10 items-center justify-center rounded-full text-error hover:bg-error-container"
+                    >
+                      <Icon name="delete" size={20} />
+                    </button>
+                  )}
                 </div>
-              ))}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <Input
+                    label="الاسم"
+                    type="text"
+                    value={recipient.name}
+                    onChange={(e) => updateRecipient(recipient.id, 'name', e.target.value)}
+                    placeholder="أدخل الاسم"
+                  />
+
+                  <Input
+                    label="رقم الجوال"
+                    type="tel"
+                    dir="ltr"
+                    value={recipient.phone}
+                    onChange={(e) => updateRecipient(recipient.id, 'phone', e.target.value)}
+                    className="font-numbers"
+                    placeholder="09xxxxxxxx"
+                    maxLength={10}
+                  />
+
+                  <Input
+                    label="المبلغ (ل.س)"
+                    type="number"
+                    dir="ltr"
+                    value={recipient.amount || ''}
+                    onChange={(e) => updateRecipient(recipient.id, 'amount', Number(e.target.value))}
+                    className="font-numbers"
+                    placeholder="0"
+                    min="0"
+                  />
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+
+        {/* Summary */}
+        <Card variant="tile" padding="none" className="p-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+            <div>
+              <p className="type-body-medium text-on-surface-variant mb-1">عدد المستلمين</p>
+              <p className="type-headline-medium text-on-surface">
+                <bdi>{recipients.filter(r => r.name.trim() && r.phone.trim() && r.amount > 0).length}</bdi>
+              </p>
+            </div>
+            <div>
+              <p className="type-body-medium text-on-surface-variant mb-1">إجمالي المبلغ</p>
+              <p className="type-headline-medium text-on-surface">
+                <Amount value={formatNumber(totalAmount)} currency="ل.س" />
+              </p>
+            </div>
+            <div>
+              <p className="type-body-medium text-on-surface-variant mb-1">متوسط المبلغ</p>
+              <p className="type-headline-medium text-on-surface">
+                <Amount value={formatNumber(recipients.length > 0 ? totalAmount / recipients.length : 0)} currency="ل.س" />
+              </p>
             </div>
           </div>
+        </Card>
 
-          {/* Summary */}
-          <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-lg p-6 border border-primary/20">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
-              <div>
-                <p className="text-sm text-gray-600 mb-1">عدد المستلمين</p>
-                <p className="text-2xl font-bold text-primary font-numbers">
-                  {recipients.filter(r => r.name.trim() && r.phone.trim() && r.amount > 0).length}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 mb-1">إجمالي المبلغ</p>
-                <p className="text-2xl font-bold text-primary font-numbers">
-                  {formatCurrency(totalAmount)}
-                </p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 mb-1">متوسط المبلغ</p>
-                <p className="text-2xl font-bold text-primary font-numbers">
-                  {formatCurrency(recipients.length > 0 ? totalAmount / recipients.length : 0)}
-                </p>
-              </div>
-            </div>
-          </div>
+        {/* Warning */}
+        <div className="bg-pending-container text-on-pending-container rounded-np-md p-4">
+          <p className="type-body-medium">
+            <strong>تنبيه:</strong> تُنشأ الدفعة كمسودة ولا يُخصم أي مبلغ عند الإنشاء؛ يُخصم المبلغ الإجمالي من رصيدك عند تنفيذ الدفعة بعد الموافقة عليها.
+            تأكد من صحة البيانات قبل المتابعة.
+          </p>
+        </div>
 
-          {/* Warning */}
-          <div className="bg-warning/5 border border-warning/20 rounded-lg p-4">
-            <p className="text-sm text-gray-700">
-              <strong>تنبيه:</strong> تُنشأ الدفعة كمسودة ولا يُخصم أي مبلغ عند الإنشاء؛ يُخصم المبلغ الإجمالي من رصيدك عند تنفيذ الدفعة بعد الموافقة عليها.
-              تأكد من صحة البيانات قبل المتابعة.
-            </p>
-          </div>
-
-          {/* Buttons */}
-          <div className="flex gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={handleClose} fullWidth disabled={isSubmitting}>
-              إلغاء
-            </Button>
-            <Button type="submit" fullWidth disabled={isSubmitting}>
-              {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء الدفعة'}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {/* Buttons */}
+        <div className="flex gap-2 pt-4">
+          <Button type="button" variant="outline" onClick={handleClose} fullWidth disabled={isSubmitting}>
+            إلغاء
+          </Button>
+          <Button type="submit" fullWidth disabled={isSubmitting}>
+            {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء الدفعة'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
 
-import { Building2, DollarSign, Award, Lock, Crown, Users } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { branchesService, Branch, BranchStats } from '../services';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { Icon } from '@/react-app/components/ui/Icon';
+import { chart } from '@/react-app/styles/chart';
 
 interface BranchPerformance {
   name: string;
@@ -85,82 +86,82 @@ export default function BranchReport() {
   const totalEmployees = branchPerformance.reduce((sum, branch) => sum + branch.employees, 0);
   const topBranch = branchPerformance[0];
 
-  const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+  const COLORS = chart.palette;
 
   if (showUpgradeModal) {
     return (
       <>
         <div className="animate-fadeIn">
-          <div className="glass-card p-12 text-center max-w-3xl mx-auto mt-12">
-            <div className="w-20 h-20 bg-gradient-to-br from-warning to-warning-600 rounded-2xl flex items-center justify-center mx-auto mb-6 shadow-lg">
-              <Lock size={40} className="text-white" />
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center max-w-3xl mx-auto mt-12">
+            <div className="w-20 h-20 bg-pending rounded-full flex items-center justify-center mx-auto mb-6">
+              <Icon name="lock" size={40} className="text-on-pending" />
             </div>
 
-            <h1 className="text-3xl font-bold text-gray-900 mb-3">
+            <h1 className="text-3xl font-bold text-on-surface mb-3">
               تقارير الفروع - ميزة Enterprise
             </h1>
-            <p className="text-lg text-gray-500 mb-8 max-w-xl mx-auto">
+            <p className="text-lg text-on-surface-variant mb-8 max-w-xl mx-auto">
               قارن أداء فروعك المختلفة وتتبع المبيعات والإنتاجية لكل موقع
             </p>
 
-            <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl p-8 mb-8 border-2 border-primary/20">
-              <h3 className="text-xl font-bold text-gray-900 mb-4 flex items-center justify-center gap-2">
-                <Crown size={24} className="text-warning" />
+            <div className="bg-surface-container-low rounded-np-md p-8 mb-8 border-2 border-outline-variant">
+              <h3 className="text-xl font-bold text-on-surface mb-4 flex items-center justify-center gap-2">
+                <Icon name="workspace_premium" size={24} className="text-pending" />
                 ماذا ستحصل مع Enterprise؟
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-right">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-start">
                 <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-accent-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-accent-700 text-sm">✓</span>
+                  <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-success text-sm">✓</span>
                   </div>
                   <div>
-                    <p className="font-bold text-gray-900">تقارير أداء الفروع</p>
-                    <p className="text-sm text-gray-500">قارن مبيعات وأداء فروعك</p>
+                    <p className="font-bold text-on-surface">تقارير أداء الفروع</p>
+                    <p className="text-sm text-on-surface-variant">قارن مبيعات وأداء فروعك</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-accent-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-accent-700 text-sm">✓</span>
+                  <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-success text-sm">✓</span>
                   </div>
                   <div>
-                    <p className="font-bold text-gray-900">إدارة عدة فروع</p>
-                    <p className="text-sm text-gray-500">تحكم في جميع مواقعك من مكان واحد</p>
+                    <p className="font-bold text-on-surface">إدارة عدة فروع</p>
+                    <p className="text-sm text-on-surface-variant">تحكم في جميع مواقعك من مكان واحد</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-accent-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-accent-700 text-sm">✓</span>
+                  <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-success text-sm">✓</span>
                   </div>
                   <div>
-                    <p className="font-bold text-gray-900">تحليلات متقدمة</p>
-                    <p className="text-sm text-gray-500">رسوم بيانية ومقاييس تفصيلية</p>
+                    <p className="font-bold text-on-surface">تحليلات متقدمة</p>
+                    <p className="text-sm text-on-surface-variant">رسوم بيانية ومقاييس تفصيلية</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-accent-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-accent-700 text-sm">✓</span>
+                  <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-success text-sm">✓</span>
                   </div>
                   <div>
-                    <p className="font-bold text-gray-900">تعيين المديرين</p>
-                    <p className="text-sm text-gray-500">حدد مدير لكل فرع</p>
+                    <p className="font-bold text-on-surface">تعيين المديرين</p>
+                    <p className="text-sm text-on-surface-variant">حدد مدير لكل فرع</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-accent-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-accent-700 text-sm">✓</span>
+                  <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-success text-sm">✓</span>
                   </div>
                   <div>
-                    <p className="font-bold text-gray-900">تقارير الموظفين</p>
-                    <p className="text-sm text-gray-500">أداء الموظفين في كل فرع</p>
+                    <p className="font-bold text-on-surface">تقارير الموظفين</p>
+                    <p className="text-sm text-on-surface-variant">أداء الموظفين في كل فرع</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-full bg-accent-50 flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-accent-700 text-sm">✓</span>
+                  <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
+                    <span className="text-success text-sm">✓</span>
                   </div>
                   <div>
-                    <p className="font-bold text-gray-900">إدارة الرواتب</p>
-                    <p className="text-sm text-gray-500">نظام متكامل لدفع رواتب الفريق</p>
+                    <p className="font-bold text-on-surface">إدارة الرواتب</p>
+                    <p className="text-sm text-on-surface-variant">نظام متكامل لدفع رواتب الفريق</p>
                   </div>
                 </div>
               </div>
@@ -174,9 +175,8 @@ export default function BranchReport() {
                 العودة
               </Button>
               <Button
-                leftIcon={<Crown size={20} />}
+                leftIcon={<Icon name="workspace_premium" size={20} />}
                 disabled
-                className="opacity-50"
               >
                 الترقية إلى Enterprise (قريباً)
               </Button>
@@ -199,58 +199,58 @@ export default function BranchReport() {
     <>
       <div className="animate-fadeIn">
         {/* Header */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center gap-4 mb-6">
-            <div className="w-14 h-14 bg-gradient-to-br from-accent to-accent-600 rounded-xl flex items-center justify-center shadow-lg">
-              <Building2 size={28} className="text-white" />
+            <div className="w-14 h-14 bg-success rounded-full flex items-center justify-center">
+              <Icon name="apartment" size={28} className="text-on-success" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">تقارير الفروع</h1>
-              <p className="text-gray-500">تحليل أداء ومبيعات الفروع المختلفة</p>
+              <h1 className="text-3xl font-bold text-on-surface">تقارير الفروع</h1>
+              <p className="text-on-surface-variant">تحليل أداء ومبيعات الفروع المختلفة</p>
             </div>
           </div>
 
           {/* Stats */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl p-4 border border-accent/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
               <div className="flex items-center gap-2 mb-2">
-                <Building2 size={20} className="text-accent" />
-                <p className="text-sm text-gray-700">إجمالي الفروع</p>
+                <Icon name="apartment" size={20} className="text-success" />
+                <p className="text-sm text-on-surface">إجمالي الفروع</p>
               </div>
-              <p className="text-3xl font-bold text-accent font-numbers">
+              <p className="text-3xl font-bold text-success font-numbers">
                 {/* The caption says "فرع نشط": count active branches only */}
                 {branches.filter(b => b.isActive).length}
               </p>
-              <p className="text-xs text-gray-500 mt-1">فرع نشط</p>
+              <p className="text-xs text-on-surface-variant mt-1">فرع نشط</p>
             </div>
 
-            <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl p-4 border border-success/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
               <div className="flex items-center gap-2 mb-2">
-                <DollarSign size={20} className="text-accent-700" />
-                <p className="text-sm text-gray-700">إجمالي المبيعات</p>
+                <Icon name="attach_money" size={20} className="text-success" />
+                <p className="text-sm text-on-surface">إجمالي المبيعات</p>
               </div>
-              <p className="text-3xl font-bold text-accent-700 font-numbers">
+              <p className="text-3xl font-bold text-success font-numbers">
                 {(totalSales / 1000000).toFixed(1)}M
               </p>
-              <p className="text-xs text-gray-500 mt-1">ليرة سورية</p>
+              <p className="text-xs text-on-surface-variant mt-1">ليرة سورية</p>
             </div>
 
-            <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl p-4 border border-primary/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
               <div className="flex items-center gap-2 mb-2">
-                <Users size={20} className="text-primary" />
-                <p className="text-sm text-gray-700">إجمالي الموظفين</p>
+                <Icon name="group" size={20} className="text-primary" />
+                <p className="text-sm text-on-surface">إجمالي الموظفين</p>
               </div>
               <p className="text-3xl font-bold text-primary font-numbers">{totalEmployees}</p>
-              <p className="text-xs text-gray-500 mt-1">موظف</p>
+              <p className="text-xs text-on-surface-variant mt-1">موظف</p>
             </div>
 
-            <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl p-4 border border-warning/20">
+            <div className="bg-surface-container-low rounded-np-md p-4 border border-pending/30">
               <div className="flex items-center gap-2 mb-2">
-                <Award size={20} className="text-warning" />
-                <p className="text-sm text-gray-700">أفضل فرع</p>
+                <Icon name="military_tech" size={20} className="text-pending" />
+                <p className="text-sm text-on-surface">أفضل فرع</p>
               </div>
-              <p className="text-lg font-bold text-warning">{topBranch?.name}</p>
-              <p className="text-xs text-gray-500 mt-1 font-numbers">
+              <p className="text-lg font-bold text-pending">{topBranch?.name}</p>
+              <p className="text-xs text-on-surface-variant mt-1 font-numbers">
                 {((topBranch?.sales || 0) / 1000000).toFixed(1)}M ل.س
               </p>
             </div>
@@ -259,39 +259,34 @@ export default function BranchReport() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
           {/* Bar Chart */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">مبيعات الفروع</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">مبيعات الفروع</h2>
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={branchPerformance}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
                 <XAxis
                   dataKey="name"
-                  tick={{ fill: '#6b7280', fontSize: 12 }}
+                  tick={chart.tick}
                   angle={-20}
                   textAnchor="end"
                   height={80}
                 />
                 <YAxis
-                  tick={{ fill: '#6b7280', fontSize: 12 }}
+                  tick={chart.tick}
                   tickFormatter={(value) => `${(value / 1000000).toFixed(1)}M`}
                 />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#fff',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '8px',
-                    direction: 'rtl'
-                  }}
+                <Tooltip cursor={chart.barCursor}
+                  contentStyle={chart.tooltip}
                   formatter={(value) => [`${Number(value || 0).toLocaleString('ar-SY-u-nu-latn')} ل.س`, 'المبيعات']}
                 />
-                <Bar dataKey="sales" fill="#3b82f6" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="sales" fill={chart.primary} radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
 
           {/* Pie Chart */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">توزيع المبيعات</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">توزيع المبيعات</h2>
             <ResponsiveContainer width="100%" height={300}>
               <PieChart>
                 <Pie
@@ -301,7 +296,7 @@ export default function BranchReport() {
                   labelLine={false}
                   label={({ name, percent }) => `${name}: ${((percent || 0) * 100).toFixed(0)}%`}
                   outerRadius={100}
-                  fill="#8884d8"
+                  fill={chart.primary}
                   dataKey="sales"
                 >
                   {branchPerformance.map((_, index) => (
@@ -309,12 +304,7 @@ export default function BranchReport() {
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#fff',
-                    border: '1px solid #e5e7eb',
-                    borderRadius: '8px',
-                    direction: 'rtl'
-                  }}
+                  contentStyle={chart.tooltip}
                   formatter={(value) => [`${Number(value || 0).toLocaleString('ar-SY-u-nu-latn')} ل.س`, 'المبيعات']}
                 />
               </PieChart>
@@ -323,64 +313,64 @@ export default function BranchReport() {
         </div>
 
         {/* Detailed Table */}
-        <div className="glass-card overflow-hidden">
-          <div className="p-6 border-b border-gray-100">
-            <h2 className="text-xl font-bold text-gray-900">تفاصيل الأداء</h2>
-            <p className="text-sm text-gray-500">مقاييس تفصيلية لكل فرع</p>
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
+          <div className="p-6 border-b border-outline-variant">
+            <h2 className="text-xl font-bold text-on-surface">تفاصيل الأداء</h2>
+            <p className="text-sm text-on-surface-variant">مقاييس تفصيلية لكل فرع</p>
           </div>
 
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="border-b border-gray-100">
+              <thead className="border-b border-outline-variant">
                 <tr>
-                  <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">الترتيب</th>
-                  <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">الفرع</th>
-                  <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">المبيعات</th>
-                  <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">الموظفين</th>
-                  <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">المبيعات/موظف</th>
-                  <th className="px-6 py-4 text-right text-xs font-medium text-gray-400 uppercase tracking-wider">المساهمة</th>
+                  <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الترتيب</th>
+                  <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الفرع</th>
+                  <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">المبيعات</th>
+                  <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الموظفين</th>
+                  <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">المبيعات/موظف</th>
+                  <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">المساهمة</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-outline-variant">
                 {branchPerformance.map((branch, index) => {
                   const contribution = (totalSales > 0 ? (branch.sales / totalSales) * 100 : 0).toFixed(1);
 
                   return (
-                    <tr key={branch.name} className="hover:bg-primary-50/20 transition-colors">
+                    <tr key={branch.name} className="hover:bg-surface-container-low transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           {index === 0 && (
-                            <Award size={20} className="text-warning" />
+                            <Icon name="military_tech" size={20} className="text-pending" />
                           )}
-                          <span className="font-bold text-gray-900 font-numbers">#{index + 1}</span>
+                          <span className="font-bold text-on-surface font-numbers">#{index + 1}</span>
                         </div>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
-                          <span className="font-medium text-gray-900">{branch.name}</span>
+                          <span className="font-medium text-on-surface">{branch.name}</span>
                           {branch.isMain && (
-                            <span className="px-2 py-0.5 bg-primary/10 text-primary text-xs rounded-full">
+                            <span className="px-2 py-0.5 bg-surface-container text-primary text-xs rounded-np-xs">
                               رئيسي
                             </span>
                           )}
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <span className="font-bold text-accent-700 font-numbers">
+                        <span className="font-bold text-success font-numbers">
                           {branch.sales.toLocaleString('ar-SY-u-nu-latn')} ل.س
                         </span>
                       </td>
                       <td className="px-6 py-4">
-                        <span className="text-gray-900 font-numbers">{branch.employees}</span>
+                        <span className="text-on-surface font-numbers">{branch.employees}</span>
                       </td>
                       <td className="px-6 py-4">
-                        <span className="text-gray-900 font-numbers">
+                        <span className="text-on-surface font-numbers">
                           {branch.salesPerEmployee.toLocaleString('ar-SY-u-nu-latn')} ل.س
                         </span>
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="flex-1 bg-gray-200 rounded-full h-2 overflow-hidden">
+                          <div className="flex-1 bg-surface-container-high rounded-full h-2 overflow-hidden">
                             <div
                               className="h-full rounded-full transition-all"
                               style={{
