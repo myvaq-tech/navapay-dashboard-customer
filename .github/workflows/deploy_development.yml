@@ -1,0 +1,167 @@
+name: Dev Customer Dashboard Deploy
+
+# Deploys the customer (merchant) dashboard to the dev server on every push to dev.
+#
+# The code is pulled and BUILT ON THE SERVER, like the backend dev workflow. There is no
+# process to restart: nginx (merchant-dev.navapay.org, location /merchant/) serves the static
+# files straight from $APP_DIR/dist/client, so a deploy is just pull + build.
+#
+# Fixed values (edit the `env:` block below to change them; no repository variables needed):
+#   APP_DIR     checkout of this repo on the server  (/opt/navapay/dashboard-customer)
+#   HEALTH_URL  URL nginx serves the app on          (https://merchant-dev.navapay.org/merchant/)
+#
+# Secrets (same names as the backend dev workflow, add them to this repo too):
+#   DEV_SERVER_IP, DEV_SERVER_PORT (optional, default 22), DEV_SERVER_USERNAME, DEV_SSH_KEY
+#
+# The SSH user must:
+#   - own $APP_DIR (git pull, npm ci, build) and have it as a git checkout whose
+#     `origin` is this repository, reachable from the server (deploy key);
+#   - have node + npm on its non-interactive PATH;
+#   - have $APP_DIR/.env with VITE_API_URL (Vite bakes it in at build time).
+# No sudo and no PM2 are needed. The script checks the above and stops with a clear
+# message before changing anything.
+
+on:
+  push:
+    branches: [dev]
+
+# Pushes queue behind a running deploy; a deploy that is already running is never
+# cancelled halfway.
+concurrency:
+  group: deploy-customer-development
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: development
+    timeout-minutes: 30
+    steps:
+      - name: Deploy to dev server via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          APP_DIR: /opt/navapay/dashboard-customer
+          HEALTH_URL: https://merchant-dev.navapay.org/merchant/
+        with:
+          host: ${{ secrets.DEV_SERVER_IP }}
+          port: ${{ secrets.DEV_SERVER_PORT || 22 }}
+          username: ${{ secrets.DEV_SERVER_USERNAME }}
+          key: ${{ secrets.DEV_SSH_KEY }}
+          command_timeout: 20m
+          envs: APP_DIR,HEALTH_URL
+          script: |
+            set -e
+            BRANCH=dev
+            ROLLBACK_TAG=deploy-rollback
+            PREVIOUS_TAG=deploy-previous
+            BACKUP_DIR=.deploy-prev-client
+
+            if [ ! -d "$APP_DIR/.git" ]; then
+              echo "ERROR: $APP_DIR is not a git checkout (edit APP_DIR in the workflow)"
+              exit 1
+            fi
+            cd "$APP_DIR"
+
+            # Trust this checkout for the run even when another user owns it
+            # ("dubious ownership"), without touching the user's git config.
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$APP_DIR"
+
+            if [ ! -w "$APP_DIR" ]; then
+              echo "ERROR: $(id -un) cannot write to $APP_DIR"
+              exit 1
+            fi
+            if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+              echo "ERROR: node/npm not found on $(id -un)'s non-interactive PATH"
+              exit 1
+            fi
+            if [ ! -f .env ] || ! grep -q '^VITE_API_URL=' .env; then
+              echo "WARNING: $APP_DIR/.env has no VITE_API_URL; the build will fall back to its default API URL"
+            fi
+
+            # Ask nginx on this machine, so DNS / firewall / Cloudflare are out of the picture.
+            SCHEME=${HEALTH_URL%%://*}
+            HOSTPORT=${HEALTH_URL#*://}; HOSTPORT=${HOSTPORT%%/*}
+            HOST=${HOSTPORT%%:*}
+            if [ "$SCHEME" = "https" ]; then NGINX_PORT=443; else NGINX_PORT=80; fi
+            ORIGIN="$SCHEME://$HOSTPORT"
+            CURL="curl -fsS -m 10 -k --resolve $HOST:$NGINX_PORT:127.0.0.1"
+
+            # Healthy = nginx answers with the app shell AND serves the main JS bundle that
+            # shell points at (a half-written or missing dist/client fails this).
+            healthy() {
+              BODY=$($CURL "$HEALTH_URL") || return 1
+              echo "$BODY" | grep -q '<div id="root"' || return 1
+              ASSET=$(echo "$BODY" | grep -oE '/merchant/assets/[^"]+\.js' | head -n1)
+              [ -n "$ASSET" ] && $CURL -o /dev/null "$ORIGIN$ASSET"
+            }
+
+            # `&&`, not separate lines: `set -e` is ignored inside a function that is used as
+            # a condition (`if build && ...`), so a failed npm step would otherwise be skipped.
+            build() {
+              npm ci --no-audit --no-fund \
+                && npm run build \
+                && [ -s dist/client/index.html ]
+            }
+
+            # Name the running release, and only if it is healthy right now, so we never
+            # roll back onto a broken one. A copy of its files makes the rollback instant.
+            PREV_SHA=""
+            rm -rf "$BACKUP_DIR"
+            if healthy && [ -d dist/client ]; then
+              PREV_SHA=$(git rev-parse HEAD)
+              git tag -f $PREVIOUS_TAG "$PREV_SHA" >/dev/null
+              cp -a dist/client "$BACKUP_DIR"
+            else
+              echo "Customer dashboard is not healthy right now; this deploy has nothing to roll back to"
+            fi
+
+            # Uncommitted edits to tracked files on the server (a hand-made fix, npm rewriting
+            # the lockfile) make `git checkout` / `git merge` refuse to run and block every
+            # deploy. The lockfile change is npm noise (npm ci never writes it): drop it.
+            # Anything else is stashed, so nothing is lost: `git stash list` and
+            # `git stash show -p` on the server show it.
+            clear_local_changes() {
+              git checkout -- package-lock.json 2>/dev/null || true
+              if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+                echo "WARNING: uncommitted changes on the server were stashed, not deployed:"
+                git status --short --untracked-files=no
+                git -c user.name=deploy-bot -c user.email=deploy@localhost \
+                  stash push -m "deploy-auto-stash $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+              fi
+            }
+            clear_local_changes
+
+            git fetch origin "$BRANCH"
+            git checkout "$BRANCH"
+            git merge --ff-only "origin/$BRANCH"
+            NEW_SHA=$(git rev-parse HEAD)
+            echo "Deploying $NEW_SHA"
+
+            # `vite build` empties dist/client first, so the site is briefly unavailable
+            # while it runs; on failure the previous files are put straight back.
+            if build && healthy; then
+              echo "Customer dashboard is healthy"
+            else
+              echo "Customer dashboard failed to build or is not being served"
+              if [ -n "$PREV_SHA" ]; then
+                echo "Rolling back to $PREV_SHA"
+                git checkout --detach "$PREV_SHA"
+                rm -rf dist/client
+                mkdir -p dist
+                cp -a "$BACKUP_DIR" dist/client
+                if healthy; then
+                  echo "Rolled back and healthy"
+                else
+                  echo "Rollback is ALSO unhealthy"
+                fi
+              else
+                echo "No healthy previous release to roll back to"
+              fi
+              exit 1
+            fi
+
+            # The release we just replaced is the target for a manual rollback.
+            if [ -n "$PREV_SHA" ] && [ "$PREV_SHA" != "$NEW_SHA" ]; then
+              git tag -f $ROLLBACK_TAG "$PREV_SHA" >/dev/null
+            fi
+            rm -rf "$BACKUP_DIR"
