@@ -90,7 +90,6 @@ export default function Reminders() {
     switch (status) {
       case 'pending': return <span className="px-2 py-1 bg-pending-container text-on-pending-container rounded-np-sm text-xs font-medium">قيد الانتظار</span>;
       case 'sent': return <span className="px-2 py-1 bg-info-container text-on-info-container rounded-np-sm text-xs font-medium">تم الإرسال</span>;
-      case 'paid': return <span className="px-2 py-1 bg-success-container text-on-success-container rounded-np-sm text-xs font-medium">مدفوع</span>;
       case 'cancelled': return <span className="px-2 py-1 bg-error-container text-error rounded-np-sm text-xs font-medium">ملغى</span>;
       case 'failed': return <span className="px-2 py-1 bg-error-container text-error rounded-np-sm text-xs font-medium">فشل الإرسال</span>;
       default: return <span className="px-2 py-1 bg-surface-container text-on-surface rounded-np-sm text-xs font-medium">{status}</span>;
@@ -116,11 +115,11 @@ export default function Reminders() {
 
         {/* Filters */}
         <div className="flex gap-2">
-          {['all', 'pending', 'sent', 'paid', 'cancelled'].map(s => (
+          {['all', 'pending', 'sent', 'failed', 'cancelled'].map(s => (
             <Chip selected={filter === s}
               key={s}
               onClick={() => setFilter(s)}>
-              {s === 'all' ? 'الكل' : s === 'pending' ? 'قيد الانتظار' : s === 'sent' ? 'مرسل' : s === 'paid' ? 'مدفوع' : 'ملغى'}
+              {s === 'all' ? 'الكل' : s === 'pending' ? 'قيد الانتظار' : s === 'sent' ? 'مرسل' : s === 'failed' ? 'فشل الإرسال' : 'ملغى'}
             </Chip>
           ))}
         </div>

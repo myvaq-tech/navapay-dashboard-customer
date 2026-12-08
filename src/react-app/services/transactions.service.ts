@@ -71,6 +71,18 @@ interface MerchantPaymentRow {
 
 const methodMap: Record<string, Transaction['method']> = { nfc: 'nfc', qr_code: 'qr', wallet: 'phone', link: 'link' };
 
+// A payment that was refunded fully or partially. GET /merchant/transactions returns Payment rows only
+// (no separate refund or transfer rows), so rows keep type 'payment' and the type filter is derived from
+// the real fields: status refunded / partially_refunded or refundedAmount > 0.
+export const isRefundedPayment = (t: Pick<Transaction, 'status' | 'refundedAmount'>): boolean =>
+  t.status === 'refunded' || t.status === 'partially_refunded' || (t.refundedAmount ?? 0) > 0;
+
+const matchesType = (t: Transaction, type: NonNullable<TransactionFilters['type']>): boolean => {
+  if (type === 'refund') return isRefundedPayment(t);
+  if (type === 'payment') return !isRefundedPayment(t);
+  return false; // 'transfer': the backend returns no transfers in this endpoint
+};
+
 const toTransaction = (t: MerchantPaymentRow): Transaction => ({
   id: t.id,
   type: 'payment',
@@ -90,64 +102,60 @@ export const transactionsService = {
    * List transactions with filters
    */
   async list(filters?: TransactionFilters): Promise<PaginatedResponse<Transaction> & { truncated?: boolean }> {
-    try {
-      const page = filters?.page || 1;
-      const limit = Math.min(filters?.limit || 20, CLIENT_FILTER_FETCH_LIMIT);
-      const search = filters?.search?.trim().toLowerCase();
-      // The backend filters by date only (startDate/endDate); every other filter is applied here
-      const needsClientFilter = !!(filters?.type || filters?.status || filters?.method ||
-        filters?.branchId || filters?.employeeId || search);
+    const page = filters?.page || 1;
+    const limit = Math.min(filters?.limit || 20, CLIENT_FILTER_FETCH_LIMIT);
+    const search = filters?.search?.trim().toLowerCase();
+    // The backend filters by date only (startDate/endDate); every other filter is applied here
+    const needsClientFilter = !!(filters?.type || filters?.status || filters?.method ||
+      filters?.branchId || filters?.employeeId || search);
 
-      const response = await api.get<ApiResponse<{
-        transactions: MerchantPaymentRow[];
-        pagination: { page: number; limit: number; total: number; totalPages: number };
-      }>>('/merchant/transactions', {
-        // Client-side filters run over the newest payments in the date range (backend max page size)
-        // and are paginated locally, so the totals always describe what is displayed
-        page: needsClientFilter ? 1 : page,
-        limit: needsClientFilter ? CLIENT_FILTER_FETCH_LIMIT : limit,
-        startDate: filters?.from || undefined,
-        // Date-only end dates include the whole selected day
-        endDate: filters?.to && filters.to.length === 10 ? `${filters.to}T23:59:59.999Z` : filters?.to || undefined,
-      });
-      if (!response.success || !response.data?.transactions) {
-        return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
-      }
+    const response = await api.get<ApiResponse<{
+      transactions: MerchantPaymentRow[];
+      pagination: { page: number; limit: number; total: number; totalPages: number };
+    }>>('/merchant/transactions', {
+      // Client-side filters run over the newest payments in the date range (backend max page size)
+      // and are paginated locally, so the totals always describe what is displayed
+      page: needsClientFilter ? 1 : page,
+      limit: needsClientFilter ? CLIENT_FILTER_FETCH_LIMIT : limit,
+      startDate: filters?.from || undefined,
+      // Date-only end dates include the whole selected day
+      endDate: filters?.to && filters.to.length === 10 ? `${filters.to}T23:59:59.999Z` : filters?.to || undefined,
+    });
+    // Failures are thrown (network, HTTP error, or HTTP 200 { success: false }) instead of returning an empty list
+    if (!response.success || !response.data?.transactions) {
+      throw new Error(response.message || 'Failed to load transactions');
+    }
 
-      const { transactions, pagination } = response.data;
-      const mapped = transactions.map(toTransaction);
+    const { transactions, pagination } = response.data;
+    const mapped = transactions.map(toTransaction);
 
-      if (!needsClientFilter) {
-        return {
-          success: true,
-          data: mapped,
-          page: pagination?.page || page,
-          total: pagination?.total ?? mapped.length,
-          totalPages: pagination?.totalPages || 1,
-        };
-      }
-
-      const filtered = mapped.filter(t =>
-        (!filters?.type || t.type === filters.type) &&
-        (!filters?.status || t.status === filters.status) &&
-        (!filters?.method || t.method === filters.method) &&
-        (!filters?.branchId || t.branchId === filters.branchId) &&
-        (!filters?.employeeId || t.employeeId === filters.employeeId) &&
-        (!search || t.id.toLowerCase().includes(search) || (t.description || '').toLowerCase().includes(search) ||
-          t.customerName.toLowerCase().includes(search) || t.customerPhone.includes(search)));
-
+    if (!needsClientFilter) {
       return {
         success: true,
-        data: filtered.slice((page - 1) * limit, page * limit),
-        page,
-        total: filtered.length,
-        totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
-        truncated: (pagination?.total ?? 0) > transactions.length,
+        data: mapped,
+        page: pagination?.page || page,
+        total: pagination?.total ?? mapped.length,
+        totalPages: pagination?.totalPages || 1,
       };
-    } catch {
-      // API not available
     }
-    return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+
+    const filtered = mapped.filter(t =>
+      (!filters?.type || matchesType(t, filters.type)) &&
+      (!filters?.status || t.status === filters.status) &&
+      (!filters?.method || t.method === filters.method) &&
+      (!filters?.branchId || t.branchId === filters.branchId) &&
+      (!filters?.employeeId || t.employeeId === filters.employeeId) &&
+      (!search || t.id.toLowerCase().includes(search) || (t.description || '').toLowerCase().includes(search) ||
+        t.customerName.toLowerCase().includes(search) || t.customerPhone.includes(search)));
+
+    return {
+      success: true,
+      data: filtered.slice((page - 1) * limit, page * limit),
+      page,
+      total: filtered.length,
+      totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
+      truncated: (pagination?.total ?? 0) > transactions.length,
+    };
   },
 
   /**
@@ -159,22 +167,18 @@ export const transactionsService = {
     if (response.success && response.data) {
       return toTransaction(response.data);
     }
-    throw new Error('Failed to get transaction');
+    throw new Error(response.message || 'Failed to get transaction');
   },
 
   /**
    * Get transaction stats
    */
   async getStats(filters?: { from?: string; to?: string }): Promise<TransactionStats> {
-    try {
-      const response = await api.get<ApiResponse<TransactionStats>>('/merchant/transactions/stats', filters);
-      if (response.success && response.data) {
-        return response.data;
-      }
-    } catch {
-      // API not available
+    const response = await api.get<ApiResponse<TransactionStats>>('/merchant/transactions/stats', filters);
+    if (response.success && response.data) {
+      return response.data;
     }
-    return { totalAmount: 0, totalTransactions: 0, averageTransaction: 0, highestTransaction: 0 };
+    throw new Error(response.message || 'Failed to get transaction stats');
   },
 
   /**
@@ -197,7 +201,7 @@ export const transactionsService = {
         amount: Number(response.data.amount) || 0,
       };
     }
-    throw new Error('Failed to request refund');
+    throw new Error(response.message || 'Failed to request refund');
   },
 
   /**

@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router';
+import { QRCodeSVG } from 'qrcode.react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
-import { posService, POSPaymentSession, RecentCustomer } from '../services';
+import { posService, POSPaymentSession, RecentCustomer, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
 import { Icon } from '@/react-app/components/ui/Icon';
 
@@ -26,6 +27,29 @@ const getSecondsLeft = (expiresAt?: string) => {
   return Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
 };
 
+// فحص حالة الدفع كل ثانيتين: لا toast لكل خطأ عابر، بل تحذير واحد بعد 3 إخفاقات متتالية (ويستمر الفحص)، ونجاح واحد يصفّر العدّاد
+const POLL_FAILURES_BEFORE_WARNING = 3;
+
+// المعالجان ثابتا الهوية كي لا يُعاد إنشاء مؤقّت الفحص عند كل إعادة رسم
+function usePollFailureWarning(showToast: (type: 'warning', message: string, duration?: number) => void) {
+  const failures = useRef(0);
+  const warned = useRef(false);
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+  const onPollSuccess = useCallback(() => {
+    failures.current = 0;
+    warned.current = false;
+  }, []);
+  const onPollFailure = useCallback((error: unknown) => {
+    failures.current += 1;
+    if (failures.current >= POLL_FAILURES_BEFORE_WARNING && !warned.current) {
+      warned.current = true;
+      showToastRef.current('warning', getErrorMessage(error, 'تعذّر التحقق من حالة الدفع، سيُعاد المحاولة تلقائياً'), 6000);
+    }
+  }, []);
+  return { onPollSuccess, onPollFailure };
+}
+
 export default function POS() {
   const navigate = useNavigate();
   const [amount, setAmount] = useState('0');
@@ -35,8 +59,10 @@ export default function POS() {
     navigate('/pos/success', { state: { ...data, timestamp: new Date().toISOString() } });
   };
 
-  const openCustomerDisplay = () => {
+  // sessionId متاح فقط بعد إنشاء جلسة الدفع (شاشة UnifiedPayment) → يفعّل polling في CustomerDisplay
+  const openCustomerDisplay = (sessionId?: string) => {
     const params = new URLSearchParams();
+    if (sessionId) params.set('session', sessionId);
     if (amount !== '0') params.set('amount', String(parseInt(amount) || 0));
     const query = params.toString();
     window.open(`${import.meta.env.BASE_URL}pos/customer-display${query ? `?${query}` : ''}`, '_blank');
@@ -80,6 +106,7 @@ export default function POS() {
         onBack={() => setPaymentMethod(null)}
         onSuccess={goToSuccess}
         onSwitchMethod={(method: 'qr-scan' | 'phone') => setPaymentMethod(method)}
+        onOpenCustomerDisplay={openCustomerDisplay}
       />
     );
   }
@@ -103,7 +130,7 @@ export default function POS() {
           <h1 className="text-2xl font-bold text-primary">نقطة البيع</h1>
           <div className="flex items-center gap-2">
             <button
-              onClick={openCustomerDisplay}
+              onClick={() => openCustomerDisplay()}
               className="p-2.5 text-primary hover:bg-surface-container-low rounded-full transition-colors"
               title="شاشة العميل"
             >
@@ -219,17 +246,23 @@ function UnifiedPayment({
   onBack,
   onSuccess,
   onSwitchMethod,
+  onOpenCustomerDisplay,
 }: {
   amount: string;
   onBack: () => void;
   onSuccess: (data: POSSuccessData) => void;
   onSwitchMethod: (method: 'qr-scan' | 'phone') => void;
+  onOpenCustomerDisplay: (sessionId?: string) => void;
 }) {
   const [session, setSession] = useState<POSPaymentSession | null>(null);
   // يُحسب من expiresAt الخاص بالجلسة؛ 300 قيمة مبدئية فقط حتى تُنشأ الجلسة
   const [timer, setTimer] = useState(300);
   const [isCancelling, setIsCancelling] = useState(false);
+  // فشل إنشاء الجلسة: نعرض الخطأ مع إعادة المحاولة بدل QR placeholder وعدّاد وهمي إلى الأبد
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const { showToast } = useToast();
+  const { onPollSuccess, onPollFailure } = usePollFailureWarning(showToast);
 
   const formatAmount = (value: string) => {
     const num = parseInt(value) || 0;
@@ -242,22 +275,26 @@ function UnifiedPayment({
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  // Create NFC payment session on mount
+  // Create NFC payment session on mount (and on retry)
   useEffect(() => {
+    let cancelled = false;
     const createSession = async () => {
+      setSessionError(null);
       try {
         const paymentSession = await posService.createPaymentSession({
           amount: parseInt(amount),
           method: 'nfc'
         });
-        setSession(paymentSession);
+        if (!cancelled) setSession(paymentSession);
       } catch (error) {
         console.error('Failed to create payment session:', error);
+        if (!cancelled) setSessionError(getErrorMessage(error, 'تعذّر إنشاء طلب الدفع'));
       }
     };
 
     createSession();
-  }, [amount]);
+    return () => { cancelled = true; };
+  }, [amount, retryKey]);
 
   // Poll session status + countdown timer
   useEffect(() => {
@@ -266,6 +303,7 @@ function UnifiedPayment({
     const checkStatus = async () => {
       try {
         const updated = await posService.checkSessionStatus(session.id);
+        onPollSuccess();
         if (updated.status === 'completed' && !isPaidAmountMatching(updated.amount, amount)) {
           showToast('error', `المبلغ المدفوع (${new Intl.NumberFormat('ar-SY-u-nu-latn').format(updated.amount)} ل.س) لا يطابق المبلغ المطلوب`, 8000);
           onBack();
@@ -276,6 +314,7 @@ function UnifiedPayment({
         }
       } catch (error) {
         console.error('Failed to check session status:', error);
+        onPollFailure(error);
       }
     };
 
@@ -301,7 +340,7 @@ function UnifiedPayment({
       clearInterval(statusInterval);
       clearInterval(countdownInterval);
     };
-  }, [session, onSuccess, onBack, amount, showToast]);
+  }, [session, onSuccess, onBack, amount, showToast, onPollSuccess, onPollFailure]);
 
   // زر الإلغاء: يلغي الجلسة بالخادم (DELETE /merchant/payments/sessions/:id) ثم يعود
   const handleCancel = async () => {
@@ -344,6 +383,20 @@ function UnifiedPayment({
           </div>
 
           <div className="p-6 md:p-8">
+            {sessionError && !session ? (
+              /* Session creation failed: real error + retry instead of a permanent QR placeholder and a fake countdown */
+              <div role="alert" className="text-center mb-6">
+                <div className="w-16 h-16 mx-auto mb-4 bg-error-container text-error rounded-full flex items-center justify-center">
+                  <Icon name="error" size={32} />
+                </div>
+                <h2 className="text-lg font-bold text-on-surface mb-1">تعذّر إنشاء طلب الدفع</h2>
+                <p className="text-on-surface-variant text-sm mb-4">{sessionError}</p>
+                <Button fullWidth leftIcon={<Icon name="refresh" size={18} />} onClick={() => setRetryKey((k) => k + 1)}>
+                  إعادة المحاولة
+                </Button>
+              </div>
+            ) : (
+            <>
             {/* NFC Section - Primary */}
             <div className="text-center mb-6">
               {/* NFC Animation - Concentric Rings */}
@@ -389,13 +442,23 @@ function UnifiedPayment({
               <div className="relative">
                 <div className="absolute inset-0 bg-surface-container rounded-np-md scale-110" />
                 <div className="relative bg-surface-container-lowest p-4 rounded-np-md border border-outline-variant">
-                  <div className="w-40 h-40 bg-ink-surface rounded-np-sm flex flex-col items-center justify-center p-3 overflow-hidden">
-                    {session?.qrCode ? (
-                      <p className="text-on-ink-surface text-[9px] font-mono break-all text-center leading-relaxed">{session.qrCode}</p>
-                    ) : (
+                  {/* ألوان صريحة (أبيض/أسود) + quiet zone حتى يبقى الرمز قابلاً للمسح بغض النظر عن الثيم */}
+                  {session?.qrCode ? (
+                    <div className="w-44 h-44 rounded-np-sm overflow-hidden">
+                      <QRCodeSVG
+                        value={session.qrCode}
+                        size={176}
+                        bgColor="#ffffff" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+                        fgColor="#000000" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+                        marginSize={4}
+                        title="رمز QR للدفع"
+                      />
+                    </div>
+                  ) : (
+                    <div className="w-44 h-44 bg-ink-surface rounded-np-sm flex items-center justify-center overflow-hidden">
                       <Icon name="qr_code" size={80} className="text-on-ink-surface/60" />
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <p className="text-center text-[10px] text-on-surface-variant mt-2 font-medium">NavaPay</p>
                 </div>
               </div>
@@ -408,6 +471,8 @@ function UnifiedPayment({
                 {formatTime(timer)}
               </span>
             </div>
+            </>
+            )}
 
             {/* Alternative Methods */}
             <div className="flex gap-2 mb-4">
@@ -426,6 +491,17 @@ function UnifiedPayment({
                 <span className="font-medium text-on-surface">رقم الجوال</span>
               </button>
             </div>
+
+            {/* Customer Display — يمرّر ?session= ليعمل polling؛ معطّل حتى تُنشأ الجلسة */}
+            <Button
+              variant="outline"
+              fullWidth
+              className="mb-4"
+              onClick={() => session && onOpenCustomerDisplay(session.id)}
+              disabled={!session}
+            >
+              فتح شاشة العميل
+            </Button>
 
             {/* Cancel */}
             <Button variant="outline" fullWidth onClick={handleCancel} disabled={isCancelling}>
@@ -497,7 +573,10 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
   const [recentCustomers, setRecentCustomers] = useState<RecentCustomer[]>([]);
   const [session, setSession] = useState<POSPaymentSession | null>(null);
   const [customerName, setCustomerName] = useState('');
+  // قائمة العملاء الأخيرين اختيارية: عند فشلها نعرض سطراً صغيراً بدل إخفائها بصمت (لا toast)
+  const [recentCustomersError, setRecentCustomersError] = useState(false);
   const { showToast } = useToast();
+  const { onPollSuccess, onPollFailure } = usePollFailureWarning(showToast);
 
   const formatAmount = (value: string) => {
     const num = parseInt(value) || 0;
@@ -509,8 +588,10 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
       try {
         const customers = await posService.getRecentCustomers(5);
         setRecentCustomers(customers);
+        setRecentCustomersError(false);
       } catch (error) {
         console.error('Failed to fetch recent customers:', error);
+        setRecentCustomersError(true);
       }
     };
 
@@ -523,6 +604,7 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
     const checkStatus = async () => {
       try {
         const updated = await posService.checkSessionStatus(session.id);
+        onPollSuccess();
         if (updated.status === 'completed' && !isPaidAmountMatching(updated.amount, amount)) {
           showToast('error', `المبلغ المدفوع (${new Intl.NumberFormat('ar-SY-u-nu-latn').format(updated.amount)} ل.س) لا يطابق المبلغ المطلوب`, 8000);
           setIsWaiting(false);
@@ -535,12 +617,13 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
         }
       } catch (error) {
         console.error('Failed to check session status:', error);
+        onPollFailure(error);
       }
     };
 
     const interval = setInterval(checkStatus, 2000);
     return () => clearInterval(interval);
-  }, [session, onSuccess, amount, showToast, customerName]);
+  }, [session, onSuccess, amount, showToast, customerName, onPollSuccess, onPollFailure]);
 
   const handleSubmit = async () => {
     setIsWaiting(true);
@@ -554,6 +637,7 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
     } catch (error) {
       console.error('Failed to create payment session:', error);
       setIsWaiting(false);
+      showToast('error', getErrorMessage(error, 'تعذّر إنشاء طلب الدفع'), 6000);
     }
   };
 
@@ -624,6 +708,10 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
               />
             </div>
           </div>
+
+          {recentCustomersError && (
+            <p className="text-xs text-on-surface-variant mb-6">تعذّر تحميل العملاء السابقين، يمكنك إدخال رقم الجوال يدوياً</p>
+          )}
 
           {recentCustomers.length > 0 && (
             <div className="mb-6">

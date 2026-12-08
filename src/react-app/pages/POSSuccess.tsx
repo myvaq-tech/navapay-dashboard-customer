@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
-import { transactionsService, Transaction } from '../services';
+import { useToast } from '../contexts/ToastContext';
+import { transactionsService, Transaction, getErrorMessage } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 
 interface TransactionState {
@@ -23,7 +24,10 @@ export default function POSSuccess() {
   const transactionState = location.state as TransactionState | undefined;
   // تفاصيل الدفعة من GET /merchant/transactions/:id لاستكمال ما لم يُمرَّر (اسم العميل، المبلغ، الوقت)
   const [fetched, setFetched] = useState<Transaction | null>(null);
-  const [fallbackReference] = useState(() => 'TXN-' + Math.random().toString(36).substr(2, 9).toUpperCase());
+  const { showToast } = useToast();
+  // showToast في ref كي لا يُعاد جلب العملية إذا تغيّرت هويته
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
 
   const stateTransactionId = transactionState?.transactionId;
   const needsDetails = !!stateTransactionId && (!transactionState?.amount || !transactionState?.customerName);
@@ -33,7 +37,10 @@ export default function POSSuccess() {
     let cancelled = false;
     transactionsService.getById(stateTransactionId)
       .then((tx) => { if (!cancelled) setFetched(tx); })
-      .catch(() => { /* نُبقي القيم الاحتياطية */ });
+      .catch((error) => {
+        // نُبقي القيم الاحتياطية المعروضة، لكن نُخبر المستخدم أن التفاصيل لم تُحمَّل
+        if (!cancelled) showToastRef.current('warning', getErrorMessage(error, 'تعذّر تحميل تفاصيل العملية'), 6000);
+      });
     return () => { cancelled = true; };
   }, [stateTransactionId, needsDetails]);
 
@@ -42,10 +49,9 @@ export default function POSSuccess() {
   const transaction = {
     amount: transactionState?.amount || fetched?.amount || 0,
     customerName: transactionState?.customerName || fetched?.customerName || 'عميل',
-    time: timestamp
-      ? new Date(timestamp).toLocaleString('ar-SY-u-nu-latn')
-      : new Date().toLocaleString('ar-SY-u-nu-latn'),
-    reference: transactionState?.transactionId || fallbackReference,
+    // No invented values: a missing time / reference is shown as "—"
+    time: timestamp ? new Date(timestamp).toLocaleString('ar-SY-u-nu-latn') : '—',
+    reference: transactionState?.transactionId || fetched?.id || '—',
     fee: transactionState?.fee || 0,
     netAmount: transactionState?.netAmount || transactionState?.amount || fetched?.amount || 0
   };
@@ -114,7 +120,7 @@ export default function POSSuccess() {
                     try {
                       await navigator.share({
                         title: 'إيصال دفع NavaPay',
-                        text: `تم دفع ${formatCurrency(transaction.amount)} - المرجع: ${transaction.reference}`,
+                        text: `تم دفع ${formatCurrency(transaction.amount)}${transaction.reference !== '—' ? ` - المرجع: ${transaction.reference}` : ''}`,
                       });
                     } catch {
                       // User cancelled share

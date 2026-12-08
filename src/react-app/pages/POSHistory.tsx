@@ -3,19 +3,49 @@ import { useNavigate } from 'react-router';
 import BackButton from '@/react-app/components/BackButton';
 import Button from '@/react-app/components/Button';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { transactionsService, reportsService, Transaction } from '../services';
+import EmptyState from '@/react-app/components/EmptyState';
+import { useToast } from '../contexts/ToastContext';
+import { transactionsService, reportsService, Transaction, getErrorMessage } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 import { LRM } from '@/react-app/components/ui/bidi';
 
 // المدفوعات الناجحة فقط (المستردة كلياً أو جزئياً كانت مكتملة قبل الاسترداد)
 const SETTLED_STATUSES: Transaction['status'][] = ['completed', 'partially_refunded', 'refunded'];
 
+// Backend max page size; the history shows the newest rows of the selected range only
+const HISTORY_FETCH_LIMIT = 100;
+
+// YYYY-MM-DD (from <input type="date">) → local midnight. Not new Date('YYYY-MM-DD'), which is parsed as UTC.
+const parseLocalDate = (value: string): Date | null => {
+  const [y, m, d] = value.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d, 0, 0, 0, 0);
+};
+
+const toLocalDateString = (date: Date) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
 export default function POSHistory() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState('today');
+  const [customFrom, setCustomFrom] = useState(() => toLocalDateString(new Date()));
+  const [customTo, setCustomTo] = useState(() => toLocalDateString(new Date()));
   const [searchQuery, setSearchQuery] = useState('');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [totalCount, setTotalCount] = useState(0);
+  const [isTruncated, setIsTruncated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  // Failed request: error state + "—" in the summary cards instead of "no transactions" and zeros
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const { showToast } = useToast();
+
+  // Validation of the custom range (no request is sent while it is invalid)
+  const customStart = parseLocalDate(customFrom);
+  const customEnd = parseLocalDate(customTo);
+  const customError = filter !== 'custom' ? '' :
+    !customStart || !customEnd ? 'حدّد تاريخ البداية وتاريخ النهاية' :
+    customStart > customEnd ? 'يجب ألا يكون تاريخ البداية بعد تاريخ النهاية' : '';
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
@@ -52,6 +82,13 @@ export default function POSHistory() {
         from.setDate(1);
         from.setHours(0, 0, 0, 0);
         break;
+      case 'custom':
+        if (customStart && customEnd) {
+          from.setTime(customStart.getTime());
+          to.setTime(customEnd.getTime());
+          to.setHours(23, 59, 59, 999);
+        }
+        break;
       default:
         from.setHours(0, 0, 0, 0);
     }
@@ -64,6 +101,16 @@ export default function POSHistory() {
   };
 
   useEffect(() => {
+    // Invalid custom range: show the validation message instead of silently falling back to today
+    if (customError) {
+      setTransactions([]);
+      setTotalCount(0);
+      setIsTruncated(false);
+      setLoadError(null);
+      setIsLoading(false);
+      return;
+    }
+
     const fetchTransactions = async () => {
       setIsLoading(true);
       try {
@@ -72,18 +119,27 @@ export default function POSHistory() {
           from,
           to,
           search: searchQuery || undefined,
-          limit: 100
+          limit: HISTORY_FETCH_LIMIT
         });
         setTransactions(response.data || []);
+        setTotalCount(response.total);
+        setIsTruncated(!!response.truncated);
+        setLoadError(null);
       } catch (error) {
         console.error('Failed to fetch transactions:', error);
+        // Clear the rows so stale data from the previous request is not shown next to the error
+        setTransactions([]);
+        setTotalCount(0);
+        setIsTruncated(false);
+        setLoadError(getErrorMessage(error, 'تعذّر تحميل سجل العمليات'));
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchTransactions();
-  }, [filter, searchQuery]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, searchQuery, customFrom, customTo, reloadKey]);
 
   // Calculate totals — المدفوعات الناجحة فقط؛ الاسترجاعات من refundedAmount للدفعات المستردة
   const settledTransactions = transactions.filter(t => SETTLED_STATUSES.includes(t.status));
@@ -100,12 +156,14 @@ export default function POSHistory() {
   const transactionCount = settledTransactions.length;
 
   const handleExport = async () => {
+    if (customError) return;
     try {
       const { from, to } = getDateRange();
       const result = await reportsService.exportTransactions({ from, to, format: 'csv' });
       reportsService.downloadFile(result.data, result.filename, 'csv');
     } catch (error) {
       console.error('Failed to export:', error);
+      showToast('error', getErrorMessage(error, 'فشل تصدير سجل العمليات'), 6000);
     }
   };
 
@@ -143,31 +201,71 @@ export default function POSHistory() {
               <option value="month">هذا الشهر</option>
               <option value="custom">تاريخ مخصص</option>
             </select>
-            <Button onClick={handleExport} leftIcon={<Icon name="download" size={20} />}>
+            <Button onClick={handleExport} disabled={!!customError} leftIcon={<Icon name="download" size={20} />}>
               تصدير
             </Button>
           </div>
+
+          {/* Custom date range */}
+          {filter === 'custom' && (
+            <div className="mt-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-on-surface mb-2">من</label>
+                  <input
+                    type="date"
+                    value={customFrom}
+                    max={toLocalDateString(new Date())}
+                    onChange={(e) => setCustomFrom(e.target.value)}
+                    className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface focus:border-on-surface focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-on-surface mb-2">إلى</label>
+                  <input
+                    type="date"
+                    value={customTo}
+                    max={toLocalDateString(new Date())}
+                    onChange={(e) => setCustomTo(e.target.value)}
+                    className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface focus:border-on-surface focus:outline-none"
+                  />
+                </div>
+              </div>
+              {customError && <p className="text-sm text-error mt-2">{customError}</p>}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Summary Cards */}
       <div className="max-w-6xl mx-auto p-4">
+        {/* The totals below describe the loaded rows only */}
+        {!customError && !searchQuery && totalCount > transactions.length && (
+          <p className="text-sm text-on-surface-variant mb-3">
+            يعرض أحدث {transactions.length} عملية من أصل <span className="font-numbers">{totalCount}</span>؛ الملخصات أدناه محسوبة من العمليات المعروضة فقط
+          </p>
+        )}
+        {!customError && searchQuery && isTruncated && (
+          <p className="text-sm text-on-surface-variant mb-3">
+            نتائج البحث مأخوذة من أحدث {HISTORY_FETCH_LIMIT} عملية في الفترة المحددة فقط
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4">
             <p className="text-sm text-on-surface-variant mb-1">الإجمالي (صافي)</p>
-            <p className="text-2xl font-bold text-on-surface font-numbers">{formatCurrency(totalAmount)}</p>
+            <p className="text-2xl font-bold text-on-surface font-numbers">{loadError ? '—' : formatCurrency(totalAmount)}</p>
           </div>
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4">
             <p className="text-sm text-on-surface-variant mb-1">المدفوعات</p>
-            <p className="text-2xl font-bold text-success font-numbers">{formatCurrency(totalPayments)}</p>
+            <p className="text-2xl font-bold text-success font-numbers">{loadError ? '—' : formatCurrency(totalPayments)}</p>
           </div>
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4">
             <p className="text-sm text-on-surface-variant mb-1">الاسترجاعات</p>
-            <p className="text-2xl font-bold text-error font-numbers">{formatCurrency(totalRefunds)}</p>
+            <p className="text-2xl font-bold text-error font-numbers">{loadError ? '—' : formatCurrency(totalRefunds)}</p>
           </div>
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4">
             <p className="text-sm text-on-surface-variant mb-1">عدد العمليات</p>
-            <p className="text-2xl font-bold text-on-surface font-numbers">{transactionCount}</p>
+            <p className="text-2xl font-bold text-on-surface font-numbers">{loadError ? '—' : transactionCount}</p>
           </div>
         </div>
 
@@ -175,6 +273,14 @@ export default function POSHistory() {
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
           {isLoading ? (
             <SkeletonTable rows={6} />
+          ) : loadError ? (
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل سجل العمليات"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={() => setReloadKey((k) => k + 1)}
+            />
           ) : transactions.length === 0 ? (
             <div className="text-center py-16">
               <p className="text-on-surface-variant">لا توجد عمليات</p>

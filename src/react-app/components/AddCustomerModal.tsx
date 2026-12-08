@@ -38,8 +38,9 @@ export default function AddCustomerModal({ isOpen, onClose, onSubmit }: AddCusto
 
     if (!formData.phone.trim()) {
       newErrors.phone = 'رقم الجوال مطلوب';
-    } else if (!/^09\d{8}$/.test(formData.phone)) {
-      newErrors.phone = 'رقم الجوال يجب أن يبدأ بـ 09 ويتكون من 10 أرقام';
+    } else if (!/^\+?[0-9]{10,15}$/.test(formData.phone.trim())) {
+      // Matches backend CreateCustomerDto: ^\+?[0-9]{10,15}$
+      newErrors.phone = 'رقم الجوال يجب أن يتكون من 10 إلى 15 رقماً، ويمكن أن يبدأ بـ +';
     }
 
     setErrors(newErrors);
@@ -49,26 +50,31 @@ export default function AddCustomerModal({ isOpen, onClose, onSubmit }: AddCusto
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (validateForm()) {
+    if (isLoading || !validateForm()) return;
+
+    try {
       await withLoading(
         (async () => {
-          await onSubmit(formData);
+          await onSubmit({ ...formData, phone: formData.phone.trim() });
           setFormData({ name: '', phone: '', email: '' });
           setErrors({ name: '', phone: '' });
           onClose();
         })()
       );
+    } catch {
+      // The parent already surfaced the backend error; keep the modal open with the input intact.
     }
   };
 
   const handleClose = () => {
+    if (isLoading) return;
     setFormData({ name: '', phone: '', email: '' });
     setErrors({ name: '', phone: '' });
     onClose();
   };
 
   return (
-    <Dialog open={isOpen} onClose={handleClose} title="إضافة عميل جديد" size="md">
+    <Dialog open={isOpen} onClose={handleClose} title="إضافة عميل جديد" size="md" dismissible={!isLoading}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Name */}
         <Input
@@ -89,8 +95,8 @@ export default function AddCustomerModal({ isOpen, onClose, onSubmit }: AddCusto
           onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
           error={errors.phone}
           className="font-numbers"
-          placeholder="09xxxxxxxx"
-          maxLength={10}
+          placeholder="09xxxxxxxx أو +963xxxxxxxxx"
+          maxLength={16}
         />
 
         {/* Email */}

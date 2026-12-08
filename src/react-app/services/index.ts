@@ -26,7 +26,7 @@ export { remindersService } from './reminders.service';
 export { categoriesService } from './categories.service';
 
 // Re-export types
-export type { PinLoginRequest, LoginResponse, MerchantProfile, UserProfile, OtpResponse, OtpVerifyResponse, AuthResponse } from './auth.service';
+export type { PinLoginRequest, LoginResponse, MerchantProfile, UserProfile, OtpResponse, OtpVerifyResponse, AuthResponse, UserSession, UserDevice, CurrentSessionInfo } from './auth.service';
 export type { TodayStats, SalesDataPoint, InvoiceStats, RecentTransaction } from './dashboard.service';
 export type { Customer, CreateCustomerDto, UpdateCustomerDto, CustomerTransaction } from './customers.service';
 export type { SalesReport, DailyReport, MonthlyReport, YearlyReport, TransactionExport } from './reports.service';

@@ -1,7 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
 import { paymentLinksService, PaymentLink, CreatePaymentLinkDto, toAbsoluteApiUrl, getErrorMessage } from '../services';
+import type { PaymentLinkExpiryType } from '../services/paymentLinks.service';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { Icon } from '@/react-app/components/ui/Icon';
 import Dialog from '@/react-app/components/ui/Dialog';
@@ -13,19 +16,23 @@ export default function PaymentLinks() {
   const [showQRModal, setShowQRModal] = useState<PaymentLink | null>(null);
   const [paymentLinks, setPaymentLinks] = useState<PaymentLink[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchPaymentLinks = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const response = await paymentLinksService.list({ limit: 100 });
       setPaymentLinks(response.data || []);
     } catch (error) {
       console.error('Failed to fetch payment links:', error);
-      showToast('error', getErrorMessage(error, 'فشل في تحميل روابط الدفع'));
+      // Error state (with retry) instead of the misleading "no payment links" empty state
+      setPaymentLinks([]);
+      setLoadError(getErrorMessage(error, 'فشل في تحميل روابط الدفع'));
     } finally {
       setIsLoading(false);
     }
-  }, [showToast]);
+  }, []);
 
   useEffect(() => {
     fetchPaymentLinks();
@@ -72,6 +79,16 @@ export default function PaymentLinks() {
       <div className="p-6">
         {isLoading ? (
           <SkeletonList />
+        ) : loadError ? (
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل روابط الدفع"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={fetchPaymentLinks}
+            />
+          </div>
         ) : (
         <>
         <div className="grid grid-cols-1 gap-4">
@@ -185,13 +202,21 @@ export default function PaymentLinks() {
   );
 }
 
+// خيارات صلاحية الرابط الجاهزة (expiresInHours = 24 / 168 / 720)
+const EXPIRY_PRESETS: { id: Exclude<PaymentLinkExpiryType, 'date'>; label: string; hint?: string }[] = [
+  { id: '24h', label: '24 ساعة', hint: 'الافتراضي' },
+  { id: '7d', label: '7 أيام' },
+  { id: '30d', label: '30 يوماً' },
+];
+
 function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const { showToast } = useToast();
   const [name, setName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerName, setCustomerName] = useState('');
   const [amountType, setAmountType] = useState<'fixed' | 'open'>('fixed');
   const [amount, setAmount] = useState('');
-  const [expiryType, setExpiryType] = useState<'unlimited' | 'date' | 'single'>('unlimited');
+  const [expiryType, setExpiryType] = useState<PaymentLinkExpiryType>('24h');
   const [expiryDate, setExpiryDate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -205,16 +230,23 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
       showToast('error', 'المبلغ يجب ألا يقل عن 0.01');
       return;
     }
+    // التاريخ المخصص يجب أن يكون غداً أو بعده (expiresInHours ≥ 1)
+    if (expiryType === 'date' && expiryDate <= new Date().toLocaleDateString('en-CA')) {
+      showToast('error', 'تاريخ الانتهاء يجب أن يكون في المستقبل');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const data: CreatePaymentLinkDto = {
         name,
         customerPhone,
+        customerName: customerName.trim() || undefined,
         amount: amountType === 'open' ? 'open' : parseFloat(amount),
         expiryType,
         expiresAt: expiryType === 'date' ? expiryDate : undefined
       };
       await paymentLinksService.create(data);
+      showToast('success', 'تم إنشاء رابط الدفع');
       onSuccess();
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إنشاء رابط الدفع'), 6000);
@@ -230,7 +262,7 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
           <Button
             fullWidth
             onClick={handleSubmit}
-            disabled={!name || !customerPhone || (amountType === 'fixed' && !amount) || isSubmitting}
+            disabled={!name || !customerPhone || (amountType === 'fixed' && !amount) || (expiryType === 'date' && !expiryDate) || isSubmitting}
             leftIcon={isSubmitting ? <Icon name="progress_activity" className="animate-spin" size={20} /> : undefined}
           >
             {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء الرابط'}
@@ -260,6 +292,17 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="مثال: +963911111111"
               className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-on-surface mb-2">اسم العميل (اختياري)</label>
+            <input
+              type="text"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="مثال: أحمد محمد"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
             />
           </div>
 
@@ -310,19 +353,21 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
           <div>
             <label className="block text-sm font-medium text-on-surface mb-2">صلاحية الرابط</label>
             <div className="space-y-2">
-              <label className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
-                <input
-                  type="radio"
-                  name="expiryType"
-                  checked={expiryType === 'unlimited'}
-                  onChange={() => setExpiryType('unlimited')}
-                  className="w-4 h-4 accent-primary"
-                />
-                <div className="flex-1">
-                  <p className="font-medium text-on-surface">سنة واحدة</p>
-                  <p className="text-sm text-on-surface-variant">الحد الأقصى للصلاحية بدون تاريخ محدد</p>
-                </div>
-              </label>
+              {EXPIRY_PRESETS.map((preset) => (
+                <label key={preset.id} className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
+                  <input
+                    type="radio"
+                    name="expiryType"
+                    checked={expiryType === preset.id}
+                    onChange={() => setExpiryType(preset.id)}
+                    className="w-4 h-4 accent-primary"
+                  />
+                  <div className="flex-1">
+                    <p className="font-medium text-on-surface">{preset.label}</p>
+                    {preset.hint && <p className="text-sm text-on-surface-variant">{preset.hint}</p>}
+                  </div>
+                </label>
+              ))}
 
               <label className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
                 <input
@@ -332,32 +377,20 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
                   onChange={() => setExpiryType('date')}
                   className="w-4 h-4 accent-primary"
                 />
-                <span className="font-medium text-on-surface">ينتهي بتاريخ</span>
+                <span className="font-medium text-on-surface">ينتهي بتاريخ محدد</span>
               </label>
 
               {expiryType === 'date' && (
                 <input
                   type="date"
-                  min={new Date().toLocaleDateString('en-CA')}
+                  min={(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })()}
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
                   className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
                 />
               )}
 
-              <label className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
-                <input
-                  type="radio"
-                  name="expiryType"
-                  checked={expiryType === 'single'}
-                  onChange={() => setExpiryType('single')}
-                  className="w-4 h-4 accent-primary"
-                />
-                <div className="flex-1">
-                  <p className="font-medium text-on-surface">استخدام واحد فقط</p>
-                  <p className="text-sm text-on-surface-variant">صالح لسنة واحدة أو حتى يتم الدفع</p>
-                </div>
-              </label>
+              <p className="text-sm text-on-surface-variant">الرابط يُغلق تلقائياً بعد الدفع</p>
             </div>
           </div>
         </div>
@@ -366,36 +399,78 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
 }
 
 function QRModal({ link, onClose }: { link: PaymentLink; onClose: () => void }) {
+  const { showToast } = useToast();
+  const qrWrapRef = useRef<HTMLDivElement>(null);
+  // نفس الرابط الذي يُنسخ بزر "نسخ الرابط"
+  const qrValue = link.url ? toAbsoluteApiUrl(link.url) : '';
+
+  // SVG → Image → Canvas → PNG (بدون مكتبات إضافية)
+  const handleDownload = () => {
+    const svg = qrWrapRef.current?.querySelector('svg');
+    if (!svg) return;
+    const svgUrl = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }),
+    );
+    const img = new Image();
+    img.onload = () => {
+      const size = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      URL.revokeObjectURL(svgUrl);
+      if (!ctx) {
+        showToast('error', 'تعذّر تحميل الصورة');
+        return;
+      }
+      ctx.fillStyle = '#ffffff'; // ds-allow: خلفية بيضاء ثابتة لصورة QR المُنزَّلة حتى تبقى قابلة للمسح
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, 0, 0, size, size);
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          showToast('error', 'تعذّر تحميل الصورة');
+          return;
+        }
+        // تنقية اسم الملف من الأحرف غير الصالحة
+        const safeName = link.name.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'payment-link';
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = `qr-${safeName}.png`;
+        a.click();
+        URL.revokeObjectURL(href);
+      }, 'image/png');
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(svgUrl);
+      showToast('error', 'تعذّر تحميل الصورة');
+    };
+    img.src = svgUrl;
+  };
+
   return (
     <Dialog open onClose={onClose} title={<>{link.name}</>} size="md" dismissible={false} className="text-center">
-      {/* data-qr-modal: scope for the QR download lookup below ("[data-qr-modal] canvas") */}
-      <div data-qr-modal>
-        {/* QR Code */}
-        <div className="bg-surface-container-lowest p-6 rounded-np-md mb-6 inline-block">
-          <div data-qr-placeholder className="w-64 h-64 bg-ink-surface rounded-np-md flex items-center justify-center">
-            <Icon name="qr_code" size={200} className="text-on-ink-surface" />
+      <div>
+        {/* QR Code: ألوان صريحة (أبيض/أسود) + quiet zone حتى يبقى قابلاً للمسح بغض النظر عن الثيم */}
+        {qrValue ? (
+          <div ref={qrWrapRef} className="rounded-np-md mb-6 inline-block overflow-hidden">
+            <QRCodeSVG
+              value={qrValue}
+              size={256}
+              bgColor="#ffffff" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+              fgColor="#000000" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+              marginSize={4}
+              title="رمز QR لرابط الدفع"
+            />
           </div>
-        </div>
+        ) : (
+          <p className="text-on-surface-variant mb-6">لا يتوفر رابط دفع لهذا السجل</p>
+        )}
 
         <p className="text-on-surface-variant mb-6">امسح الرمز للدفع</p>
 
         <div className="flex gap-3">
-          <Button variant="outline" fullWidth onClick={() => {
-            const canvas = document.querySelector('[data-qr-modal] canvas') as HTMLCanvasElement;
-            if (canvas) {
-              const url = canvas.toDataURL('image/png');
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `qr-${link.name}.png`;
-              a.click();
-            } else {
-              // Fallback: download the QR container as image
-              const el = document.querySelector('[data-qr-placeholder]') as HTMLElement;
-              if (el) {
-                window.print();
-              }
-            }
-          }}>
+          <Button variant="outline" fullWidth onClick={handleDownload} disabled={!qrValue}>
             تحميل QR
           </Button>
           <Button variant="outline" fullWidth onClick={() => window.print()}>

@@ -13,7 +13,7 @@ interface AddBranchModalProps {
     address: string;
     phone: string;
     manager: string;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchModalProps) {
@@ -29,6 +29,8 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
     address: '',
     phone: ''
   });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
 
@@ -66,26 +68,34 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
 
     if (!formData.phone.trim()) {
       newErrors.phone = 'رقم الهاتف مطلوب';
-    } else if (!/^09\d{8}$/.test(formData.phone)) {
-      newErrors.phone = 'رقم الهاتف يجب أن يبدأ بـ 09 ويتكون من 10 أرقام';
+    } else if (!/^\+?[0-9]{10,15}$/.test(formData.phone.trim())) {
+      // Matches backend CreateBranchDto: ^\+?[0-9]{10,15}$
+      newErrors.phone = 'رقم الهاتف يجب أن يتكون من 10 إلى 15 رقماً، ويمكن أن يبدأ بـ +';
     }
 
     setErrors(newErrors);
     return !newErrors.name && !newErrors.address && !newErrors.phone;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || !validateForm()) return;
 
-    if (validateForm()) {
-      onSubmit(formData);
+    setIsSubmitting(true);
+    try {
+      await onSubmit({ ...formData, phone: formData.phone.trim() });
       setFormData({ name: '', address: '', phone: '', manager: '' });
       setErrors({ name: '', address: '', phone: '' });
       onClose();
+    } catch {
+      // The parent already surfaced the backend error; keep the modal open with the input intact.
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleClose = () => {
+    if (isSubmitting) return;
     setFormData({ name: '', address: '', phone: '', manager: '' });
     setErrors({ name: '', address: '', phone: '' });
     onClose();
@@ -103,6 +113,7 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
       title="إضافة فرع جديد"
       description="أضف معلومات الفرع الجديد"
       size="lg"
+      dismissible={!isSubmitting}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -125,8 +136,8 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
             onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
             error={errors.phone}
             className="font-numbers"
-            placeholder="09xxxxxxxx"
-            maxLength={10}
+            placeholder="09xxxxxxxx أو +963xxxxxxxxx"
+            maxLength={16}
           />
         </div>
 
@@ -164,10 +175,10 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
 
         {/* Buttons */}
         <div className="flex gap-2 pt-4">
-          <Button type="button" variant="outline" onClick={handleClose} fullWidth>
+          <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting} fullWidth>
             إلغاء
           </Button>
-          <Button type="submit" fullWidth>
+          <Button type="submit" isLoading={isSubmitting} fullWidth>
             إضافة الفرع
           </Button>
         </div>

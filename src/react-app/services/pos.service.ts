@@ -7,7 +7,7 @@
  * ⚠️ ملاحظة: بعض الـ endpoints غير موجودة بالنواة وتم تعليمها
  */
 
-import { api, ApiResponse } from './api';
+import { api, ApiError, ApiResponse } from './api';
 
 // ============================================
 // Types
@@ -90,28 +90,20 @@ export const posService = {
    * ⚠️ ناقص بالنواة - نستخدم merchant/profile كبديل
    */
   async getConfig(): Promise<POSConfig> {
-    try {
-      const response = await api.get<ApiResponse<{
-        businessName: string;
-        businessNameAr?: string;
-        logoUrl?: string;
-      }>>('/merchant/profile');
+    const response = await api.get<ApiResponse<{
+      businessName: string;
+      businessNameAr?: string;
+      logoUrl?: string;
+    }>>('/merchant/profile');
 
-      if (response.success && response.data) {
-        return {
-          merchantName: response.data.businessNameAr || response.data.businessName,
-          merchantLogo: response.data.logoUrl,
-          defaultCurrency: 'SYP',
-        };
-      }
-    } catch {
-      // fallback
+    if (response.success && response.data) {
+      return {
+        merchantName: response.data.businessNameAr || response.data.businessName,
+        merchantLogo: response.data.logoUrl,
+        defaultCurrency: 'SYP',
+      };
     }
-
-    return {
-      merchantName: 'NavaPay',
-      defaultCurrency: 'SYP',
-    };
+    throw new Error(response.message || 'Failed to get POS config');
   },
 
   /**
@@ -146,7 +138,7 @@ export const posService = {
       };
     }
 
-    throw new Error('Failed to create payment session');
+    throw new Error(response.message || 'Failed to create payment session');
   },
 
   /**
@@ -175,14 +167,8 @@ export const posService = {
       };
     }
 
-    // fallback
-    return {
-      id: sessionId,
-      amount: 0,
-      status: 'pending',
-      expiresAt: new Date(Date.now() + 3600000).toISOString(),
-      createdAt: new Date().toISOString(),
-    };
+    // No fake "pending" session: callers (POS polling, CustomerDisplay) must see the failure
+    throw new Error(response.message || 'Failed to check session status');
   },
 
   /**
@@ -211,7 +197,7 @@ export const posService = {
   async cancelSession(sessionId: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/payments/sessions/${sessionId}`);
     if (!response.success) {
-      throw new Error('Failed to cancel session');
+      throw new Error(response.message || 'Failed to cancel session');
     }
   },
 
@@ -220,30 +206,25 @@ export const posService = {
    * نستخدم GET /api/v1/merchant/customers كبديل
    */
   async getRecentCustomers(limit?: number): Promise<RecentCustomer[]> {
-    try {
-      const response = await api.get<ApiResponse<Array<{
-        id: string;
-        name: string;
-        phone: string;
-        createdAt?: string;
-      }>>>('/merchant/customers', {
-        limit: limit || 5,
-        page: 1,
-      });
+    const response = await api.get<ApiResponse<Array<{
+      id: string;
+      name: string;
+      phone: string;
+      createdAt?: string;
+    }>>>('/merchant/customers', {
+      limit: limit || 5,
+      page: 1,
+    });
 
-      if (response.success && response.data) {
-        return response.data.map(c => ({
-          id: c.id,
-          name: c.name,
-          phone: c.phone,
-          lastTransactionAt: c.createdAt,
-        }));
-      }
-    } catch {
-      // fallback
+    if (response.success && response.data) {
+      return response.data.map(c => ({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        lastTransactionAt: c.createdAt,
+      }));
     }
-
-    return [];
+    throw new Error(response.message || 'Failed to get recent customers');
   },
 
   /**
@@ -272,7 +253,7 @@ export const posService = {
       };
     }
 
-    throw new Error('Failed to request refund');
+    throw new Error(response.message || 'Failed to request refund');
   },
 
   /**
@@ -285,33 +266,23 @@ export const posService = {
     totalRefunds: number;
     netSales: number;
   }> {
-    try {
-      const response = await api.get<ApiResponse<{
-        totalRevenue?: number;
-        totalSales?: number;
-        sales?: number | string; // Backend returns sales (number or string depending on the route)
-        totalTransactions?: number;
-        transactionsCount?: number;
-      }>>('/merchant/stats/today');
+    const response = await api.get<ApiResponse<{
+      totalRevenue?: number;
+      totalSales?: number;
+      sales?: number | string; // Backend returns sales (number or string depending on the route)
+      totalTransactions?: number;
+      transactionsCount?: number;
+    }>>('/merchant/stats/today');
 
-      if (response.success && response.data) {
-        return {
-          totalSales: Number(response.data.sales ?? response.data.totalRevenue ?? response.data.totalSales ?? 0),
-          totalTransactions: response.data.totalTransactions || response.data.transactionsCount || 0,
-          totalRefunds: 0, // النواة لا توفر هذا الحقل
-          netSales: Number(response.data.sales ?? response.data.totalRevenue ?? response.data.totalSales ?? 0),
-        };
-      }
-    } catch {
-      // fallback
+    if (response.success && response.data) {
+      return {
+        totalSales: Number(response.data.sales ?? response.data.totalRevenue ?? response.data.totalSales ?? 0),
+        totalTransactions: response.data.totalTransactions || response.data.transactionsCount || 0,
+        totalRefunds: 0, // النواة لا توفر هذا الحقل
+        netSales: Number(response.data.sales ?? response.data.totalRevenue ?? response.data.totalSales ?? 0),
+      };
     }
-
-    return {
-      totalSales: 0,
-      totalTransactions: 0,
-      totalRefunds: 0,
-      netSales: 0,
-    };
+    throw new Error(response.message || 'Failed to get today stats');
   },
 
   // ==========================================
@@ -325,13 +296,15 @@ export const posService = {
   async getCurrentShift(): Promise<POSShift | null> {
     try {
       const response = await api.get<ApiResponse<POSShift>>('/merchant/pos/shifts/current');
-      if (response.success && response.data) {
-        return response.data;
+      if (response.success) {
+        return response.data ?? null; // no open shift is not an error
       }
-    } catch {
-      // No current shift
+      throw new Error(response.message || 'Failed to get current shift');
+    } catch (error) {
+      // 404 = no current shift; every other failure is real and is thrown
+      if (error instanceof ApiError && error.statusCode === 404) return null;
+      throw error;
     }
-    return null;
   },
 
   /**
@@ -350,7 +323,7 @@ export const posService = {
       return response.data;
     }
 
-    throw new Error('Failed to open shift');
+    throw new Error(response.message || 'Failed to open shift');
   },
 
   /**
@@ -368,7 +341,7 @@ export const posService = {
       return response.data;
     }
 
-    throw new Error('Failed to close shift');
+    throw new Error(response.message || 'Failed to close shift');
   },
 
   /**
@@ -394,13 +367,7 @@ export const posService = {
       return response.data;
     }
 
-    return {
-      totalSales: 0,
-      totalRefunds: 0,
-      cashSales: 0,
-      digitalSales: 0,
-      transactionsCount: 0,
-    };
+    throw new Error(response.message || 'Failed to get shift summary');
   },
 };
 

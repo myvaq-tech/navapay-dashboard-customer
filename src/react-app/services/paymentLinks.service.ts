@@ -30,14 +30,31 @@ export interface PaymentLink {
   createdAt: string;
 }
 
+// صلاحية الرابط تُرسل كـ expiresInHours (≥1، الافتراضي بالنواة 24). الرابط فاتورة فيُغلق تلقائياً بعد الدفع
+export type PaymentLinkExpiryType = '24h' | '7d' | '30d' | 'date';
+
 export interface CreatePaymentLinkDto {
   name: string;
   customerPhone?: string;
+  customerName?: string;
   amount: number | 'open';
   description?: string;
-  expiryType?: 'unlimited' | 'date' | 'single';
-  expiresAt?: string;
+  expiryType?: PaymentLinkExpiryType;
+  expiresAt?: string; // YYYY-MM-DD، مطلوب عند expiryType = 'date'
 }
+
+const EXPIRY_PRESET_HOURS = { '24h': 24, '7d': 24 * 7, '30d': 24 * 30 } as const;
+
+// يحوّل خيار الصلاحية إلى expiresInHours صحيح ≥ 1
+const resolveExpiresInHours = (type: PaymentLinkExpiryType = '24h', expiresAt?: string): number => {
+  if (type !== 'date') return EXPIRY_PRESET_HOURS[type];
+  const end = expiresAt ? new Date(`${expiresAt}T23:59:59`).getTime() : NaN;
+  const hours = Math.ceil((end - Date.now()) / 3600000);
+  if (!Number.isFinite(hours) || hours < 1) {
+    throw new Error('تاريخ الانتهاء يجب أن يكون في المستقبل');
+  }
+  return hours;
+};
 
 export interface UpdatePaymentLinkDto {
   name?: string;
@@ -99,40 +116,30 @@ export const paymentLinksService = {
     limit?: number;
     status?: 'active' | 'disabled' | 'expired';
   }): Promise<PaginatedResponse<PaymentLink>> {
-    try {
-      const response = await api.get<ApiResponse<RawLinkInvoice[]> & {
-        pagination?: { page: number; total: number; totalPages: number };
-      }>('/merchant/invoices', {
-        page: params?.page || 1,
-        limit: params?.limit || 20,
-      });
+    const response = await api.get<ApiResponse<RawLinkInvoice[]> & {
+      pagination?: { page: number; total: number; totalPages: number };
+    }>('/merchant/invoices', {
+      page: params?.page || 1,
+      limit: params?.limit || 20,
+    });
 
-      if (response.success && response.data) {
-        const paymentLinks: PaymentLink[] = response.data
-          // Older rows without `type`: keep the previous token-based filter
-          .filter(inv => (inv.type ? inv.type === 'instant' : !!inv.paymentLinkToken))
-          .map(toPaymentLink)
-          .filter(link => !params?.status || link.status === params.status);
-
-        return {
-          success: true,
-          data: paymentLinks,
-          page: response.pagination?.page || params?.page || 1,
-          // Counts describe the filtered links on this page; totalPages still walks the underlying invoice pages
-          total: paymentLinks.length,
-          totalPages: response.pagination?.totalPages || 1,
-        };
-      }
-    } catch {
-      // fallback
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to load payment links');
     }
 
+    const paymentLinks: PaymentLink[] = response.data
+      // Older rows without `type`: keep the previous token-based filter
+      .filter(inv => (inv.type ? inv.type === 'instant' : !!inv.paymentLinkToken))
+      .map(toPaymentLink)
+      .filter(link => !params?.status || link.status === params.status);
+
     return {
-      success: false,
-      data: [],
-      page: 1,
-      total: 0,
-      totalPages: 0,
+      success: true,
+      data: paymentLinks,
+      page: response.pagination?.page || params?.page || 1,
+      // Counts describe the filtered links on this page; totalPages still walks the underlying invoice pages
+      total: paymentLinks.length,
+      totalPages: response.pagination?.totalPages || 1,
     };
   },
 
@@ -148,7 +155,7 @@ export const paymentLinksService = {
       return toPaymentLink(inv);
     }
 
-    throw new Error('Failed to get payment link');
+    throw new Error(response.message || 'Failed to get payment link');
   },
 
   /**
@@ -157,17 +164,15 @@ export const paymentLinksService = {
    */
   async create(data: CreatePaymentLinkDto): Promise<PaymentLink> {
     const response = await api.post<ApiResponse<{
-      invoice: any;
+      invoice: RawLinkInvoice;
       paymentUrl: string;
     }>>('/merchant/payment-links', {
       // Backend accepts only: amount (required), customerPhone (required), customerName, description, expiresInHours
       customerPhone: data.customerPhone,
+      customerName: data.customerName?.trim() || undefined,
       description: data.description || data.name,
       amount: data.amount === 'open' ? undefined : data.amount,
-      // Without an expiry date the link is valid for 1 year (the backend defaults to 24 hours when omitted)
-      expiresInHours: data.expiryType === 'date' && data.expiresAt
-        ? Math.max(1, Math.ceil((new Date(`${data.expiresAt}T23:59:59`).getTime() - Date.now()) / 3600000))
-        : 24 * 365,
+      expiresInHours: resolveExpiresInHours(data.expiryType, data.expiresAt),
     });
 
     if (response.success && response.data) {
@@ -180,12 +185,12 @@ export const paymentLinksService = {
         amount: data.amount,
         status: 'active',
         usageCount: 0,
-        paymentLinkToken: invoice.paymentLinkToken,
+        paymentLinkToken: invoice.paymentLinkToken ?? undefined,
         createdAt: invoice.createdAt || new Date().toISOString(),
       };
     }
 
-    throw new Error('Failed to create payment link');
+    throw new Error(response.message || 'Failed to create payment link');
   },
 
   /**
@@ -207,7 +212,7 @@ export const paymentLinksService = {
       return { ...link, name: data.name || link.name };
     }
 
-    throw new Error('Failed to update payment link');
+    throw new Error(response.message || 'Failed to update payment link');
   },
 
   /**
@@ -218,7 +223,7 @@ export const paymentLinksService = {
   async delete(id: string): Promise<void> {
     const response = await api.post<ApiResponse>(`/merchant/invoices/${id}/cancel`);
     if (!response.success) {
-      throw new Error('Failed to cancel payment link');
+      throw new Error(response.message || 'Failed to cancel payment link');
     }
   },
 

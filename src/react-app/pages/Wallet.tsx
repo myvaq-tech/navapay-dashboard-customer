@@ -5,6 +5,7 @@ import EmptyState from '@/react-app/components/EmptyState';
 import LoadingSpinner, { SkeletonList } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { useLoading } from '@/react-app/hooks/useLoading';
+import { useVisiblePolling } from '@/react-app/hooks/useVisiblePolling';
 import { walletService, Wallet as WalletType, WalletTransaction, BankAccount, getErrorMessage } from '@/react-app/services';
 import { Icon } from '@/react-app/components/ui/Icon';
 import Dialog from '@/react-app/components/ui/Dialog';
@@ -19,6 +20,11 @@ export default function Wallet() {
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
+  // A failed wallet request shows a full error state (never a fake 0 balance); the other two sections fail independently
+  const [walletError, setWalletError] = useState<string | null>(null);
+  const [transactionsError, setTransactionsError] = useState<string | null>(null);
+  const [accountsError, setAccountsError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -32,22 +38,50 @@ export default function Wallet() {
 
         if (walletData.status === 'fulfilled') {
           setWallet(walletData.value);
+          setWalletError(null);
+        } else {
+          setWalletError(getErrorMessage(walletData.reason, 'تعذّر تحميل رصيد المحفظة'));
         }
         if (transactionsData.status === 'fulfilled') {
           setTransactions(transactionsData.value.data || []);
+          setTransactionsError(null);
+        } else {
+          setTransactionsError(getErrorMessage(transactionsData.reason, 'تعذّر تحميل آخر الحركات'));
         }
         if (accountsData.status === 'fulfilled') {
           setBankAccounts(accountsData.value);
+          setAccountsError(null);
+        } else {
+          setAccountsError(getErrorMessage(accountsData.reason, 'تعذّر تحميل الحسابات البنكية'));
         }
-      } catch {
-        // Promise.allSettled never rejects, so this is unreachable
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [showToast]);
+  }, [reloadKey]);
+
+  // Background refresh (balance + recent 5 movements; bank accounts are not polled): no spinner, never wipes data, silent on failure.
+  // The wallet is always fetched first and its fresh id is used for the movements, so it also works when the initial load failed (wallet === null).
+  const pollWallet = async (isCurrent: () => boolean) => {
+    const fresh = await walletService.getWallet();
+    if (!fresh?.id) throw new Error('wallet id missing');
+    const [movements] = await Promise.allSettled([walletService.getTransactions(fresh.id, { limit: 5 })]);
+    if (!isCurrent()) return;
+    // Self-healing: a successful refresh clears an earlier initial-load error
+    setWallet(fresh);
+    setWalletError(null);
+    if (movements.status === 'rejected') throw movements.reason;
+    setTransactions(movements.value.data || []);
+    setTransactionsError(null);
+  };
+
+  const { showFailureNotice, lastUpdatedAt } = useVisiblePolling({
+    tick: pollWallet,
+    enabled: !isLoading,
+    resetKey: reloadKey,
+  });
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
@@ -65,6 +99,8 @@ export default function Wallet() {
     try {
       const newAccount = await walletService.addBankAccount(data);
       setBankAccounts([...bankAccounts, newAccount]);
+      // The list failed to load earlier: reload it so it is complete, not just the new account
+      if (accountsError) setReloadKey((k) => k + 1);
       setShowAddAccountModal(false);
       showToast('success', 'تم إضافة الحساب البنكي بنجاح');
     } catch (error) {
@@ -82,11 +118,11 @@ export default function Wallet() {
       await walletService.deposit({ amount, bankAccountId });
       showToast('success', `تم إنشاء طلب إيداع بقيمة ${formatCurrency(amount)}`);
       setShowDepositModal(false);
-      const walletData = await walletService.getWallet();
-      setWallet(walletData);
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إنشاء طلب الإيداع'), 6000);
+      return;
     }
+    await refreshWalletAfterRequest();
   };
 
   const handleWithdraw = async (amount: number, bankAccountId: string) => {
@@ -99,10 +135,19 @@ export default function Wallet() {
       await walletService.transferToBank({ amount, bankAccountId });
       showToast('success', `تم إنشاء طلب سحب بقيمة ${formatCurrency(amount)}`);
       setShowWithdrawModal(false);
-      const walletData = await walletService.getWallet();
-      setWallet(walletData);
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إنشاء طلب السحب'), 6000);
+      return;
+    }
+    await refreshWalletAfterRequest();
+  };
+
+  // The deposit/withdraw request already succeeded: a failed balance refresh must not be reported as a failed request
+  const refreshWalletAfterRequest = async () => {
+    try {
+      setWallet(await walletService.getWallet());
+    } catch (error) {
+      showToast('warning', getErrorMessage(error, 'تم تنفيذ الطلب لكن تعذّر تحديث الرصيد'), 6000);
     }
   };
 
@@ -110,6 +155,20 @@ export default function Wallet() {
     return (
       <div className="bg-surface-container-low p-4 md:p-6">
         <SkeletonList />
+      </div>
+    );
+  }
+
+  if (walletError) {
+    return (
+      <div className="bg-surface-container-low p-4 md:p-6">
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل المحفظة"
+          description={walletError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </div>
     );
   }
@@ -122,6 +181,18 @@ export default function Wallet() {
       <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6 animate-fadeIn">
         <h1 className="text-2xl md:text-3xl font-bold text-on-surface mb-1">المحفظة</h1>
         <p className="text-on-surface-variant text-sm">إدارة رصيدك وحساباتك البنكية</p>
+        {/* Auto-refresh keeps failing: subtle note only (no toast); the data on screen is the last good data */}
+        {showFailureNotice && (
+          <p className="mt-2 text-xs text-on-surface-variant">
+            تعذّر التحديث التلقائي
+            {lastUpdatedAt && (
+              <>
+                {' • آخر تحديث '}
+                <bdi className="font-numbers">{lastUpdatedAt.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</bdi>
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       <div className="p-4 md:p-6">
@@ -174,7 +245,15 @@ export default function Wallet() {
             </div>
 
             <div className="space-y-3">
-              {transactions.length === 0 ? (
+              {transactionsError ? (
+                <EmptyState
+                  icon="error"
+                  title="تعذّر تحميل الحركات"
+                  description={transactionsError}
+                  actionLabel="إعادة المحاولة"
+                  onAction={() => setReloadKey((k) => k + 1)}
+                />
+              ) : transactions.length === 0 ? (
                 <EmptyState
                   icon="wallet"
                   title="لا توجد حركات"
@@ -226,7 +305,15 @@ export default function Wallet() {
             </div>
 
             <div className="space-y-3">
-              {bankAccounts.length === 0 ? (
+              {accountsError ? (
+                <EmptyState
+                  icon="error"
+                  title="تعذّر تحميل الحسابات"
+                  description={accountsError}
+                  actionLabel="إعادة المحاولة"
+                  onAction={() => setReloadKey((k) => k + 1)}
+                />
+              ) : bankAccounts.length === 0 ? (
                 <EmptyState
                   icon="credit_card"
                   title="لا توجد حسابات"

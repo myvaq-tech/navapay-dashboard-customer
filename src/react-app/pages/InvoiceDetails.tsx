@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
+import { ApiError } from '@/react-app/services/api';
 import { invoicesService, Invoice, toAbsoluteApiUrl, getErrorMessage, MarkInvoicePaidDto } from '../services';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -26,6 +28,9 @@ export default function InvoiceDetails() {
   const [markPaidDate, setMarkPaidDate] = useState('');
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  // Failed load (message; null for a real 404) + retry trigger
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Load invoice
   useEffect(() => {
@@ -33,25 +38,43 @@ export default function InvoiceDetails() {
       if (!id) return;
 
       setIsLoading(true);
+      setLoadError(null);
       try {
         const data = await invoicesService.getById(id);
         setInvoice(data);
       } catch (error) {
         console.error('Failed to load invoice:', error);
-        showToast('error', getErrorMessage(error, 'فشل في تحميل الفاتورة'));
         setInvoice(null);
+        // "غير موجودة" only for a real 404; anything else is a load error with retry
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
+          setLoadError(getErrorMessage(error, 'فشل في تحميل الفاتورة'));
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     loadInvoice();
-  }, [id, showToast]);
+  }, [id, reloadKey]);
 
   if (isLoading) {
     return (
       <div className="bg-surface-container-low flex items-center justify-center">
         <SkeletonTable rows={5} />
+      </div>
+    );
+  }
+
+  if (!invoice && loadError) {
+    return (
+      <div className="bg-surface-container-low flex items-center justify-center">
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل الفاتورة"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </div>
     );
   }
@@ -126,8 +149,12 @@ export default function InvoiceDetails() {
   ];
 
   const handleCopyLink = () => {
-    const link = invoice.paymentLink ? toAbsoluteApiUrl(invoice.paymentLink) : `https://pay.navapay.com/invoice/${invoice.id}`;
-    navigator.clipboard.writeText(link);
+    // Only the real link (built from paymentLinkToken) is copied; the button is disabled when the invoice has none
+    if (!invoice.paymentLink) {
+      showToast('error', 'لا يوجد رابط دفع لهذه الفاتورة');
+      return;
+    }
+    navigator.clipboard.writeText(toAbsoluteApiUrl(invoice.paymentLink));
     showToast('success', 'تم نسخ رابط الدفع');
   };
 
@@ -475,6 +502,7 @@ export default function InvoiceDetails() {
                   variant="outline"
                   leftIcon={<Icon name="content_copy" size={20} />}
                   onClick={handleCopyLink}
+                  disabled={!invoice.paymentLink}
                 >
                   نسخ رابط الدفع
                 </Button>

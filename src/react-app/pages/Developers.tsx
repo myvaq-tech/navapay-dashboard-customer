@@ -1,11 +1,19 @@
 import { useState, useEffect } from 'react';
 
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { developersService, ApiKey, Webhook as WebhookType, ApiLog, CreateApiKeyDto, CreateWebhookDto, getErrorMessage, API_BASE_URL } from '../services';
+import { WEBHOOK_EVENT_TYPES } from '../services/developers.service';
 import { useToast } from '../contexts/ToastContext';
 import { Icon } from '@/react-app/components/ui/Icon';
 import Dialog from '@/react-app/components/ui/Dialog';
+
+interface DevelopersErrors {
+  keys?: string;
+  webhooks?: string;
+  logs?: string;
+}
 
 export default function Developers() {
   const { showToast } = useToast();
@@ -14,8 +22,13 @@ export default function Developers() {
   const [webhooks, setWebhooks] = useState<WebhookType[]>([]);
   const [apiLogs, setApiLogs] = useState<ApiLog[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Per-tab load failures (backend message, e.g. a 403 plan error) and the retry trigger
+  const [loadErrors, setLoadErrors] = useState<DevelopersErrors>({});
+  const [reloadKey, setReloadKey] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCreateWebhookModalOpen, setIsCreateWebhookModalOpen] = useState(false);
+  // Id of the webhook whose PATCH /merchant/webhooks/:id/toggle is in flight
+  const [togglingWebhookId, setTogglingWebhookId] = useState<string | null>(null);
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
   const [visibleSecrets, setVisibleSecrets] = useState<Set<string>>(new Set());
   const [_selectedLog, _setSelectedLog] = useState<ApiLog | null>(null);
@@ -31,29 +44,50 @@ export default function Developers() {
   useEffect(() => {
     const loadData = async () => {
       setIsLoading(true);
-      try {
-        const startOfToday = new Date();
-        startOfToday.setHours(0, 0, 0, 0);
-        const [keysData, webhooksData, logsData, todayLogs] = await Promise.all([
-          developersService.listApiKeys(),
-          developersService.listWebhooks(),
-          developersService.getApiLogs(),
-          developersService.getApiLogs({ from: startOfToday.toISOString(), to: new Date().toISOString(), limit: 1 })
-        ]);
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      // Each tab fails on its own (e.g. a 403 plan message on one endpoint must not hide the others)
+      const [keysResult, webhooksResult, logsResult, todayResult] = await Promise.allSettled([
+        developersService.listApiKeys(),
+        developersService.listWebhooks(),
+        developersService.getApiLogs(),
+        developersService.getApiLogs({ from: startOfToday.toISOString(), to: new Date().toISOString(), limit: 1 })
+      ]);
+      const errors: DevelopersErrors = {};
 
-        setApiKeys(keysData);
-        setWebhooks(webhooksData);
-        setApiLogs(logsData.data ?? []);
-        setTodayRequestsCount(todayLogs.success ? todayLogs.total : null);
-      } catch (error) {
-        console.error('Failed to load developer data:', error);
-      } finally {
-        setIsLoading(false);
+      if (keysResult.status === 'fulfilled') {
+        setApiKeys(keysResult.value);
+      } else {
+        console.error('Failed to load API keys:', keysResult.reason);
+        setApiKeys([]);
+        errors.keys = getErrorMessage(keysResult.reason, 'فشل في تحميل مفاتيح API');
       }
+      if (webhooksResult.status === 'fulfilled') {
+        setWebhooks(webhooksResult.value);
+      } else {
+        console.error('Failed to load webhooks:', webhooksResult.reason);
+        setWebhooks([]);
+        errors.webhooks = getErrorMessage(webhooksResult.reason, 'فشل في تحميل الـ Webhooks');
+      }
+      if (logsResult.status === 'fulfilled') {
+        setApiLogs(logsResult.value.data ?? []);
+      } else {
+        console.error('Failed to load API logs:', logsResult.reason);
+        setApiLogs([]);
+        errors.logs = getErrorMessage(logsResult.reason, 'فشل في تحميل سجل الطلبات');
+      }
+      if (todayResult.status === 'fulfilled') {
+        setTodayRequestsCount(todayResult.value.total);
+      } else {
+        console.error('Failed to load today requests count:', todayResult.reason);
+        setTodayRequestsCount(null);
+      }
+      setLoadErrors(errors);
+      setIsLoading(false);
     };
 
     loadData();
-  }, []);
+  }, [reloadKey]);
 
   // Create API Key
   const handleCreateApiKey = async (data: CreateApiKeyDto) => {
@@ -112,6 +146,24 @@ export default function Developers() {
     } catch (error) {
       console.error('Failed to delete webhook:', error);
       showToast('error', getErrorMessage(error, 'فشل في حذف الـ Webhook'), 6000);
+    }
+  };
+
+  // Enable / disable Webhook (PATCH /merchant/webhooks/:id/toggle with { isActive })
+  const handleToggleWebhook = async (webhook: WebhookType) => {
+    if (togglingWebhookId) return;
+    const nextActive = !webhook.isActive;
+    setTogglingWebhookId(webhook.id);
+    try {
+      const updated = await developersService.toggleWebhook(webhook.id, nextActive);
+      const isActive = typeof updated.isActive === 'boolean' ? updated.isActive : nextActive;
+      setWebhooks(prev => prev.map(w => (w.id === webhook.id ? { ...w, isActive } : w)));
+      showToast('success', isActive ? 'تم تفعيل الـ Webhook' : 'تم تعطيل الـ Webhook');
+    } catch (error) {
+      console.error('Failed to toggle webhook:', error);
+      showToast('error', getErrorMessage(error, nextActive ? 'فشل في تفعيل الـ Webhook' : 'فشل في تعطيل الـ Webhook'), 6000);
+    } finally {
+      setTogglingWebhookId(null);
     }
   };
 
@@ -191,9 +243,9 @@ export default function Developers() {
                 <p className="text-sm text-on-surface">مفاتيح API</p>
               </div>
               <p className="text-3xl font-bold text-primary font-numbers">
-                {apiKeys.filter(k => k.isActive).length}
+                {loadErrors.keys ? '—' : apiKeys.filter(k => k.isActive).length}
               </p>
-              <p className="text-xs text-on-surface-variant mt-1">نشط من أصل {apiKeys.length}</p>
+              <p className="text-xs text-on-surface-variant mt-1">نشط من أصل {loadErrors.keys ? '—' : apiKeys.length}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -202,9 +254,9 @@ export default function Developers() {
                 <p className="text-sm text-on-surface">Webhooks</p>
               </div>
               <p className="text-3xl font-bold text-success font-numbers">
-                {webhooks.filter(w => w.isActive).length}
+                {loadErrors.webhooks ? '—' : webhooks.filter(w => w.isActive).length}
               </p>
-              <p className="text-xs text-on-surface-variant mt-1">نشط من أصل {webhooks.length}</p>
+              <p className="text-xs text-on-surface-variant mt-1">نشط من أصل {loadErrors.webhooks ? '—' : webhooks.length}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
@@ -212,9 +264,11 @@ export default function Developers() {
                 <Icon name="show_chart" size={20} className="text-success" />
                 <p className="text-sm text-on-surface">الطلبات اليوم</p>
               </div>
-              <p className="text-3xl font-bold text-success font-numbers">{todayRequestsCount ?? apiLogs.length}</p>
+              <p className="text-3xl font-bold text-success font-numbers">{todayRequestsCount ?? '—'}</p>
               <p className="text-xs text-on-surface-variant mt-1">
-                {apiLogs.length > 0
+                {loadErrors.logs
+                  ? '—'
+                  : apiLogs.length > 0
                   ? `معدل النجاح ${Math.round((apiLogs.filter(l => l.statusCode >= 200 && l.statusCode < 300).length / apiLogs.length) * 100)}%`
                   : '-'}
               </p>
@@ -226,7 +280,9 @@ export default function Developers() {
                 <p className="text-sm text-on-surface">متوسط الاستجابة</p>
               </div>
               <p className="text-3xl font-bold text-pending font-numbers">
-                {apiLogs.length > 0
+                {loadErrors.logs
+                  ? '—'
+                  : apiLogs.length > 0
                   ? Math.round(apiLogs.reduce((sum, l) => sum + l.responseTimeMs, 0) / apiLogs.length)
                   : '-'}
               </p>
@@ -307,6 +363,14 @@ export default function Developers() {
 
                 {isLoading ? (
                   <SkeletonTable rows={5} />
+                ) : loadErrors.keys ? (
+                  <EmptyState
+                    icon="error"
+                    title="تعذّر تحميل مفاتيح API"
+                    description={loadErrors.keys}
+                    actionLabel="إعادة المحاولة"
+                    onAction={() => setReloadKey((k) => k + 1)}
+                  />
                 ) : apiKeys.length === 0 ? (
                   <div className="text-center py-16">
                     <Icon name="key" size={64} className="mx-auto text-outline mb-4" />
@@ -424,6 +488,14 @@ export default function Developers() {
 
                 {isLoading ? (
                   <SkeletonTable rows={5} />
+                ) : loadErrors.webhooks ? (
+                  <EmptyState
+                    icon="error"
+                    title="تعذّر تحميل الـ Webhooks"
+                    description={loadErrors.webhooks}
+                    actionLabel="إعادة المحاولة"
+                    onAction={() => setReloadKey((k) => k + 1)}
+                  />
                 ) : webhooks.length === 0 ? (
                   <div className="text-center py-16">
                     <Icon name="webhook" size={64} className="mx-auto text-outline mb-4" />
@@ -542,6 +614,14 @@ export default function Developers() {
                         </div>
 
                         <div className="flex flex-col gap-2">
+                          <Button
+                            variant="outline"
+                            onClick={() => handleToggleWebhook(webhook)}
+                            isLoading={togglingWebhookId === webhook.id}
+                            disabled={togglingWebhookId === webhook.id}
+                          >
+                            {webhook.isActive ? 'تعطيل' : 'تفعيل'}
+                          </Button>
                           <button
                             onClick={() => handleDeleteWebhook(webhook.id)}
                             className="p-2 hover:bg-error-container text-error rounded-full transition-colors"
@@ -569,6 +649,14 @@ export default function Developers() {
 
                 {isLoading ? (
                   <SkeletonTable rows={8} />
+                ) : loadErrors.logs ? (
+                  <EmptyState
+                    icon="error"
+                    title="تعذّر تحميل سجل الطلبات"
+                    description={loadErrors.logs}
+                    actionLabel="إعادة المحاولة"
+                    onAction={() => setReloadKey((k) => k + 1)}
+                  />
                 ) : apiLogs.length === 0 ? (
                   <div className="text-center py-16">
                     <Icon name="show_chart" size={64} className="mx-auto text-outline mb-4" />
@@ -883,26 +971,8 @@ function CreateWebhookModal({ onClose, onCreate }: { onClose: () => void; onCrea
   const { showToast } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const availableEvents = [
-    'payment.completed',
-    'payment.failed',
-    'payment.refunded',
-    'invoice.created',
-    'invoice.paid',
-    'invoice.overdue',
-    'transfer.completed',
-    'transfer.failed',
-    'refund.completed',
-    'payment.cancelled',
-    // Backend-supported events (WebhookEventType)
-    'payment.created',
-    'payment.expired',
-    'refund.created',
-    'refund.failed',
-    'checkout.session.created',
-    'checkout.session.completed',
-    'checkout.session.expired'
-  ];
+  // Only backend-supported events (WebhookEventType)
+  const availableEvents: readonly string[] = WEBHOOK_EVENT_TYPES;
 
   const toggleEvent = (event: string) => {
     setSelectedEvents(prev =>

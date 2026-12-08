@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { reportsService, YearlyReport as YearlyReportData, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
@@ -14,6 +15,8 @@ export default function YearlyReport() {
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [reportData, setReportData] = useState<YearlyReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   // Previous year's report: growth rate, Q1-vs-last-Q4 growth and the year comparison chart
   const [previousData, setPreviousData] = useState<YearlyReportData | null>(null);
   const { showToast } = useToast();
@@ -37,21 +40,30 @@ export default function YearlyReport() {
     const fetchReport = async () => {
       setIsLoading(true);
       try {
-        const [data, prev] = await Promise.all([
+        const [dataResult, prevResult] = await Promise.allSettled([
           reportsService.getYearlyReport(selectedYear),
           reportsService.getYearlyReport(selectedYear - 1),
         ]);
-        setReportData(data);
-        setPreviousData(prev);
-      } catch (error) {
-        console.error('Failed to fetch yearly report:', error);
+
+        if (dataResult.status === 'fulfilled') {
+          setReportData(dataResult.value);
+          setLoadError(null);
+        } else {
+          // The main report failed: error state (the previous year's numbers must not stay on screen)
+          console.error('Failed to fetch yearly report:', dataResult.reason);
+          setReportData(null);
+          setLoadError(getErrorMessage(dataResult.reason, 'تعذّر تحميل التقرير السنوي'));
+        }
+
+        // Secondary request (growth and comparison only): when it fails those show "—" / are omitted, the report still shows
+        setPreviousData(prevResult.status === 'fulfilled' ? prevResult.value : null);
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchReport();
-  }, [selectedYear]);
+  }, [selectedYear, reloadKey]);
 
   const goToPreviousYear = () => {
     setSelectedYear(prev => prev - 1);
@@ -70,7 +82,8 @@ export default function YearlyReport() {
     averageTransaction: reportData?.totalTransactions ? (reportData?.totalSales || 0) / reportData.totalTransactions : 0,
     averageMonthly: reportData?.averageMonthly || 0,
     // Growth vs the previous year (the backend yearly report has no growth field)
-    growthRate: previousData ? percentChange(reportData?.totalSales || 0, previousData.totalSales || 0) : reportData?.growthRate || 0,
+    // null when last year's report failed to load: shown as "—" instead of a fake 0%
+    growthRate: previousData ? percentChange(reportData?.totalSales || 0, previousData.totalSales || 0) : null as number | null,
     bestMonth: reportData?.bestMonth?.month || '',
     bestMonthSales: reportData?.bestMonth?.amount || 0
   };
@@ -88,7 +101,7 @@ export default function YearlyReport() {
     .slice(0, 5);
 
   // Quarterly data - derived from monthly breakdown
-  const quarterlyData: Array<{ quarter: string; sales: number; transactions: number; growth: number }> = (() => {
+  const quarterlyData: Array<{ quarter: string; sales: number; transactions: number; growth: number | null }> = (() => {
     const quarters = ['الربع الأول', 'الربع الثاني', 'الربع الثالث', 'الربع الرابع'];
     const quarterSales = (breakdown: Array<{ amount: number }> | undefined, qi: number) =>
       (breakdown || []).slice(qi * 3, qi * 3 + 3).reduce((sum, m) => sum + m.amount, 0);
@@ -98,7 +111,8 @@ export default function YearlyReport() {
       const transactions = qMonths.reduce((sum, m) => sum + m.transactions, 0);
       // Growth vs the previous quarter (Q1 vs last year's Q4)
       const previousSales = qi === 0 ? quarterSales(previousData?.monthlyBreakdown, 3) : quarterSales(reportData?.monthlyBreakdown, qi - 1);
-      return { quarter, sales, transactions, growth: percentChange(sales, previousSales) };
+      // Q1 is compared with last year's Q4: unknown (null → "—") when last year's report failed to load
+      return { quarter, sales, transactions, growth: qi === 0 && !previousData ? null : percentChange(sales, previousSales) };
     });
   })();
 
@@ -166,6 +180,14 @@ export default function YearlyReport() {
 
         {isLoading ? (
           <SkeletonDashboard />
+        ) : loadError ? (
+          <EmptyState
+            icon="error"
+            title="تعذّر تحميل التقرير السنوي"
+            description={loadError}
+            actionLabel="إعادة المحاولة"
+            onAction={() => setReloadKey((k) => k + 1)}
+          />
         ) : (
           <>
         {/* Key Metrics */}
@@ -175,7 +197,7 @@ export default function YearlyReport() {
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(yearlyStats.totalSales)}</p>
             <div className="flex items-center gap-1 text-sm">
               <Icon name="trending_up" size={16} />
-              <span>{LRM}{yearlyStats.growthRate >= 0 ? '+' : ''}{yearlyStats.growthRate}% عن العام الماضي</span>
+              <span>{yearlyStats.growthRate === null ? '— عن العام الماضي' : <>{LRM}{yearlyStats.growthRate >= 0 ? '+' : ''}{yearlyStats.growthRate}% عن العام الماضي</>}</span>
             </div>
           </div>
 
@@ -240,10 +262,10 @@ export default function YearlyReport() {
                   <div className="flex items-center justify-between mb-2">
                     <span className="font-bold text-on-surface">{quarter.quarter}</span>
                     <div className={`flex items-center gap-1 px-2 py-1 rounded-np-md ${
-                      quarter.growth > 25 ? 'bg-success-container text-success' : 'bg-surface-container-high text-on-surface'
+                      quarter.growth !== null && quarter.growth > 25 ? 'bg-success-container text-success' : 'bg-surface-container-high text-on-surface'
                     }`}>
                       <Icon name="trending_up" size={14} />
-                      <span className="text-xs font-bold">{LRM}{quarter.growth >= 0 ? '+' : ''}{quarter.growth}%</span>
+                      <span className="text-xs font-bold">{quarter.growth === null ? '—' : <>{LRM}{quarter.growth >= 0 ? '+' : ''}{quarter.growth}%</>}</span>
                     </div>
                   </div>
                   <p className="text-2xl font-bold text-on-surface font-numbers mb-1">
@@ -304,7 +326,7 @@ export default function YearlyReport() {
             <div className="p-4 bg-surface-container-low rounded-np-md">
               <p className="text-sm text-on-surface-variant mb-2">معدل النمو السنوي</p>
               <p className="text-3xl font-bold text-on-surface font-numbers mb-2">
-                {yearlyStats.growthRate}%
+                {yearlyStats.growthRate === null ? '—' : `${yearlyStats.growthRate}%`}
               </p>
               <div className="flex items-center gap-1">
                 <Icon name="trending_up" size={16} className="text-success" />

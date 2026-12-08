@@ -1,10 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 import { useSearchParams } from 'react-router';
 import Button from '@/react-app/components/Button';
+import Dialog from '@/react-app/components/ui/Dialog';
+import { StatusBadge } from '@/react-app/components/ui/Badge';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { getErrorMessage } from '../services';
+import { ApiError, authService, getErrorMessage } from '../services';
+import type { CurrentSessionInfo, UserDevice, UserSession } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 
 type Tab = 'profile' | 'store' | 'security' | 'notifications' | 'billing' | 'receipt';
@@ -420,22 +423,411 @@ function StoreSettings() {
   );
 }
 
+// ============================================
+// Security tab
+// ============================================
+
+const PIN_PATTERN = /^\d{4,6}$/;
+const OTP_PATTERN = /^\d{4,8}$/;
+const DIGITS_ONLY = /\D/g;
+
+const securityInputClass =
+  'w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers';
+
+function formatSecurityDate(value?: string): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('ar-SY-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function deviceIconName(type?: string): 'desktop_windows' | 'mobile' {
+  const t = (type || '').toLowerCase();
+  return t === 'web' || t === 'desktop' || t === 'browser' ? 'desktop_windows' : 'mobile';
+}
+
+/** Confirmation dialog for destructive security actions */
+function SecurityConfirmDialog({
+  open,
+  title,
+  description,
+  confirmLabel,
+  isBusy,
+  onConfirm,
+  onClose,
+}: {
+  open: boolean;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  isBusy: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={title}
+      size="sm"
+      hideClose={isBusy}
+      dismissible={!isBusy}
+      footer={
+        <>
+          <Button variant="outline" className="flex-1" onClick={onClose} disabled={isBusy}>
+            إلغاء
+          </Button>
+          <Button variant="danger" className="flex-1" onClick={onConfirm} isLoading={isBusy}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <p className="type-body-medium text-on-surface-variant">{description}</p>
+    </Dialog>
+  );
+}
+
+/** Two-step PIN change: request OTP, then confirm with OTP + current PIN + new PIN */
+function ChangePinDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { showToast } = useToast();
+  const [step, setStep] = useState<1 | 2>(1);
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [form, setForm] = useState({ otp: '', currentPin: '', newPin: '', confirmNewPin: '' });
+
+  useEffect(() => {
+    if (!open) return;
+    setStep(1);
+    setIsBusy(false);
+    setError(null);
+    setNotice(null);
+    setForm({ otp: '', currentPin: '', newPin: '', confirmNewPin: '' });
+  }, [open]);
+
+  const setField = (key: keyof typeof form, value: string) => {
+    setForm((prev) => ({ ...prev, [key]: value.replace(DIGITS_ONLY, '') }));
+  };
+
+  const requestOtp = async () => {
+    setIsBusy(true);
+    setError(null);
+    try {
+      await authService.requestPinChangeOtp();
+      setForm({ otp: '', currentPin: '', newPin: '', confirmNewPin: '' });
+      setNotice(null);
+      setStep(2);
+      showToast('success', 'تم إرسال رمز التحقق');
+    } catch (err) {
+      setError(getErrorMessage(err, 'فشل في إرسال رمز التحقق'));
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const validate = (): string | null => {
+    if (!OTP_PATTERN.test(form.otp)) return 'رمز التحقق يجب أن يتكون من 4 إلى 8 أرقام';
+    if (!PIN_PATTERN.test(form.currentPin)) return 'الرمز السري الحالي يجب أن يتكون من 4 إلى 6 أرقام';
+    if (!PIN_PATTERN.test(form.newPin)) return 'الرمز السري الجديد يجب أن يتكون من 4 إلى 6 أرقام';
+    if (form.newPin !== form.confirmNewPin) return 'الرمز السري الجديد وتأكيده غير متطابقين';
+    if (form.newPin === form.currentPin) return 'الرمز السري الجديد يجب أن يختلف عن الحالي';
+    return null;
+  };
+
+  const confirmChange = async () => {
+    const problem = validate();
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setIsBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await authService.changePinWithOtp(form.otp, form.currentPin, form.newPin, form.confirmNewPin);
+      showToast('success', 'تم تغيير الرمز السري بنجاح');
+      onClose();
+    } catch (err) {
+      setError(getErrorMessage(err, 'فشل في تغيير الرمز السري'));
+      if (err instanceof ApiError && err.statusCode === 401) {
+        // The backend invalidates the OTP when the current PIN is wrong: a new code is required
+        setForm({ otp: '', currentPin: '', newPin: '', confirmNewPin: '' });
+        setNotice('تم إبطال رمز التحقق. اطلب رمزاً جديداً ثم أعد المحاولة.');
+      }
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="تغيير الرمز السري"
+      description={step === 1 ? 'سنرسل رمز تحقق لتأكيد العملية' : 'أدخل رمز التحقق والرمز السري الحالي والجديد'}
+      size="md"
+      hideClose={isBusy}
+      dismissible={!isBusy}
+      footer={
+        step === 1 ? (
+          <>
+            <Button variant="outline" className="flex-1" onClick={onClose} disabled={isBusy}>
+              إلغاء
+            </Button>
+            <Button className="flex-1" onClick={requestOtp} isLoading={isBusy}>
+              إرسال رمز التحقق
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button variant="outline" className="flex-1" onClick={onClose} disabled={isBusy}>
+              إلغاء
+            </Button>
+            <Button className="flex-1" onClick={confirmChange} isLoading={isBusy}>
+              تغيير الرمز
+            </Button>
+          </>
+        )
+      }
+    >
+      <div className="space-y-4">
+        {step === 1 ? (
+          <p className="type-body-medium text-on-surface-variant">
+            لتغيير الرمز السري سيتم إرسال رمز تحقق إلى حسابك، ثم ستحتاج لإدخاله مع الرمز السري الحالي.
+          </p>
+        ) : (
+          <>
+            <div>
+              <label htmlFor="pin-otp" className="mb-2 block type-body-small text-on-surface">رمز التحقق</label>
+              <input
+                id="pin-otp"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={8}
+                value={form.otp}
+                onChange={(e) => setField('otp', e.target.value)}
+                disabled={isBusy}
+                className={securityInputClass}
+              />
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={requestOtp}
+                  disabled={isBusy}
+                  className="type-body-small text-on-surface underline disabled:opacity-50"
+                >
+                  إعادة إرسال رمز التحقق
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep(1);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  disabled={isBusy}
+                  className="type-body-small text-on-surface-variant underline disabled:opacity-50"
+                >
+                  رجوع
+                </button>
+              </div>
+            </div>
+            <div>
+              <label htmlFor="pin-current" className="mb-2 block type-body-small text-on-surface">الرمز السري الحالي</label>
+              <input
+                id="pin-current"
+                type="password"
+                inputMode="numeric"
+                autoComplete="current-password"
+                maxLength={6}
+                value={form.currentPin}
+                onChange={(e) => setField('currentPin', e.target.value)}
+                disabled={isBusy}
+                className={securityInputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="pin-new" className="mb-2 block type-body-small text-on-surface">الرمز السري الجديد</label>
+              <input
+                id="pin-new"
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={6}
+                value={form.newPin}
+                onChange={(e) => setField('newPin', e.target.value)}
+                disabled={isBusy}
+                className={securityInputClass}
+              />
+              <p className="mt-1 type-body-small text-on-surface-variant">من 4 إلى 6 أرقام</p>
+            </div>
+            <div>
+              <label htmlFor="pin-confirm" className="mb-2 block type-body-small text-on-surface">تأكيد الرمز السري الجديد</label>
+              <input
+                id="pin-confirm"
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                maxLength={6}
+                value={form.confirmNewPin}
+                onChange={(e) => setField('confirmNewPin', e.target.value)}
+                disabled={isBusy}
+                className={securityInputClass}
+              />
+            </div>
+          </>
+        )}
+
+        {notice && <p className="type-body-small text-on-surface-variant">{notice}</p>}
+        {error && (
+          <p role="alert" className="type-body-small text-error">
+            {error}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
+function SecurityListState({
+  isLoading,
+  error,
+  isEmpty,
+  emptyText,
+  onRetry,
+}: {
+  isLoading: boolean;
+  error: string | null;
+  isEmpty: boolean;
+  emptyText: string;
+  onRetry: () => void;
+}) {
+  if (isLoading) {
+    return (
+      <div className="flex items-center gap-2 py-3 text-sm text-on-surface-variant">
+        <Icon name="progress_activity" size={20} className="animate-spin" />
+        جاري التحميل...
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 py-2">
+        <p className="text-sm text-error">{error}</p>
+        <Button variant="outline" size="sm" leftIcon={<Icon name="refresh" size={16} />} onClick={onRetry}>
+          إعادة المحاولة
+        </Button>
+      </div>
+    );
+  }
+  if (isEmpty) {
+    return <p className="py-2 text-sm text-on-surface-variant">{emptyText}</p>;
+  }
+  return null;
+}
+
 function SecuritySettings() {
   const { showToast } = useToast();
+
+  const [currentSession, setCurrentSession] = useState<CurrentSessionInfo | null>(null);
+
+  const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+
+  const [devices, setDevices] = useState<UserDevice[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(true);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
+
+  const [showPinDialog, setShowPinDialog] = useState(false);
+  const [showEndAllDialog, setShowEndAllDialog] = useState(false);
   const [isEndingSessions, setIsEndingSessions] = useState(false);
+  const [sessionToRevoke, setSessionToRevoke] = useState<UserSession | null>(null);
+  const [isRevoking, setIsRevoking] = useState(false);
+  const [deviceToRemove, setDeviceToRemove] = useState<UserDevice | null>(null);
+  const [isRemovingDevice, setIsRemovingDevice] = useState(false);
+
+  const loadSessions = useCallback(async () => {
+    setSessionsLoading(true);
+    setSessionsError(null);
+    try {
+      const [list, current] = await Promise.all([authService.getSessions(), authService.getCurrentSession()]);
+      setSessions(list);
+      setCurrentSession(current);
+    } catch (error) {
+      setSessionsError(getErrorMessage(error, 'تعذّر تحميل الجلسات النشطة'));
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
+
+  const loadDevices = useCallback(async () => {
+    setDevicesLoading(true);
+    setDevicesError(null);
+    try {
+      const [list, current] = await Promise.all([authService.getDevices(), authService.getCurrentSession()]);
+      setDevices(list);
+      setCurrentSession(current);
+    } catch (error) {
+      setDevicesError(getErrorMessage(error, 'تعذّر تحميل الأجهزة المرتبطة'));
+    } finally {
+      setDevicesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSessions();
+    void loadDevices();
+  }, [loadSessions, loadDevices]);
 
   const handleEndAllSessions = async () => {
     setIsEndingSessions(true);
     try {
-      const { authService } = await import('../services/auth.service');
       const result = await authService.logoutAll();
       showToast('success', `تم إنهاء ${result.terminatedSessions} جلسة`);
-      // Redirect to login since all sessions are terminated
+      // All sessions are terminated (tokens already cleared): go to login
       window.location.href = import.meta.env.BASE_URL + 'login';
-    } catch {
-      showToast('error', 'فشل في إنهاء الجلسات');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنهاء الجلسات'), 6000);
+      setShowEndAllDialog(false);
     } finally {
       setIsEndingSessions(false);
+    }
+  };
+
+  const handleRevokeSession = async () => {
+    if (!sessionToRevoke) return;
+    setIsRevoking(true);
+    try {
+      await authService.revokeSession(sessionToRevoke.sessionId);
+      showToast('success', 'تم إنهاء الجلسة');
+      setSessionToRevoke(null);
+      await loadSessions();
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنهاء الجلسة'), 6000);
+      setSessionToRevoke(null);
+    } finally {
+      setIsRevoking(false);
+    }
+  };
+
+  const handleRemoveDevice = async () => {
+    if (!deviceToRemove) return;
+    setIsRemovingDevice(true);
+    try {
+      // The backend expects the device id string (not the row id)
+      await authService.removeDevice(deviceToRemove.deviceId);
+      showToast('success', 'تمت إزالة الجهاز');
+      setDeviceToRemove(null);
+      // Removing a device also ends its session: refresh both lists
+      await Promise.all([loadDevices(), loadSessions()]);
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إزالة الجهاز'), 6000);
+      setDeviceToRemove(null);
+    } finally {
+      setIsRemovingDevice(false);
     }
   };
 
@@ -454,7 +846,7 @@ function SecuritySettings() {
               <h3 className="font-bold text-on-surface mb-1">الرمز السري (PIN)</h3>
               <p className="text-sm text-on-surface-variant">رمز التحقق لتأكيد العمليات المالية</p>
             </div>
-            <Button variant="outline" size="sm" leftIcon={<Icon name="lock" size={16} />} onClick={() => showToast('info', 'استخدم التطبيق لتغيير الرمز السري')}>
+            <Button variant="outline" size="sm" leftIcon={<Icon name="lock" size={16} />} onClick={() => setShowPinDialog(true)}>
               تغيير
             </Button>
           </div>
@@ -470,22 +862,171 @@ function SecuritySettings() {
 
         {/* Active Sessions */}
         <div className="p-4 bg-surface-container-low rounded-np-md">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center justify-between gap-2 mb-3">
             <h3 className="font-bold text-on-surface">الجلسات النشطة</h3>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<Icon name="refresh" size={16} />}
+                onClick={() => void loadSessions()}
+                disabled={sessionsLoading}
+              >
+                تحديث
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowEndAllDialog(true)}
+                disabled={isEndingSessions}
+              >
+                {isEndingSessions ? 'جاري الإنهاء...' : 'إنهاء الكل'}
+              </Button>
+            </div>
+          </div>
+          <p className="text-sm text-on-surface-variant mb-3">
+            سيتم تسجيل خروجك من جميع الأجهزة
+          </p>
+
+          <SecurityListState
+            isLoading={sessionsLoading}
+            error={sessionsError}
+            isEmpty={sessions.length === 0}
+            emptyText="لا توجد جلسات نشطة"
+            onRetry={() => void loadSessions()}
+          />
+
+          {!sessionsLoading && !sessionsError && sessions.length > 0 && (
+            <ul className="divide-y divide-outline-variant">
+              {sessions.map((session) => {
+                const isCurrent = session.sessionId === currentSession?.sessionId;
+                return (
+                  <li key={session.sessionId} className="flex items-center justify-between gap-3 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Icon name={deviceIconName(session.deviceType)} size={24} className="shrink-0 text-on-surface-variant" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium text-on-surface">{session.deviceName || 'جهاز غير معروف'}</p>
+                          {isCurrent && <StatusBadge status="success">الجلسة الحالية</StatusBadge>}
+                        </div>
+                        <p className="text-xs text-on-surface-variant">
+                          عنوان IP: <bdi className="font-numbers">{session.ipAddress || '—'}</bdi>
+                          {' • '}
+                          آخر نشاط: <bdi className="font-numbers">{formatSecurityDate(session.lastActiveAt)}</bdi>
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={isCurrent || !currentSession}
+                      onClick={() => setSessionToRevoke(session)}
+                    >
+                      إنهاء
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* Linked Devices */}
+        <div className="p-4 bg-surface-container-low rounded-np-md">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h3 className="font-bold text-on-surface">الأجهزة المرتبطة</h3>
             <Button
               variant="outline"
               size="sm"
-              onClick={handleEndAllSessions}
-              disabled={isEndingSessions}
+              leftIcon={<Icon name="refresh" size={16} />}
+              onClick={() => void loadDevices()}
+              disabled={devicesLoading}
             >
-              {isEndingSessions ? 'جاري الإنهاء...' : 'إنهاء الكل'}
+              تحديث
             </Button>
           </div>
-          <p className="text-sm text-on-surface-variant">
-            سيتم تسجيل خروجك من جميع الأجهزة
-          </p>
+
+          <SecurityListState
+            isLoading={devicesLoading}
+            error={devicesError}
+            isEmpty={devices.length === 0}
+            emptyText="لا توجد أجهزة مرتبطة"
+            onRetry={() => void loadDevices()}
+          />
+
+          {!devicesLoading && !devicesError && devices.length > 0 && (
+            <ul className="divide-y divide-outline-variant">
+              {devices.map((device) => {
+                const isCurrent = device.deviceId === currentSession?.deviceId;
+                return (
+                  <li key={device.id} className="flex items-center justify-between gap-3 py-3">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <Icon
+                        name={device.deviceId.startsWith('web') ? 'desktop_windows' : 'mobile'}
+                        size={24}
+                        className="shrink-0 text-on-surface-variant"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium text-on-surface">{device.deviceName || 'جهاز غير معروف'}</p>
+                          {isCurrent && <StatusBadge status="success">الجهاز الحالي</StatusBadge>}
+                          {device.isPrimary && <StatusBadge status="info">أساسي</StatusBadge>}
+                        </div>
+                        <p className="text-xs text-on-surface-variant">
+                          {[device.osVersion, device.appVersion].filter(Boolean).join(' • ') || '—'}
+                          {' • '}
+                          آخر استخدام: <bdi className="font-numbers">{formatSecurityDate(device.lastUsedAt)}</bdi>
+                        </p>
+                      </div>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      leftIcon={<Icon name="delete" size={16} />}
+                      disabled={isCurrent || !currentSession}
+                      onClick={() => setDeviceToRemove(device)}
+                    >
+                      إزالة
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
       </div>
+
+      <ChangePinDialog open={showPinDialog} onClose={() => setShowPinDialog(false)} />
+
+      <SecurityConfirmDialog
+        open={showEndAllDialog}
+        title="إنهاء جميع الجلسات"
+        description="سيتم تسجيل خروجك من جميع الأجهزة بما فيها هذا الجهاز، وستحتاج لتسجيل الدخول من جديد."
+        confirmLabel="إنهاء الكل"
+        isBusy={isEndingSessions}
+        onConfirm={() => void handleEndAllSessions()}
+        onClose={() => setShowEndAllDialog(false)}
+      />
+
+      <SecurityConfirmDialog
+        open={sessionToRevoke !== null}
+        title="إنهاء الجلسة"
+        description={`سيتم تسجيل الخروج من الجهاز "${sessionToRevoke?.deviceName || 'غير معروف'}".`}
+        confirmLabel="إنهاء الجلسة"
+        isBusy={isRevoking}
+        onConfirm={() => void handleRevokeSession()}
+        onClose={() => setSessionToRevoke(null)}
+      />
+
+      <SecurityConfirmDialog
+        open={deviceToRemove !== null}
+        title="إزالة الجهاز"
+        description={`سيتم إزالة الجهاز "${deviceToRemove?.deviceName || 'غير معروف'}" وإنهاء جلسته.`}
+        confirmLabel="إزالة الجهاز"
+        isBusy={isRemovingDevice}
+        onConfirm={() => void handleRemoveDevice()}
+        onClose={() => setDeviceToRemove(null)}
+      />
     </div>
   );
 }
@@ -634,8 +1175,9 @@ function BillingSettings() {
                 </p>
               </div>
               <div className="text-end">
-                <p className="text-3xl font-bold text-primary font-numbers">$99</p>
-                <p className="text-sm text-on-surface-variant">شهرياً</p>
+                {/* No billing backend yet (merchant-plans has no controller): no invented price */}
+                <p className="text-lg font-bold text-on-surface-variant">غير متاح حالياً</p>
+                <p className="text-sm text-on-surface-variant">سعر الاشتراك</p>
               </div>
             </div>
 
@@ -646,7 +1188,7 @@ function BillingSettings() {
             ) : (
               <div className="bg-surface-container-lowest/80 rounded-np-md p-4">
                 <p className="text-sm text-on-surface-variant mb-2">
-                  تاريخ التجديد التالي: <span className="font-bold text-on-surface">1 فبراير 2026</span>
+                  تاريخ التجديد التالي: <span className="font-bold text-on-surface-variant">غير متاح حالياً</span>
                 </p>
                 <Button variant="outline" size="sm" disabled>
                   إلغاء الاشتراك
@@ -671,8 +1213,8 @@ function BillingSettings() {
                   <Icon name="credit_card" size={20} className="text-on-ink-surface" />
                 </div>
                 <div>
-                  <p className="font-bold text-on-surface">•••• •••• •••• 4242</p>
-                  <p className="text-sm text-on-surface-variant">تنتهي في 12/26</p>
+                  <p className="font-bold text-on-surface-variant">غير متاح حالياً</p>
+                  <p className="text-sm text-on-surface-variant">تاريخ الانتهاء: —</p>
                 </div>
               </div>
               <Button variant="outline" size="sm" disabled>
@@ -694,21 +1236,16 @@ function BillingSettings() {
         </div>
 
         <div className="divide-y divide-outline-variant">
-          {[
-            { date: '2026-01-01', amount: 99, status: 'paid' },
-            { date: '2025-12-01', amount: 99, status: 'paid' },
-            { date: '2025-11-01', amount: 99, status: 'paid' },
-          ].map((invoice, i) => (
+          {/* Placeholder rows only: the billing history has no backend source yet */}
+          {[0, 1, 2].map((i) => (
             <div key={i} className="p-6 flex items-center justify-between hover:bg-surface-container-low transition-colors">
               <div>
-                <p className="font-bold text-on-surface font-numbers">
-                  {new Date(invoice.date).toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'long' })}
-                </p>
+                <p className="font-bold text-on-surface-variant">—</p>
                 <p className="text-sm text-on-surface-variant">فاتورة شهرية</p>
               </div>
               <div className="text-end">
-                <p className="font-bold text-on-surface font-numbers">${invoice.amount}</p>
-                <p className="text-sm text-success">مدفوعة</p>
+                <p className="font-bold text-on-surface-variant">—</p>
+                <p className="text-sm text-on-surface-variant">غير متاح حالياً</p>
               </div>
             </div>
           ))}

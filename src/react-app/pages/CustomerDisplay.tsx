@@ -63,26 +63,6 @@ export default function CustomerDisplay() {
     setState('amount');
   }, [sessionId, passedAmount]);
 
-  // If no session ID, show demo mode
-  useEffect(() => {
-    if (sessionId || passedAmount) return;
-
-    // Demo mode simulation
-    const timer1 = setTimeout(() => setState('amount'), 2000);
-    const timer2 = setTimeout(() => setState('waiting'), 5000);
-    const timer3 = setTimeout(() => setState('success'), 10000);
-    const timer4 = setTimeout(() => setState('idle'), 15000);
-
-    setAmount(250000); // Demo amount
-
-    return () => {
-      clearTimeout(timer1);
-      clearTimeout(timer2);
-      clearTimeout(timer3);
-      clearTimeout(timer4);
-    };
-  }, [sessionId, passedAmount]);
-
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };

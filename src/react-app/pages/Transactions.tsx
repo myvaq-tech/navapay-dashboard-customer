@@ -14,7 +14,7 @@ import { LRM } from '@/react-app/components/ui/bidi';
 const toLocalDateString = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-type TransactionType = 'all' | 'payment' | 'refund' | 'transfer';
+type TransactionType = 'all' | 'payment' | 'refund';
 type TransactionStatus = 'all' | 'completed' | 'pending' | 'failed';
 type PaymentMethod = 'all' | 'nfc' | 'qr' | 'phone';
 
@@ -31,6 +31,9 @@ export default function Transactions() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [stats, setStats] = useState<TransactionStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Failed list request (message) / failed stats request: shown as an error state and "—" instead of empty results and zeros
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<TransactionType>('all');
@@ -132,18 +135,34 @@ export default function Transactions() {
         if (methodFilter !== 'all') filters.method = methodFilter;
         if (searchQuery) filters.search = searchQuery;
 
-        const [transactionsResponse, statsResponse] = await Promise.all([
+        // Independent requests: a failed stats call must not hide a loaded list (and the other way around)
+        const [transactionsResult, statsResult] = await Promise.allSettled([
           transactionsService.list(filters),
           transactionsService.getStats({ from, to })
         ]);
 
-        setTransactions(transactionsResponse.data ?? []);
-        setTotal(transactionsResponse.total);
-        setTotalPages(transactionsResponse.totalPages);
-        setIsTruncated(!!transactionsResponse.truncated);
-        setStats(statsResponse);
-      } catch (error) {
-        console.error('Failed to load transactions:', error);
+        if (transactionsResult.status === 'fulfilled') {
+          const transactionsResponse = transactionsResult.value;
+          setTransactions(transactionsResponse.data ?? []);
+          setTotal(transactionsResponse.total);
+          setTotalPages(transactionsResponse.totalPages);
+          setIsTruncated(!!transactionsResponse.truncated);
+          setLoadError(null);
+        } else {
+          // Clear the rows so stale data from the previous request is not shown next to the error
+          setTransactions([]);
+          setTotal(0);
+          setTotalPages(1);
+          setIsTruncated(false);
+          setLoadError(getErrorMessage(transactionsResult.reason, 'تعذّر تحميل العمليات'));
+        }
+
+        if (statsResult.status === 'fulfilled') {
+          setStats(statsResult.value);
+          setStatsFailed(false);
+        } else {
+          setStatsFailed(true);
+        }
       } finally {
         setIsLoading(false);
       }
@@ -219,7 +238,7 @@ export default function Transactions() {
       showToast('success', 'تم تصدير البيانات بنجاح');
     } catch (error) {
       console.error('Failed to export:', error);
-      showToast('error', 'فشل تصدير البيانات');
+      showToast('error', getErrorMessage(error, 'فشل تصدير البيانات'), 6000);
     } finally {
       setIsExporting(false);
     }
@@ -258,9 +277,8 @@ export default function Transactions() {
 
           <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as TransactionType)} className={selectClasses}>
             <option value="all">كل الأنواع</option>
-            <option value="payment">دفع</option>
-            <option value="refund">استرجاع</option>
-            <option value="transfer">تحويل</option>
+            <option value="payment">دفعات بدون استرداد</option>
+            <option value="refund">دفعات مستردة (كلياً أو جزئياً)</option>
           </select>
 
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as TransactionStatus)} className={selectClasses}>
@@ -291,19 +309,19 @@ export default function Transactions() {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4 animate-slideUp">
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-3 md:p-5">
             <p className="text-xs md:text-sm text-on-surface-variant mb-1">إجمالي الفترة</p>
-            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{formatCurrency(totalAmount)}</p>
+            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{statsFailed ? '—' : formatCurrency(totalAmount)}</p>
           </div>
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-3 md:p-5">
             <p className="text-xs md:text-sm text-on-surface-variant mb-1">عدد العمليات</p>
-            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{totalTransactions}</p>
+            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{statsFailed ? '—' : totalTransactions}</p>
           </div>
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-3 md:p-5">
             <p className="text-xs md:text-sm text-on-surface-variant mb-1">متوسط العملية</p>
-            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{formatCurrency(averageTransaction)}</p>
+            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{statsFailed ? '—' : formatCurrency(averageTransaction)}</p>
           </div>
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-3 md:p-5">
             <p className="text-xs md:text-sm text-on-surface-variant mb-1">أعلى عملية</p>
-            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{formatCurrency(highestTransaction)}</p>
+            <p className="text-lg md:text-2xl font-bold text-on-surface font-numbers">{statsFailed ? '—' : formatCurrency(highestTransaction)}</p>
           </div>
         </div>
 
@@ -311,6 +329,14 @@ export default function Transactions() {
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
           {isLoading ? (
             <SkeletonTable rows={8} />
+          ) : loadError ? (
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل العمليات"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={() => setReloadKey((k) => k + 1)}
+            />
           ) : filteredTransactions.length === 0 ? (
             searchQuery || typeFilter !== 'all' || statusFilter !== 'all' || methodFilter !== 'all' ? (
               <EmptyState
@@ -559,6 +585,12 @@ function TransactionDetailsModal({ transaction, onClose, onRefunded }: { transac
               <p className="text-xs text-on-surface-variant mb-1">التاريخ والوقت</p>
               <p className="font-medium text-on-surface font-numbers text-sm">{formatDateTime(transaction.createdAt)}</p>
             </div>
+            {(transaction.refundedAmount ?? 0) > 0 && (
+              <div className="p-4 bg-surface-container-low rounded-np-md">
+                <p className="text-xs text-on-surface-variant mb-1">المبلغ المسترد</p>
+                <p className="font-medium text-error font-numbers text-sm">{LRM}{formatCurrency(transaction.refundedAmount ?? 0)}</p>
+              </div>
+            )}
             {transaction.employeeName && (
               <div className="p-4 bg-surface-container-low rounded-np-md">
                 <p className="text-xs text-on-surface-variant mb-1">الموظف المنفذ</p>

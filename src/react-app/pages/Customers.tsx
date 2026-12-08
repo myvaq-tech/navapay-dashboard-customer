@@ -38,11 +38,14 @@ export default function Customers() {
   const [totalPages, setTotalPages] = useState(1);
   // Total customer count from the backend pagination (null when unavailable)
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  // Failed list request (message): shown as an error state with retry instead of an empty list
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const subTabs = getSubTabs(isEnterprise);
 
   const fetchCustomers = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const sortField = sortBy === 'lastTransaction' ? 'lastTransactionAt' : sortBy;
       const response = await customersService.list({
@@ -65,11 +68,15 @@ export default function Customers() {
       setTotalPages(response.totalPages || 1);
       setTotalCount(response.success ? response.total ?? null : null);
     } catch (error) {
-      showToast('error', getErrorMessage(error, 'فشل في تحميل العملاء'));
+      // Error state (with retry) and "—" KPIs instead of an empty list with zeros
+      setCustomers([]);
+      setTotalPages(1);
+      setTotalCount(null);
+      setLoadError(getErrorMessage(error, 'فشل في تحميل العملاء'));
     } finally {
       setIsLoading(false);
     }
-  }, [page, searchQuery, sortBy, showToast]);
+  }, [page, searchQuery, sortBy]);
 
   useEffect(() => {
     fetchCustomers();
@@ -110,6 +117,8 @@ export default function Customers() {
       fetchCustomers();
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إضافة العميل'), 6000);
+      // Rethrow so AddCustomerModal stays open with the user's input intact.
+      throw error;
     }
   };
 
@@ -190,7 +199,7 @@ export default function Customers() {
                 <Icon name="group" size={18} className="text-primary" />
                 <p className="text-xs text-on-surface-variant">إجمالي العملاء</p>
               </div>
-              <p className="text-2xl font-bold text-primary font-numbers">{totalCustomers}</p>
+              <p className="text-2xl font-bold text-primary font-numbers">{loadError ? '—' : totalCustomers}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4">
@@ -198,7 +207,7 @@ export default function Customers() {
                 <Icon name="attach_money" size={18} className="text-success" />
                 <p className="text-xs text-on-surface-variant">إجمالي الإيرادات</p>
               </div>
-              <p className="text-xl font-bold text-success font-numbers">{formatCurrency(totalRevenue)}</p>
+              <p className="text-xl font-bold text-success font-numbers">{loadError ? '—' : formatCurrency(totalRevenue)}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4">
@@ -206,7 +215,7 @@ export default function Customers() {
                 <Icon name="shopping_bag" size={18} className="text-on-surface-variant" />
                 <p className="text-xs text-on-surface-variant">متوسط الإنفاق</p>
               </div>
-              <p className="text-xl font-bold text-on-surface-variant font-numbers">{formatCurrency(averageSpent)}</p>
+              <p className="text-xl font-bold text-on-surface-variant font-numbers">{loadError ? '—' : formatCurrency(averageSpent)}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4">
@@ -252,7 +261,15 @@ export default function Customers() {
 
         {/* Customers List */}
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden animate-slideUp">
-          {customers.length === 0 ? (
+          {loadError ? (
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل العملاء"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={fetchCustomers}
+            />
+          ) : customers.length === 0 ? (
             searchQuery ? (
               <EmptyState
                 icon="search"

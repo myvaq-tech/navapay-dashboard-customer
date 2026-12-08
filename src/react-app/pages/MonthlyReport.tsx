@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { reportsService, MonthlyReport as MonthlyReportData, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
@@ -14,6 +15,8 @@ export default function MonthlyReport() {
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [reportData, setReportData] = useState<MonthlyReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   // Previous month's report, used for "مقارنة مع الشهر الماضي"
   const [previousData, setPreviousData] = useState<MonthlyReportData | null>(null);
   const { showToast } = useToast();
@@ -30,21 +33,30 @@ export default function MonthlyReport() {
         const year = selectedMonth.getFullYear();
         const prevMonth = month === 1 ? 12 : month - 1;
         const prevYear = month === 1 ? year - 1 : year;
-        const [data, prev] = await Promise.all([
+        const [dataResult, prevResult] = await Promise.allSettled([
           reportsService.getMonthlyReport(month, year),
           reportsService.getMonthlyReport(prevMonth, prevYear),
         ]);
-        setReportData(data);
-        setPreviousData(prev);
-      } catch (error) {
-        console.error('Failed to fetch monthly report:', error);
+
+        if (dataResult.status === 'fulfilled') {
+          setReportData(dataResult.value);
+          setLoadError(null);
+        } else {
+          // The main report failed: error state (the previous month's numbers must not stay on screen)
+          console.error('Failed to fetch monthly report:', dataResult.reason);
+          setReportData(null);
+          setLoadError(getErrorMessage(dataResult.reason, 'تعذّر تحميل التقرير الشهري'));
+        }
+
+        // Secondary request (comparison only): when it fails the comparison section is hidden, the report still shows
+        setPreviousData(prevResult.status === 'fulfilled' ? prevResult.value : null);
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchReport();
-  }, [selectedMonth]);
+  }, [selectedMonth, reloadKey]);
 
   const goToPreviousMonth = () => {
     const newDate = new Date(selectedMonth);
@@ -172,6 +184,14 @@ export default function MonthlyReport() {
 
         {isLoading ? (
           <SkeletonDashboard />
+        ) : loadError ? (
+          <EmptyState
+            icon="error"
+            title="تعذّر تحميل التقرير الشهري"
+            description={loadError}
+            actionLabel="إعادة المحاولة"
+            onAction={() => setReloadKey((k) => k + 1)}
+          />
         ) : (
           <>
         {/* Key Metrics */}
@@ -301,6 +321,9 @@ export default function MonthlyReport() {
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <h2 className="text-xl font-bold text-on-surface mb-6">مقارنة مع الشهر الماضي</h2>
             <div className="space-y-6">
+              {!previousData && (
+                <p className="text-sm text-on-surface-variant text-center py-6">تعذّر تحميل بيانات الشهر الماضي، لذلك لا تتوفر المقارنة</p>
+              )}
               {comparisonData.map((item) => {
                 const change = item.current - item.previous;
                 // Guard against division by zero when the previous month had no data

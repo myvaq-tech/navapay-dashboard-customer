@@ -3,8 +3,10 @@ import { useParams, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { customersService, Customer, CustomerTransaction } from '../services';
+import { ApiError } from '@/react-app/services/api';
+import { customersService, Customer, CustomerTransaction, getErrorMessage } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 import Dialog from '@/react-app/components/ui/Dialog';
 import { LRM } from '@/react-app/components/ui/bidi';
@@ -18,7 +20,13 @@ export default function CustomerDetails() {
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'all' | 'payment' | 'refund'>('all');
   const [periodFilter, setPeriodFilter] = useState('all');
+  // Backend total for this customer: only the first page is loaded (GET /merchant/customers/:id/transactions)
+  const [transactionsTotal, setTransactionsTotal] = useState(0);
   const [selectedTransaction, setSelectedTransaction] = useState<CustomerTransaction | null>(null);
+  // Failed customer load (null for a real 404), failed transactions load, and the retry trigger for both
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [transactionsError, setTransactionsError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Load customer data
   useEffect(() => {
@@ -26,19 +34,24 @@ export default function CustomerDetails() {
       if (!id) return;
 
       setIsLoading(true);
+      setLoadError(null);
       try {
         const data = await customersService.getById(id);
         setCustomer(data);
       } catch (error) {
         console.error('Failed to load customer:', error);
         setCustomer(null);
+        // "غير موجود" only for a real 404; anything else is a load error with retry
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
+          setLoadError(getErrorMessage(error, 'فشل في تحميل العميل'));
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     loadCustomer();
-  }, [id]);
+  }, [id, reloadKey]);
 
   // Load customer transactions
   useEffect(() => {
@@ -46,18 +59,24 @@ export default function CustomerDetails() {
       if (!id) return;
 
       setIsLoadingTransactions(true);
+      setTransactionsError(null);
       try {
         const response = await customersService.getTransactions(id);
         setCustomerTransactions(response.data ?? []);
+        setTransactionsTotal(response.total ?? 0);
       } catch (error) {
         console.error('Failed to load transactions:', error);
+        // Section-level error (the customer card stays visible)
+        setCustomerTransactions([]);
+        setTransactionsTotal(0);
+        setTransactionsError(getErrorMessage(error, 'فشل في تحميل سجل العمليات'));
       } finally {
         setIsLoadingTransactions(false);
       }
     };
 
     loadTransactions();
-  }, [id]);
+  }, [id, reloadKey]);
 
   if (isLoading) {
     return (
@@ -65,6 +84,20 @@ export default function CustomerDetails() {
         <div className="space-y-6 animate-fadeIn">
           <SkeletonTable rows={6} />
         </div>
+      </>
+    );
+  }
+
+  if (!customer && loadError) {
+    return (
+      <>
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل العميل"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </>
     );
   }
@@ -83,11 +116,37 @@ export default function CustomerDetails() {
     );
   }
 
-  // Apply filters
+  // Start of the selected period in local time (null = all periods)
+  const getPeriodStart = (): Date | null => {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    switch (periodFilter) {
+      case 'today':
+        return start;
+      case 'week':
+        start.setDate(start.getDate() - 7);
+        return start;
+      case 'month':
+        start.setDate(1);
+        return start;
+      case 'year':
+        start.setMonth(0, 1);
+        return start;
+      default:
+        return null;
+    }
+  };
+  const periodStart = getPeriodStart();
+
+  // Apply filters (on the loaded transactions only)
   const filteredTransactions = customerTransactions.filter(transaction => {
     if (typeFilter !== 'all' && transaction.type !== typeFilter) return false;
+    if (periodStart && new Date(transaction.createdAt) < periodStart) return false;
     return true;
   });
+
+  // Only the first page of the customer's transactions is loaded
+  const isPartiallyLoaded = transactionsTotal > customerTransactions.length;
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
@@ -296,12 +355,28 @@ export default function CustomerDetails() {
           <div className="px-6 py-4 border-b border-outline-variant">
             <h2 className="text-xl font-bold text-on-surface">سجل العمليات</h2>
             <p className="text-sm text-on-surface-variant">
-              عرض <span className="font-bold font-numbers">{filteredTransactions.length}</span> عملية
+              عرض <span className="font-bold font-numbers">{transactionsError ? '—' : filteredTransactions.length}</span> عملية
+              {isPartiallyLoaded && (
+                <> من أصل <span className="font-bold font-numbers">{transactionsTotal}</span> عملية للعميل (المحمّلة منها <span className="font-bold font-numbers">{customerTransactions.length}</span>)</>
+              )}
             </p>
+            {isPartiallyLoaded && (typeFilter !== 'all' || periodFilter !== 'all') && (
+              <p className="text-xs text-on-surface-variant mt-1">
+                الفلتر يطبَّق على أحدث {customerTransactions.length} عملية محمّلة فقط من أصل {transactionsTotal}
+              </p>
+            )}
           </div>
 
           {isLoadingTransactions ? (
             <SkeletonTable rows={5} />
+          ) : transactionsError ? (
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل سجل العمليات"
+              description={transactionsError}
+              actionLabel="إعادة المحاولة"
+              onAction={() => setReloadKey((k) => k + 1)}
+            />
           ) : filteredTransactions.length === 0 ? (
             <div className="text-center py-16">
               <Icon name="shopping_bag" size={64} className="mx-auto text-outline mb-4" />

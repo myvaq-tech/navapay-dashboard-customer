@@ -3,9 +3,11 @@ import { useParams, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
-import { employeesService, transactionsService, branchesService, Employee, Transaction, EMPLOYEE_PERMISSIONS, getErrorMessage } from '../services';
+import { ApiError } from '@/react-app/services/api';
+import { employeesService, branchesService, Employee, Transaction, EMPLOYEE_PERMISSIONS, getErrorMessage } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 import Dialog from '@/react-app/components/ui/Dialog';
 
@@ -13,7 +15,10 @@ export default function EmployeeDetails() {
   const { id } = useParams<{ id: string }>();
   const { showToast } = useToast();
   const [employee, setEmployee] = useState<Employee | null>(null);
-  const [employeeTransactions, setEmployeeTransactions] = useState<Transaction[]>([]);
+  // The backend does not link payments to employees (GET /merchant/transactions has no employee filter or field),
+  // so there is nothing to load here: the stats and the activity log show "غير متاح حالياً".
+  // Kept (always empty) so the activity table and its details dialog stay in place for when the backend adds the link.
+  const employeeTransactions: Transaction[] = [];
   const [isLoading, setIsLoading] = useState(true);
   const [isEditPermissionsOpen, setIsEditPermissionsOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<Transaction | null>(null);
@@ -21,17 +26,18 @@ export default function EmployeeDetails() {
   const [editName, setEditName] = useState('');
   const [isChangePinOpen, setIsChangePinOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
+  // Failed employee load (null for a real 404) and the retry trigger
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const fetchData = async () => {
       if (!id) return;
 
       setIsLoading(true);
+      setLoadError(null);
       try {
-        const [employeeData, transactionsData] = await Promise.all([
-          employeesService.getById(id),
-          transactionsService.list({ employeeId: id, limit: 50 })
-        ]);
+        const employeeData = await employeesService.getById(id);
 
         // The backend returns branchId only; resolve the branch name for the "الفرع" card
         let branchName = employeeData.branchName;
@@ -43,16 +49,20 @@ export default function EmployeeDetails() {
           }
         }
         setEmployee({ ...employeeData, branchName });
-        setEmployeeTransactions(transactionsData.data || []);
       } catch (error) {
         console.error('Failed to fetch employee data:', error);
+        setEmployee(null);
+        // "غير موجود" only for a real 404; anything else is a load error with retry
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
+          setLoadError(getErrorMessage(error, 'فشل في تحميل الموظف'));
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [id]);
+  }, [id, reloadKey]);
 
   if (isLoading) {
     return (
@@ -60,6 +70,20 @@ export default function EmployeeDetails() {
         <div className="py-6">
           <SkeletonTable rows={8} />
         </div>
+      </>
+    );
+  }
+
+  if (!employee && loadError) {
+    return (
+      <>
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل الموظف"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </>
     );
   }
@@ -125,11 +149,6 @@ export default function EmployeeDetails() {
       ? employee.permissions.includes(permission)
       : employee.role === 'owner' || roles.includes(employee.role);
   const statusBadge = getStatusBadge(employee.isActive);
-
-  // Calculate stats
-  const averageTransaction = employeeTransactions.length > 0
-    ? employeeTransactions.reduce((sum, t) => sum + t.amount, 0) / employeeTransactions.length
-    : 0;
 
   return (
     <>
@@ -213,7 +232,7 @@ export default function EmployeeDetails() {
                   <Icon name="shopping_bag" size={20} className="text-primary" />
                   <p className="text-sm text-on-surface">عدد العمليات</p>
                 </div>
-                <p className="text-3xl font-bold text-primary font-numbers">{employeeTransactions.length}</p>
+                <p className="text-lg font-bold text-on-surface-variant">غير متاح حالياً</p>
               </div>
 
               <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
@@ -221,7 +240,7 @@ export default function EmployeeDetails() {
                   <Icon name="attach_money" size={20} className="text-success" />
                   <p className="text-sm text-on-surface">إجمالي المبيعات</p>
                 </div>
-                <p className="text-2xl font-bold text-success font-numbers">{formatCurrency(employeeTransactions.reduce((sum, t) => sum + t.amount, 0))}</p>
+                <p className="text-lg font-bold text-on-surface-variant">غير متاح حالياً</p>
               </div>
 
               <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -229,9 +248,7 @@ export default function EmployeeDetails() {
                   <Icon name="attach_money" size={20} className="text-success" />
                   <p className="text-sm text-on-surface">متوسط العملية</p>
                 </div>
-                <p className="text-xl font-bold text-success font-numbers">
-                  {formatCurrency(averageTransaction)}
-                </p>
+                <p className="text-lg font-bold text-on-surface-variant">غير متاح حالياً</p>
               </div>
 
               <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -362,16 +379,14 @@ export default function EmployeeDetails() {
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
           <div className="px-6 py-4 border-b border-outline-variant">
             <h2 className="text-xl font-bold text-on-surface">سجل النشاط</h2>
-            <p className="text-sm text-on-surface-variant">
-              عرض <span className="font-bold font-numbers">{employeeTransactions.length}</span> عملية
-            </p>
+            <p className="text-sm text-on-surface-variant">غير متاح حالياً</p>
           </div>
 
           {employeeTransactions.length === 0 ? (
             <div className="text-center py-16">
               <Icon name="shopping_bag" size={64} className="mx-auto text-outline mb-4" />
-              <h3 className="text-xl font-bold text-on-surface mb-2">لا توجد عمليات</h3>
-              <p className="text-on-surface-variant">لم يقم هذا الموظف بأي عمليات بعد</p>
+              <h3 className="text-xl font-bold text-on-surface-variant mb-2">غير متاح حالياً</h3>
+              <p className="text-on-surface-variant">تتبع عمليات كل موظف غير مدعوم بعد، لذلك لا يمكن عرض سجل نشاط هذا الموظف</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -454,8 +469,8 @@ export default function EmployeeDetails() {
                     // PUT returns the employee without permissions / branch name: keep the ones already shown
                     setEmployee({ ...employee, ...updated, permissions: employee.permissions, branchName: employee.branchName });
                     showToast('success', 'تم تحديث اسم الموظف بنجاح');
-                  } catch {
-                    showToast('error', 'فشل في تحديث اسم الموظف');
+                  } catch (error) {
+                    showToast('error', getErrorMessage(error, 'فشل في تحديث اسم الموظف'), 6000);
                   }
                 }
                 setIsEditNameOpen(false);

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 
 import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { reportsService, DailyReport as DailyReportData, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
@@ -13,6 +14,8 @@ export default function DailyReport() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [reportData, setReportData] = useState<DailyReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   // Largest completed payment of the day (from /merchant/reports/sales highestTransaction for the same day)
   const [highestTransaction, setHighestTransaction] = useState<number | null>(null);
   const { showToast } = useToast();
@@ -31,22 +34,36 @@ export default function DailyReport() {
       setIsLoading(true);
       try {
         const dateStr = formatDateForApi(selectedDate);
-        const [data, salesRange] = await Promise.all([
+        const [dataResult, salesRangeResult] = await Promise.allSettled([
           reportsService.getDailyReport(dateStr),
           // Same day as a sales range (from day start to day end) to get highestTransaction
           reportsService.getSalesReport(dateStr, dateStr),
         ]);
-        setReportData(data);
-        setHighestTransaction(salesRange.transactionsCount > 0 ? salesRange.highestTransaction ?? null : null);
-      } catch (error) {
-        console.error('Failed to fetch daily report:', error);
+
+        if (dataResult.status === 'fulfilled') {
+          setReportData(dataResult.value);
+          setLoadError(null);
+        } else {
+          // The main report failed: error state (the previous day's numbers must not stay on screen)
+          console.error('Failed to fetch daily report:', dataResult.reason);
+          setReportData(null);
+          setLoadError(getErrorMessage(dataResult.reason, 'تعذّر تحميل التقرير اليومي'));
+        }
+
+        // Secondary request (only the highest transaction): a failure shows "-" there and does not block the report
+        if (salesRangeResult.status === 'fulfilled') {
+          const salesRange = salesRangeResult.value;
+          setHighestTransaction(salesRange.transactionsCount > 0 ? salesRange.highestTransaction ?? null : null);
+        } else {
+          setHighestTransaction(null);
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchReport();
-  }, [selectedDate]);
+  }, [selectedDate, reloadKey]);
 
   const goToPreviousDay = () => {
     const newDate = new Date(selectedDate);
@@ -66,8 +83,6 @@ export default function DailyReport() {
   const dailyStats = {
     sales: reportData?.sales || 0,
     transactions: reportData?.transactions || 0,
-    refunds: reportData?.refunds || 0,
-    netRevenue: reportData?.netSales || 0,
     averageTransaction: reportData?.transactions ? (reportData?.sales || 0) / reportData.transactions : 0
   };
 
@@ -158,6 +173,14 @@ export default function DailyReport() {
 
         {isLoading ? (
           <SkeletonDashboard />
+        ) : loadError ? (
+          <EmptyState
+            icon="error"
+            title="تعذّر تحميل التقرير اليومي"
+            description={loadError}
+            actionLabel="إعادة المحاولة"
+            onAction={() => setReloadKey((k) => k + 1)}
+          />
         ) : (
           <>
         {/* Key Metrics */}
@@ -175,9 +198,8 @@ export default function DailyReport() {
               <p className="text-on-surface-variant text-sm">صافي الإيرادات</p>
               <Icon name="trending_up" size={24} className="text-success" />
             </div>
-            <p className="text-3xl font-bold text-on-surface font-numbers mb-2">
-              {formatCurrency(dailyStats.netRevenue)}
-            </p>
+            {/* The daily report API returns no refunds data, so net revenue cannot be computed */}
+            <p className="text-xl font-bold text-on-surface-variant mb-2">غير متاح حالياً</p>
             <p className="text-sm text-on-surface-variant">بعد الاسترجاعات</p>
           </div>
 
@@ -199,9 +221,7 @@ export default function DailyReport() {
               <p className="text-on-surface-variant text-sm">الاسترجاعات</p>
               <Icon name="refresh" size={24} className="text-error" />
             </div>
-            <p className="text-3xl font-bold text-error font-numbers mb-2">
-              {formatCurrency(dailyStats.refunds)}
-            </p>
+            <p className="text-xl font-bold text-on-surface-variant mb-2">غير متاح حالياً</p>
           </div>
         </div>
 
@@ -295,9 +315,7 @@ export default function DailyReport() {
                   <Icon name="refresh" size={20} className="text-error" />
                   <span className="font-medium text-on-surface">الاسترجاعات</span>
                 </div>
-                <p className="font-bold text-error font-numbers">
-                  {formatCurrency(dailyStats.refunds)}
-                </p>
+                <p className="font-bold text-on-surface-variant">غير متاح حالياً</p>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">

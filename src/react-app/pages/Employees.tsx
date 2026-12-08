@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 
 import Button from '@/react-app/components/Button';
 import AddEmployeeModal from '@/react-app/components/AddEmployeeModal';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { employeesService, branchesService, Employee, CreateEmployeeDto, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
@@ -16,14 +17,12 @@ export default function Employees() {
   const [branchNames, setBranchNames] = useState<Record<string, string>>({});
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [roleFilter, setRoleFilter] = useState<'all' | 'admin' | 'manager' | 'cashier' | 'accountant'>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'suspended'>('all');
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
-  };
 
   const formatDateTime = (dateString: string) => {
     return new Date(dateString).toLocaleString('ar-SY-u-nu-latn', {
@@ -42,29 +41,40 @@ export default function Employees() {
         return;
       }
 
+      setIsLoading(true);
+      setLoadError(null);
       try {
         const params: { role?: string; branchId?: string } = {};
         if (roleFilter !== 'all') params.role = roleFilter;
 
-        const [response, branches] = await Promise.all([
+        // Branch names are cosmetic: a failed branches request must not hide the employees list
+        const [response, branches] = await Promise.allSettled([
           employeesService.list(params),
           branchesService.list(),
         ]);
-        const names = Object.fromEntries(branches.map(b => [b.id, b.name]));
+        if (response.status === 'rejected') {
+          throw response.reason;
+        }
+        const names = branches.status === 'fulfilled'
+          ? Object.fromEntries(branches.value.map(b => [b.id, b.name]))
+          : {};
         setBranchNames(names);
-        setEmployees((response.data ?? []).map(e => ({
+        setEmployees((response.value.data ?? []).map(e => ({
           ...e,
           branchName: e.branchName || (e.branchId ? names[e.branchId] : undefined),
         })));
       } catch (error) {
         console.error('Failed to load employees:', error);
+        // Error state (with retry), e.g. a 403 plan message from the backend, instead of an empty list
+        setEmployees([]);
+        setLoadError(getErrorMessage(error, 'فشل في تحميل الموظفين'));
       } finally {
         setIsLoading(false);
       }
     };
 
     loadEmployees();
-  }, [isEnterprise, roleFilter]);
+  }, [isEnterprise, roleFilter, reloadKey]);
 
   const handleAddEmployee = async (employeeData: {
     name: string;
@@ -162,8 +172,8 @@ export default function Employees() {
   // Calculate stats
   const totalEmployees = employees.length;
   const activeEmployees = employees.filter(e => e.isActive).length;
-  const totalSales = 0; // Would come from a separate stats endpoint
-  const topEmployee = employees[0] || null;
+  // Per-employee sales are not tracked by the backend (payments are not linked to employees),
+  // so the sales / top employee cards show "غير متاح حالياً" instead of a zero or the first employee
 
   const getRoleBadge = (role: Employee['role']) => {
     const badges: Record<string, { text: string; class: string }> = {
@@ -209,7 +219,7 @@ export default function Employees() {
                 <Icon name="group" size={20} className="text-primary" />
                 <p className="text-sm text-on-surface">إجمالي الموظفين</p>
               </div>
-              <p className="text-3xl font-bold text-primary font-numbers">{totalEmployees}</p>
+              <p className="text-3xl font-bold text-primary font-numbers">{loadError ? '—' : totalEmployees}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
@@ -217,7 +227,7 @@ export default function Employees() {
                 <Icon name="group" size={20} className="text-success" />
                 <p className="text-sm text-on-surface">الموظفون النشطون</p>
               </div>
-              <p className="text-3xl font-bold text-success font-numbers">{activeEmployees}</p>
+              <p className="text-3xl font-bold text-success font-numbers">{loadError ? '—' : activeEmployees}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -225,7 +235,7 @@ export default function Employees() {
                 <Icon name="attach_money" size={20} className="text-success" />
                 <p className="text-sm text-on-surface">إجمالي المبيعات</p>
               </div>
-              <p className="text-2xl font-bold text-success font-numbers">{formatCurrency(totalSales)}</p>
+              <p className="text-lg font-bold text-on-surface-variant">غير متاح حالياً</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -233,8 +243,8 @@ export default function Employees() {
                 <Icon name="trending_up" size={20} className="text-on-surface" />
                 <p className="text-sm text-on-surface">أفضل موظف</p>
               </div>
-              <p className="text-lg font-bold text-on-surface truncate">{topEmployee?.name || '-'}</p>
-              <p className="text-sm text-on-surface-variant font-numbers">-</p>
+              <p className="text-lg font-bold text-on-surface-variant">غير متاح حالياً</p>
+              <p className="text-sm text-on-surface-variant">تتبع المبيعات لكل موظف غير مدعوم بعد</p>
             </div>
           </div>
         </div>
@@ -288,6 +298,14 @@ export default function Employees() {
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
           {isLoading ? (
             <SkeletonTable rows={8} />
+          ) : loadError ? (
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل الموظفين"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={() => setReloadKey((k) => k + 1)}
+            />
           ) : filteredEmployees.length === 0 ? (
             <div className="text-center py-16">
               <Icon name="group" size={64} className="mx-auto text-outline mb-4" />

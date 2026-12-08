@@ -1,18 +1,35 @@
-import { useState, useEffect } from 'react';
-import { useParams, Link } from 'react-router';
+import { useState, useEffect, useCallback } from 'react';
+import { useParams, useNavigate, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { payrollService, employeesService, getErrorMessage, BulkTransferDetails, BulkTransferRecipient } from '../services';
+import { ApiError } from '@/react-app/services/api';
+import { payrollService, employeesService, reportsService, getErrorMessage, BulkTransferDetails, BulkTransferRecipient } from '../services';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { Icon } from '@/react-app/components/ui/Icon';
+import Dialog from '@/react-app/components/ui/Dialog';
+
+type ActionKey = 'approve' | 'execute' | 'delete' | 'retry' | 'export-csv' | 'export-json';
+
+// تحديث الحالة تلقائياً أثناء processing: كل 3 ثوانٍ، ويتوقف بعد هذا العدد من الإخفاقات المتتالية
+const POLL_INTERVAL_MS = 3000;
+const POLL_MAX_FAILURES = 3;
 
 export default function PayrollDetails() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const { showToast } = useToast();
   const [transfer, setTransfer] = useState<BulkTransferDetails | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // فشل التحميل الأولي (null عند 404 حقيقي) + زر إعادة المحاولة
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  // إجراء قيد التنفيذ (يعطّل بقية الأزرار) + نافذة التأكيد (execute / delete فقط)
+  const [busyAction, setBusyAction] = useState<ActionKey | null>(null);
+  const [confirmAction, setConfirmAction] = useState<'execute' | 'delete' | null>(null);
+  const busy = busyAction !== null;
   // اسم منشئ الدفعة: createdBy معرّف موظف، أو null عند إنشائها من حساب المالك
   const [employeeNames, setEmployeeNames] = useState<Record<string, string>>({});
 
@@ -26,29 +43,145 @@ export default function PayrollDetails() {
     const fetchTransferDetails = async () => {
       if (!id) return;
       setIsLoading(true);
+      setLoadError(null);
       try {
         const data = await payrollService.getById(id);
         setTransfer(data);
       } catch (error) {
         console.error('Failed to fetch transfer details:', error);
+        setTransfer(null);
+        // "غير موجودة" only for a real 404; anything else is a load error with retry
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
+          setLoadError(getErrorMessage(error, 'فشل في تحميل الدفعة'));
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchTransferDetails();
+  }, [id, reloadKey]);
+
+  // إعادة جلب الدفعة بعد أي إجراء؛ الفشل هنا صامت (نُبقي آخر حالة معروضة)
+  const syncTransfer = useCallback(async () => {
+    if (!id) return;
+    try {
+      setTransfer(await payrollService.getById(id));
+    } catch {
+      /* نُبقي الحالة المعروضة */
+    }
   }, [id]);
 
+  // التنفيذ غير متزامن: نتابع الحالة كل 3 ثوانٍ ما دامت processing فقط
+  const isProcessing = transfer?.status === 'processing';
+  useEffect(() => {
+    if (!id || !isProcessing) return;
+    let cancelled = false;
+    let inFlight = false; // لا طلبات متداخلة
+    let failures = 0;
+
+    const tick = async () => {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const data = await payrollService.getById(id);
+        if (!cancelled) {
+          setTransfer(data);
+          failures = 0;
+        }
+      } catch {
+        // فشل الخلفية صامت؛ بعد عدة إخفاقات متتالية نوقف المتابعة وننبّه مرة واحدة
+        failures += 1;
+        if (failures >= POLL_MAX_FAILURES && !cancelled) {
+          clearInterval(timer);
+          showToast('warning', 'تعذّر تحديث حالة الدفعة تلقائياً، حدّث الصفحة لمعرفة آخر حالة', 6000);
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const timer = setInterval(tick, POLL_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [id, isProcessing, showToast]);
+
   const handleRetryFailed = async () => {
-    if (!id) return;
+    if (!id || busy) return;
+    setBusyAction('retry');
     try {
       await payrollService.retryFailed(id);
       showToast('success', 'تمت إعادة جدولة التحويلات الفاشلة');
-      // Refresh the data
-      const data = await payrollService.getById(id);
-      setTransfer(data);
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إعادة المحاولة'), 6000);
+    } finally {
+      await syncTransfer();
+      setBusyAction(null);
+    }
+  };
+
+  // draft (بها بنود) → pending
+  const handleApprove = async () => {
+    if (!id || busy) return;
+    setBusyAction('approve');
+    try {
+      await payrollService.approve(id);
+      showToast('success', 'تم اعتماد الدفعة وهي الآن بانتظار التنفيذ');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في اعتماد الدفعة'), 6000);
+    } finally {
+      // نعيد المزامنة حتى عند الفشل لأن نتيجة الطلب قد تكون غير معروفة
+      await syncTransfer();
+      setBusyAction(null);
+    }
+  };
+
+  // pending (بها بنود) → processing؛ يُستدعى بعد نافذة التأكيد فقط
+  const handleExecute = async () => {
+    if (!id || busy) return;
+    setBusyAction('execute');
+    try {
+      await payrollService.execute(id);
+      showToast('success', 'بدأ تنفيذ الدفعة، سيتم تحديث الحالة تلقائياً');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في تنفيذ الدفعة'), 6000);
+    } finally {
+      await syncTransfer();
+      setConfirmAction(null);
+      setBusyAction(null);
+    }
+  };
+
+  // حذف المسودة ثم العودة لقائمة الدفعات
+  const handleDelete = async () => {
+    if (!id || busy) return;
+    setBusyAction('delete');
+    try {
+      await payrollService.cancel(id);
+      showToast('success', 'تم حذف الدفعة');
+      navigate('/payroll');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في حذف الدفعة'), 6000);
+      await syncTransfer();
+      setConfirmAction(null);
+      setBusyAction(null);
+    }
+  };
+
+  // GET /merchant/bulk-transfers/:id/export (JSON؛ ملف CSV يُولَّد في الواجهة)
+  const handleExport = async (format: 'csv' | 'json') => {
+    if (!id || busy) return;
+    setBusyAction(format === 'csv' ? 'export-csv' : 'export-json');
+    try {
+      const { data, filename } = await payrollService.export(id, format);
+      reportsService.downloadFile(data, filename, format);
+      showToast('success', 'تم تصدير الدفعة');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في تصدير الدفعة'), 6000);
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -58,6 +191,20 @@ export default function PayrollDetails() {
         <div className="py-6">
           <SkeletonTable rows={8} />
         </div>
+      </>
+    );
+  }
+
+  if (!transfer && loadError) {
+    return (
+      <>
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل الدفعة"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </>
     );
   }
@@ -114,10 +261,9 @@ export default function PayrollDetails() {
       draft: { text: 'مسودة', class: 'bg-surface-container text-on-surface', icon: null },
       // الموافقة تنقل الدفعة إلى pending بانتظار التنفيذ
       pending: { text: 'بانتظار التنفيذ', class: 'bg-pending-container text-pending', icon: <Icon name="error" size={16} /> },
-      approved: { text: 'تمت الموافقة', class: 'bg-info-container text-info', icon: <Icon name="check_circle" size={16} /> },
       processing: { text: 'قيد المعالجة', class: 'bg-surface-container text-primary', icon: null },
       completed: { text: 'مكتملة', class: 'bg-success-container text-success', icon: <Icon name="check_circle" size={16} /> },
-      partial_failed: { text: 'مكتملة جزئياً', class: 'bg-error-container text-error', icon: <Icon name="error" size={16} /> },
+      partially_failed: { text: 'مكتملة جزئياً', class: 'bg-error-container text-error', icon: <Icon name="error" size={16} /> },
       failed: { text: 'فاشلة', class: 'bg-error-container text-error', icon: <Icon name="cancel" size={16} /> }
     };
     return badges[status];
@@ -141,7 +287,12 @@ export default function PayrollDetails() {
   const pendingCount = recipients.filter(r => r.status === 'pending').length;
   const successRate = recipients.length > 0 ? Math.round((completedCount / recipients.length) * 100) : 0;
   // الخادم يسمح بإعادة المحاولة فقط للدفعات بحالة failed أو partially_failed
-  const canRetry = transfer.status === 'failed' || transfer.status === 'partial_failed';
+  const canRetry = transfer.status === 'failed' || transfer.status === 'partially_failed';
+  // approve: draft بها بنود؛ execute: pending بها بنود؛ delete: draft فقط (الخادم يرفض غير ذلك بـ 400)
+  const hasItems = recipients.length > 0;
+  const canApprove = transfer.status === 'draft' && hasItems;
+  const canExecute = transfer.status === 'pending' && hasItems;
+  const canDelete = transfer.status === 'draft';
   const creatorName = !transfer.createdBy ? 'المالك' : employeeNames[transfer.createdBy] || transfer.createdBy;
 
   return (
@@ -176,13 +327,31 @@ export default function PayrollDetails() {
                   {statusBadge.text}
                 </span>
               </div>
-              <div className="flex gap-2">
-                <Button variant="outline" leftIcon={<Icon name="download" size={20} />} onClick={() => window.print()}>
-                  طباعة
-                </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                {canApprove && (
+                  <Button leftIcon={<Icon name="check_circle" size={20} />} onClick={handleApprove} isLoading={busyAction === 'approve'} disabled={busy}>
+                    اعتماد
+                  </Button>
+                )}
+                {canExecute && (
+                  <Button leftIcon={<Icon name="play_arrow" size={20} />} onClick={() => setConfirmAction('execute')} disabled={busy}>
+                    تنفيذ
+                  </Button>
+                )}
                 {canRetry && (
-                  <Button leftIcon={<Icon name="refresh" size={20} />} onClick={handleRetryFailed}>
+                  <Button leftIcon={<Icon name="refresh" size={20} />} onClick={handleRetryFailed} isLoading={busyAction === 'retry'} disabled={busy}>
                     إعادة المحاولة
+                  </Button>
+                )}
+                <Button variant="outline" leftIcon={<Icon name="download" size={20} />} onClick={() => handleExport('csv')} isLoading={busyAction === 'export-csv'} disabled={busy}>
+                  تصدير CSV
+                </Button>
+                <Button variant="outline" leftIcon={<Icon name="download" size={20} />} onClick={() => handleExport('json')} isLoading={busyAction === 'export-json'} disabled={busy}>
+                  تصدير JSON
+                </Button>
+                {canDelete && (
+                  <Button variant="danger" leftIcon={<Icon name="delete" size={20} />} onClick={() => setConfirmAction('delete')} disabled={busy}>
+                    حذف
                   </Button>
                 )}
               </div>
@@ -389,6 +558,56 @@ export default function PayrollDetails() {
           </div>
         </div>
       </div>
+
+      {/* تأكيد التنفيذ / الحذف (approve بلا تأكيد) */}
+      <Dialog
+        open={confirmAction !== null}
+        onClose={() => { if (!busy) setConfirmAction(null); }}
+        title={confirmAction === 'execute' ? 'تأكيد تنفيذ الدفعة' : 'تأكيد حذف الدفعة'}
+        size="md"
+        dismissible={!busy}
+        hideClose={busy}
+        footer={<>
+          <Button variant="outline" fullWidth onClick={() => setConfirmAction(null)} disabled={busy}>
+            إلغاء
+          </Button>
+          <Button
+            fullWidth
+            variant={confirmAction === 'delete' ? 'danger' : 'primary'}
+            onClick={confirmAction === 'execute' ? handleExecute : handleDelete}
+            isLoading={busy}
+          >
+            {confirmAction === 'execute' ? 'تأكيد التنفيذ' : 'تأكيد الحذف'}
+          </Button>
+        </>}
+      >
+        <div className="space-y-4 mb-2">
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span className="text-on-surface-variant">اسم الدفعة:</span>
+              <span className="font-bold text-on-surface">{transfer.name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-on-surface-variant">عدد المستلمين:</span>
+              <span className="font-bold text-on-surface font-numbers">{recipients.length}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-on-surface-variant">المبلغ الإجمالي:</span>
+              <span className="font-bold text-on-surface font-numbers">{formatCurrency(transfer.totalAmount)}</span>
+            </div>
+          </div>
+          {confirmAction === 'execute' ? (
+            <div className="flex items-start gap-3 p-4 bg-pending-container rounded-np-md">
+              <Icon name="warning" size={20} className="text-pending flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-on-surface">
+                سيتم تحويل أموال حقيقية إلى {recipients.length} مستلم بإجمالي {formatCurrency(transfer.totalAmount)}. لا يمكن التراجع عن التحويلات بعد بدء التنفيذ.
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-on-surface-variant">سيتم حذف هذه المسودة نهائياً ولا يمكن استرجاعها.</p>
+          )}
+        </div>
+      </Dialog>
     </>
   );
 }

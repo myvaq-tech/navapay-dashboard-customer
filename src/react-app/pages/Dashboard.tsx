@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 
 import StatCard from '@/react-app/components/StatCard';
@@ -6,6 +6,7 @@ import Button from '@/react-app/components/Button';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { useAuth } from '@/react-app/contexts/AuthContext';
 import { useToast } from '@/react-app/contexts/ToastContext';
+import { useVisiblePolling } from '@/react-app/hooks/useVisiblePolling';
 import {
   dashboardService,
   walletService,
@@ -70,6 +71,16 @@ interface PendingInvoice {
   dueDate: string;
 }
 
+type DashboardSection = 'wallet' | 'stats' | 'sales' | 'recent' | 'invoices';
+
+const SECTION_LABELS: Record<DashboardSection, string> = {
+  wallet: 'رصيد المحفظة',
+  stats: 'إحصائيات اليوم',
+  sales: 'مخطط المبيعات',
+  recent: 'آخر العمليات',
+  invoices: 'الفواتير المعلقة',
+};
+
 const quickActions = [
   { label: 'POS جديد', icon: 'credit_card' as const, path: '/pos', color: 'bg-surface-container-low text-primary' },
   { label: 'فاتورة', icon: 'description' as const, path: '/invoices/create', color: 'bg-success-container text-success' },
@@ -90,36 +101,65 @@ export default function Dashboard() {
   const [recentTransactions, setRecentTransactions] = useState<RecentTransaction[]>([]);
   const [pendingInvoices, setPendingInvoices] = useState<PendingInvoice[]>([]);
   const [pendingInvoicesCount, setPendingInvoicesCount] = useState(0);
+  // Sections whose request failed (message per section): they show an error / "—" instead of fake zeros
+  const [sectionErrors, setSectionErrors] = useState<Partial<Record<DashboardSection, string>>>({});
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       setIsLoading(true);
       try {
-        const [walletData, stats, sales, invoicesData] = await Promise.allSettled([
+        const [walletData, stats, sales, invoicesData, recent] = await Promise.allSettled([
           walletService.getWallet(),
           dashboardService.getTodayStats(),
           dashboardService.getSalesData('7d'),
-          // Open invoices via the backend status filter (sent/viewed, plus expired shown as overdue)
-          Promise.all(['sent', 'viewed', 'expired'].map((status) => invoicesService.list({ status, limit: 100 }))),
+          // Pending count from GET /merchant/invoices/stats (data.pending = sent + viewed); rows from the 3 newest sent and viewed invoices (expired is not pending)
+          Promise.all([
+            dashboardService.getInvoiceStats(),
+            invoicesService.list({ status: 'sent', limit: 3 }),
+            invoicesService.list({ status: 'viewed', limit: 3 }),
+          ]),
+          dashboardService.getRecentTransactions(5),
         ]);
+
+        const errors: Partial<Record<DashboardSection, string>> = {};
 
         if (walletData.status === 'fulfilled') {
           setWalletBalance(walletData.value.balance);
+        } else {
+          errors.wallet = getErrorMessage(walletData.reason, `تعذّر تحميل ${SECTION_LABELS.wallet}`);
         }
 
         if (stats.status === 'fulfilled') {
           setTodayStats(stats.value);
+        } else {
+          errors.stats = getErrorMessage(stats.reason, `تعذّر تحميل ${SECTION_LABELS.stats}`);
         }
 
         if (sales.status === 'fulfilled') {
           setSalesData(sales.value);
+        } else {
+          errors.sales = getErrorMessage(sales.reason, `تعذّر تحميل ${SECTION_LABELS.sales}`);
+        }
+
+        if (recent.status === 'fulfilled') {
+          setRecentTransactions(recent.value as RecentTransaction[]);
+        } else {
+          errors.recent = getErrorMessage(recent.reason, `تعذّر تحميل ${SECTION_LABELS.recent}`);
+        }
+
+        if (invoicesData.status === 'rejected') {
+          // invoicesService.list throws on any failed request: clear stale data and report the section error
+          errors.invoices = getErrorMessage(invoicesData.reason, `تعذّر تحميل ${SECTION_LABELS.invoices}`);
+          setPendingInvoices([]);
+          setPendingInvoicesCount(0);
         }
 
         if (invoicesData.status === 'fulfilled') {
           // Backend has no 'pending' status; open invoices are sent/viewed (pending/overdue after normalization)
           const openStatuses: string[] = ['sent', 'viewed', 'pending', 'overdue'];
-          const okResponses = invoicesData.value.filter((r) => r.success);
-          const mapped = okResponses
+          const [invoiceStats, ...rowResponses] = invoicesData.value;
+          const mapped = rowResponses
             .flatMap((r) => r.data || [])
             .filter((inv) => openStatuses.includes(inv.status))
             .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -133,25 +173,62 @@ export default function Dashboard() {
             dueDate: inv.dueDate,
           }));
           setPendingInvoices(mapped);
-          // Backend pagination totals, so the count is not capped by the page size
-          setPendingInvoicesCount(okResponses.reduce((sum, r) => sum + (r.total ?? (r.data || []).length), 0));
+          setPendingInvoicesCount(invoiceStats.pending);
         }
 
-        try {
-          const transactions = await dashboardService.getRecentTransactions(5);
-          setRecentTransactions(transactions as RecentTransaction[]);
-        } catch {
-          setRecentTransactions([]);
-        }
-      } catch {
-        // Promise.allSettled never rejects, so this is unreachable
+        setSectionErrors(errors);
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchDashboardData();
-  }, [showToast]);
+  }, [reloadKey]);
+
+  // Background refresh (balance, today's stats, recent 5 transactions): no spinner, never wipes data, silent on failure.
+  // A section that refreshes successfully also clears its earlier error (self-healing).
+  const pollDashboard = async (isCurrent: () => boolean) => {
+    const [walletData, stats, recent] = await Promise.allSettled([
+      walletService.getWallet(),
+      dashboardService.getTodayStats(),
+      dashboardService.getRecentTransactions(5),
+    ]);
+    if (!isCurrent()) return;
+
+    const healed: DashboardSection[] = [];
+    if (walletData.status === 'fulfilled') {
+      setWalletBalance(walletData.value.balance);
+      healed.push('wallet');
+    }
+    if (stats.status === 'fulfilled') {
+      setTodayStats(stats.value);
+      healed.push('stats');
+    }
+    if (recent.status === 'fulfilled') {
+      setRecentTransactions(recent.value as RecentTransaction[]);
+      healed.push('recent');
+    }
+    if (healed.some((s) => s in sectionErrorsRef.current)) {
+      setSectionErrors((prev) => {
+        const next = { ...prev };
+        healed.forEach((s) => delete next[s]);
+        return next;
+      });
+    }
+    if ([walletData, stats, recent].some((r) => r.status === 'rejected')) {
+      throw new Error('dashboard refresh failed');
+    }
+  };
+  const sectionErrorsRef = useRef(sectionErrors);
+  sectionErrorsRef.current = sectionErrors;
+
+  const { showFailureNotice, lastUpdatedAt } = useVisiblePolling({
+    tick: pollDashboard,
+    enabled: !isLoading,
+    resetKey: reloadKey,
+  });
+
+  const failedSections = Object.keys(sectionErrors) as DashboardSection[];
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
@@ -200,34 +277,65 @@ export default function Dashboard() {
         <p className="text-on-ink-surface/70 text-sm">{getCurrentDate()}</p>
       </div>
 
+      {/* Auto-refresh keeps failing: subtle note only (no toast); the data on screen is the last good data */}
+      {showFailureNotice && (
+        <p className="mb-4 text-xs text-on-surface-variant">
+          تعذّر التحديث التلقائي
+          {lastUpdatedAt && (
+            <>
+              {' • آخر تحديث '}
+              <bdi className="font-numbers">{lastUpdatedAt.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</bdi>
+            </>
+          )}
+        </p>
+      )}
+
+      {/* Failed sections: persistent banner (a toast would vanish) with retry; sections that loaded stay visible */}
+      {failedSections.length > 0 && (
+        <div role="alert" className="mb-6 md:mb-8 rounded-np-md bg-error-container text-error p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3 animate-fadeIn">
+          <div className="flex items-start gap-3">
+            <Icon name="error" size={24} className="shrink-0" />
+            <div className="text-sm">
+              <p className="font-bold mb-1">تعذّر تحميل: {failedSections.map((s) => SECTION_LABELS[s]).join('، ')}</p>
+              {failedSections.map((s) => (
+                <p key={s}>{sectionErrors[s]}</p>
+              ))}
+            </div>
+          </div>
+          <Button size="sm" variant="outline" leftIcon={<Icon name="refresh" size={18} />} onClick={() => setReloadKey((k) => k + 1)}>
+            إعادة المحاولة
+          </Button>
+        </div>
+      )}
+
       {/* Stats Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6 md:mb-8">
         <StatCard
           title="رصيد المحفظة"
-          value={formatCurrency(walletBalance)}
+          value={sectionErrors.wallet ? '—' : formatCurrency(walletBalance)}
           icon={<Icon name="wallet" size={24} />}
           variant="ink"
           onClick={() => navigate('/wallet')}
         />
         <StatCard
           title="مبيعات اليوم"
-          value={formatCurrency(todayStats.sales)}
+          value={sectionErrors.stats ? '—' : formatCurrency(todayStats.sales)}
           icon={<Icon name="trending_up" size={24} />}
-          change={todayStats.salesChange}
+          change={sectionErrors.stats ? undefined : todayStats.salesChange}
           trend={todayStats.salesChange >= 0 ? 'up' : 'down'}
           onClick={() => navigate('/reports/sales')}
         />
         <StatCard
           title="عمليات اليوم"
-          value={todayStats.transactionsCount.toString()}
+          value={sectionErrors.stats ? '—' : todayStats.transactionsCount.toString()}
           icon={<Icon name="receipt" size={24} />}
-          change={todayStats.transactionsChange}
+          change={sectionErrors.stats ? undefined : todayStats.transactionsChange}
           trend={todayStats.transactionsChange >= 0 ? 'up' : 'down'}
           onClick={() => navigate('/transactions')}
         />
         <StatCard
           title="فواتير معلقة"
-          value={pendingInvoicesCount.toString()}
+          value={sectionErrors.invoices ? '—' : pendingInvoicesCount.toString()}
           icon={<Icon name="report" size={24} />}
           onClick={() => navigate('/invoices?status=pending')}
         />
@@ -237,6 +345,9 @@ export default function Dashboard() {
         {/* Sales Chart */}
         <div className="lg:col-span-2 rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 md:p-6 animate-slideUp">
           <h2 className="text-lg font-bold text-on-surface mb-4">المبيعات - آخر 7 أيام</h2>
+          {sectionErrors.sales ? (
+            <div className="h-[280px] flex items-center justify-center text-center text-sm text-error">{sectionErrors.sales}</div>
+          ) : (
           <ResponsiveContainer width="100%" height={280}>
             <AreaChart data={salesData}>
               <defs>
@@ -275,6 +386,7 @@ export default function Dashboard() {
               />
             </AreaChart>
           </ResponsiveContainer>
+          )}
         </div>
 
         {/* Quick Actions */}
@@ -312,7 +424,9 @@ export default function Dashboard() {
             </button>
           </div>
           <div className="space-y-2">
-            {recentTransactions.length === 0 ? (
+            {sectionErrors.recent ? (
+              <p className="text-error text-center py-8 text-sm">{sectionErrors.recent}</p>
+            ) : recentTransactions.length === 0 ? (
               <p className="text-on-surface-variant text-center py-8 text-sm">لا توجد عمليات حديثة</p>
             ) : (
               recentTransactions.map((transaction) => {
@@ -374,7 +488,9 @@ export default function Dashboard() {
             </button>
           </div>
           <div className="space-y-3">
-            {pendingInvoices.length === 0 ? (
+            {sectionErrors.invoices ? (
+              <p className="text-error text-center py-8 text-sm">{sectionErrors.invoices}</p>
+            ) : pendingInvoices.length === 0 ? (
               <p className="text-on-surface-variant text-center py-8 text-sm">لا توجد فواتير معلقة</p>
             ) : (
               pendingInvoices.slice(0, 3).map((invoice) => {

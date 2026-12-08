@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
+import { ApiError } from '@/react-app/services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { recurringInvoicesService, RecurringInvoice, CreateRecurringInvoiceDto, getErrorMessage } from '../services';
 import type { RecurringGeneratedInvoice } from '../services/recurringInvoices.service';
@@ -24,6 +26,7 @@ export default function RecurringInvoices() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [recurringInvoices, setRecurringInvoices] = useState<RecurringInvoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const fetchRecurringInvoices = async () => {
     if (!isEnterprise) {
@@ -31,12 +34,15 @@ export default function RecurringInvoices() {
       return;
     }
     setIsLoading(true);
+    setLoadError(null);
     try {
       const response = await recurringInvoicesService.list({ limit: 100 });
       setRecurringInvoices(response.data || []);
     } catch (error) {
       console.error('Failed to fetch recurring invoices:', error);
-      showToast('error', getErrorMessage(error, 'فشل في تحميل الفواتير الدورية'));
+      // Error state (with retry), e.g. HTTP 200 'merchant not found!' for non-owner accounts, instead of an empty list
+      setRecurringInvoices([]);
+      setLoadError(getErrorMessage(error, 'فشل في تحميل الفواتير الدورية'));
     } finally {
       setIsLoading(false);
     }
@@ -149,7 +155,7 @@ export default function RecurringInvoices() {
             <Chip selected={activeTab === tab.id}
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}>
-              {tab.label} ({countByStatus(tab.id)})
+              {tab.label} ({loadError ? '—' : countByStatus(tab.id)})
             </Chip>
           ))}
         </div>
@@ -159,6 +165,16 @@ export default function RecurringInvoices() {
       <div className="p-6">
         {isLoading ? (
           <SkeletonList />
+        ) : loadError ? (
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل الفواتير الدورية"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={fetchRecurringInvoices}
+            />
+          </div>
         ) : (
         <div className="space-y-4">
           {filteredInvoices.length === 0 ? (
@@ -325,35 +341,71 @@ export default function RecurringInvoices() {
   );
 }
 
+// YYYY-MM-DD (تاريخ محلي) بعد إزاحة عدد أيام من اليوم
+const localDateString = (offsetDays = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toLocaleDateString('en-CA');
+};
+
+// نفكّك YYYY-MM-DD يدوياً إلى Date محلي حتى لا يزيح فرق التوقيت اليوم بمقدار 1
+const parseLocalDate = (ymd: string) => {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+
 function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const { showToast } = useToast();
   const [name, setName] = useState('');
-  const [customerId, setCustomerId] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
   const [amount, setAmount] = useState('');
   const [frequency, setFrequency] = useState<'daily' | 'weekly' | 'monthly' | 'yearly'>('monthly');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [sendAuto, setSendAuto] = useState(true);
+  const [autoPay, setAutoPay] = useState(false);
   const [reminder, setReminder] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
+    // مطابقة تحقق النواة قبل الإرسال
+    if (!/^[0-9+]+$/.test(recipientPhone) || recipientPhone.length > 20) {
+      showToast('error', 'رقم الهاتف يجب أن يحتوي أرقاماً و + فقط (حتى 20 خانة)');
+      return;
+    }
+    if (!(parseFloat(amount) >= 0.01)) {
+      showToast('error', 'المبلغ يجب ألا يقل عن 0.01');
+      return;
+    }
+    if (startDate <= localDateString()) {
+      showToast('error', 'تاريخ البدء يجب أن يكون في المستقبل');
+      return;
+    }
+    if (endDate && endDate < startDate) {
+      showToast('error', 'تاريخ الانتهاء يجب ألا يسبق تاريخ البدء');
+      return;
+    }
     setIsSubmitting(true);
     try {
+      const start = parseLocalDate(startDate);
       const data: CreateRecurringInvoiceDto = {
+        recipientPhone,
         name,
-        customerId,
         amount: parseFloat(amount),
         frequency,
+        // dayOfWeek مطلوب لـ weekly و dayOfMonth لـ monthly/yearly: يُشتقان من تاريخ البدء
+        dayOfWeek: frequency === 'weekly' ? start.getDay() : undefined,
+        dayOfMonth: frequency === 'monthly' || frequency === 'yearly' ? start.getDate() : undefined,
         startDate,
         endDate: endDate || undefined,
-        sendAuto,
-        sendReminder: reminder
+        autoPay,
+        notifyBeforeDays: reminder ? 1 : 0
       };
       await recurringInvoicesService.create(data);
+      showToast('success', 'تم إنشاء الفاتورة الدورية');
       onSuccess();
-    } catch {
-      showToast('error', 'فشل في إنشاء الفاتورة الدورية');
+    } catch (error) {
+      console.error('Failed to create recurring invoice:', error);
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء الفاتورة الدورية'), 6000);
     } finally {
       setIsSubmitting(false);
     }
@@ -366,7 +418,7 @@ function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => vo
           <Button
             fullWidth
             onClick={handleSubmit}
-            disabled={!name || !customerId || !amount || !startDate || isSubmitting}
+            disabled={!name || !recipientPhone || !amount || !startDate || isSubmitting}
             leftIcon={isSubmitting ? <Icon name="progress_activity" className="animate-spin" size={20} /> : undefined}
           >
             {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء'}
@@ -388,14 +440,14 @@ function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => vo
 
           <div>
             <label className="block text-sm font-medium text-on-surface mb-2">
-              العميل <span className="text-error">*</span>
+              رقم جوال العميل <span className="text-error">*</span>
             </label>
             <input
-              type="text"
-              value={customerId}
-              onChange={(e) => setCustomerId(e.target.value)}
-              placeholder="ابحث عن عميل أو أدخل رقم الجوال"
-              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
+              type="tel"
+              value={recipientPhone}
+              onChange={(e) => setRecipientPhone(e.target.value)}
+              placeholder="مثال: +963911111111"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers"
             />
           </div>
 
@@ -436,6 +488,7 @@ function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => vo
               </label>
               <input
                 type="date"
+                min={localDateString(1)}
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
@@ -447,6 +500,7 @@ function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => vo
               </label>
               <input
                 type="date"
+                min={startDate || localDateString(1)}
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
@@ -458,11 +512,11 @@ function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => vo
             <label className="flex items-center gap-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={sendAuto}
-                onChange={(e) => setSendAuto(e.target.checked)}
+                checked={autoPay}
+                onChange={(e) => setAutoPay(e.target.checked)}
                 className="w-4 h-4 accent-primary"
               />
-              <span className="text-sm text-on-surface">إرسال تلقائي للعميل</span>
+              <span className="text-sm text-on-surface">دفع تلقائي</span>
             </label>
             <label className="flex items-center gap-3 cursor-pointer">
               <input
@@ -481,32 +535,49 @@ function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => vo
 
 // Schedule details: GET /merchant/recurring-invoices/:id and /:id/invoices (generated payments)
 function RecurringInvoiceDetails({ id }: { id: string }) {
-  const { showToast } = useToast();
   const [schedule, setSchedule] = useState<RecurringInvoice | null>(null);
   const [generated, setGenerated] = useState<RecurringGeneratedInvoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // Schedule load failure (message; null for a real 404 → "غير موجودة") and generated-invoices failure (section-level)
+  const [scheduleError, setScheduleError] = useState<string | null>(null);
+  const [generatedError, setGeneratedError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setIsLoading(true);
+      setScheduleError(null);
+      setGeneratedError(null);
+      let loaded: RecurringInvoice;
       try {
-        const data = await recurringInvoicesService.getById(id);
-        if (!cancelled) setSchedule(data);
+        loaded = await recurringInvoicesService.getById(id);
       } catch (error) {
-        if (!cancelled) showToast('error', getErrorMessage(error, 'فشل في تحميل الفاتورة الدورية'));
+        if (cancelled) return;
+        setSchedule(null);
+        setGenerated([]);
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
+          setScheduleError(getErrorMessage(error, 'فشل في تحميل الفاتورة الدورية'));
+        }
+        setIsLoading(false);
+        return;
       }
+      if (cancelled) return;
+      setSchedule(loaded);
       try {
         const res = await recurringInvoicesService.getGeneratedInvoices(id, { limit: 50 });
         if (!cancelled) setGenerated(res.data || []);
       } catch (error) {
-        if (!cancelled) showToast('error', getErrorMessage(error, 'فشل في تحميل الفواتير المُنشأة'));
+        if (!cancelled) {
+          setGenerated([]);
+          setGeneratedError(getErrorMessage(error, 'فشل في تحميل الفواتير المُنشأة'));
+        }
       } finally {
         if (!cancelled) setIsLoading(false);
       }
     })();
     return () => { cancelled = true; };
-  }, [id, showToast]);
+  }, [id, reloadKey]);
 
   const formatCurrency = (amount: number) => new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   const formatDate = (dateStr: string) =>
@@ -524,6 +595,16 @@ function RecurringInvoiceDetails({ id }: { id: string }) {
       <BackButton to="/invoices/recurring" label="الفواتير الدورية" />
       {isLoading ? (
         <div className="p-6"><SkeletonList /></div>
+      ) : !schedule && scheduleError ? (
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6">
+          <EmptyState
+            icon="error"
+            title="تعذّر تحميل الفاتورة الدورية"
+            description={scheduleError}
+            actionLabel="إعادة المحاولة"
+            onAction={() => setReloadKey((k) => k + 1)}
+          />
+        </div>
       ) : !schedule ? (
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-12 text-center">
           <h2 className="text-2xl font-bold text-on-surface">الفاتورة الدورية غير موجودة</h2>
@@ -578,7 +659,12 @@ function RecurringInvoiceDetails({ id }: { id: string }) {
           <div className="p-4 md:p-6">
             <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 md:p-6">
               <h3 className="text-lg font-bold text-on-surface mb-4">الفواتير المُنشأة</h3>
-              {generated.length === 0 ? (
+              {generatedError ? (
+                <div role="alert" className="bg-error-container text-error rounded-np-md p-3 text-sm flex items-center justify-between gap-3">
+                  <span>{generatedError}</span>
+                  <Button variant="outline" onClick={() => setReloadKey((k) => k + 1)}>إعادة المحاولة</Button>
+                </div>
+              ) : generated.length === 0 ? (
                 <p className="text-sm text-on-surface-variant text-center py-6">لا توجد فواتير مُنشأة بعد</p>
               ) : (
                 <div className="space-y-2">

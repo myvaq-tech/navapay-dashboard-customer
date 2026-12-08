@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
-import { branchesService, Branch, BranchStats } from '../services';
+import { branchesService, getErrorMessage, Branch, BranchStats } from '../services';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 import { Icon } from '@/react-app/components/ui/Icon';
 import { chart } from '@/react-app/styles/chart';
@@ -21,6 +22,9 @@ export default function BranchReport() {
   const [isLoading, setIsLoading] = useState(true);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchStats, setBranchStats] = useState<Record<string, BranchStats>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [statsFailedCount, setStatsFailedCount] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
   const showUpgradeModal = user?.plan === 'pos';
 
   useEffect(() => {
@@ -31,43 +35,46 @@ export default function BranchReport() {
       }
 
       setIsLoading(true);
+      setLoadError(null);
+      setStatsFailedCount(0);
       try {
         const branchList = await branchesService.list();
         setBranches(branchList);
 
-        // Fetch stats for each branch
-        const statsPromises = branchList.map(async (branch) => {
-          try {
-            const stats = await branchesService.getStats(branch.id);
-            return { branchId: branch.id, stats };
-          } catch {
-            return { branchId: branch.id, stats: null };
-          }
-        });
-
-        const statsResults = await Promise.all(statsPromises);
+        // Fetch stats for each branch; a branch whose stats failed is excluded (never counted as zero)
+        const statsResults = await Promise.allSettled(branchList.map((branch) => branchesService.getStats(branch.id)));
         const statsMap: Record<string, BranchStats> = {};
-        statsResults.forEach(({ branchId, stats }) => {
-          if (stats) {
-            statsMap[branchId] = stats;
+        let failedCount = 0;
+        statsResults.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            statsMap[branchList[index].id] = result.value;
+          } else {
+            failedCount += 1;
+            console.error('Failed to fetch branch stats:', result.reason);
           }
         });
         setBranchStats(statsMap);
+        setStatsFailedCount(failedCount);
       } catch (error) {
         console.error('Failed to fetch branch data:', error);
+        setBranches([]);
+        setBranchStats({});
+        setLoadError(getErrorMessage(error, 'فشل في تحميل بيانات الفروع'));
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchBranchData();
-  }, [showUpgradeModal]);
+  }, [showUpgradeModal, reloadKey]);
 
-  // Generate branch performance data
+  // Generate branch performance data (only branches whose stats loaded)
   const branchPerformance: BranchPerformance[] = branches
+    .filter(branch => !!branchStats[branch.id])
     .map(branch => {
       const stats = branchStats[branch.id];
-      const monthlySales = stats?.monthSales || 0;
+      // All-time totals: the branch stats endpoint has no period filter
+      const monthlySales = stats?.totalSales || 0;
       // قائمة الفروع في النواة لا تُرجع employeesCount؛ العدد الفعلي (النشطون) يأتي من /branches/:id/stats
       const employees = stats?.employeesCount ?? branch.employeesCount;
       return {
@@ -195,9 +202,29 @@ export default function BranchReport() {
     );
   }
 
+  if (loadError) {
+    return (
+      <>
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل تقرير الفروع"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       <div className="animate-fadeIn">
+        {statsFailedCount > 0 && (
+          <div role="alert" className="bg-error-container text-error rounded-np-md p-3 text-sm mb-6 flex items-center justify-between gap-3">
+            <span>تعذّر تحميل إحصائيات {statsFailedCount} من الفروع، وتم استبعادها من التقرير بدل احتسابها صفراً</span>
+            <Button variant="outline" size="sm" onClick={() => setReloadKey((k) => k + 1)}>إعادة المحاولة</Button>
+          </div>
+        )}
         {/* Header */}
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center gap-4 mb-6">
@@ -232,7 +259,7 @@ export default function BranchReport() {
               <p className="text-3xl font-bold text-success font-numbers">
                 {(totalSales / 1000000).toFixed(1)}M
               </p>
-              <p className="text-xs text-on-surface-variant mt-1">ليرة سورية</p>
+              <p className="text-xs text-on-surface-variant mt-1">ليرة سورية (منذ البداية)</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">

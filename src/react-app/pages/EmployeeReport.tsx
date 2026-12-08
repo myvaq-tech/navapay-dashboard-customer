@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
-import { employeesService, transactionsService, Employee, Transaction } from '../services';
+import { employeesService, transactionsService, getErrorMessage, Employee, Transaction } from '../services';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Icon } from '@/react-app/components/ui/Icon';
 import { chart } from '@/react-app/styles/chart';
@@ -20,6 +21,8 @@ export default function EmployeeReport() {
   const [isLoading, setIsLoading] = useState(true);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const showUpgradeModal = user?.plan === 'pos';
 
   useEffect(() => {
@@ -30,6 +33,7 @@ export default function EmployeeReport() {
       }
 
       setIsLoading(true);
+      setLoadError(null);
       try {
         // Get last 30 days
         const to = new Date();
@@ -49,13 +53,16 @@ export default function EmployeeReport() {
         setAllTransactions(transactionsResponse.data || []);
       } catch (error) {
         console.error('Failed to fetch employee report data:', error);
+        setEmployees([]);
+        setAllTransactions([]);
+        setLoadError(getErrorMessage(error, 'فشل في تحميل بيانات التقرير'));
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [showUpgradeModal]);
+  }, [showUpgradeModal, reloadKey]);
 
   // Calculate employee performance from transactions
   const employeePerformance: EmployeePerformance[] = employees
@@ -180,6 +187,21 @@ export default function EmployeeReport() {
     return (
       <>
         <SkeletonDashboard />
+      </>
+    );
+  }
+
+  // The report needs both employees and transactions: show an error state instead of an empty report with zeros
+  if (loadError) {
+    return (
+      <>
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل تقرير الموظفين"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </>
     );
   }

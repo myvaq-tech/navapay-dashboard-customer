@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 
 import Button from '@/react-app/components/Button';
 import AddBranchModal from '@/react-app/components/AddBranchModal';
+import EmptyState from '@/react-app/components/EmptyState';
 import { branchesService, employeesService, Branch, BranchStats, CreateBranchDto, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,6 +18,10 @@ export default function Branches() {
   // Employee id -> name, to resolve managerEmployeeId (the branches API does not return managerName)
   const [employeeNames, setEmployeeNames] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
+  // Failed branches request (message), ids of branches whose stats failed, and the retry trigger
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [statsFailedIds, setStatsFailedIds] = useState<string[]>([]);
+  const [reloadKey, setReloadKey] = useState(0);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -32,17 +37,32 @@ export default function Branches() {
         return;
       }
 
+      setIsLoading(true);
+      setLoadError(null);
+      setStatsFailedIds([]);
       try {
-        const [data, employeesResponse] = await Promise.all([
-          branchesService.list(),
-          employeesService.list(),
+        // The branches list is the primary request; employee names and per-branch stats are secondary
+        const data = await branchesService.list();
+        const [employeesResult, statsResults] = await Promise.all([
+          Promise.allSettled([employeesService.list()]).then(([result]) => result),
+          Promise.allSettled(data.map((branch) => branchesService.getStats(branch.id))),
         ]);
-        const names = Object.fromEntries((employeesResponse.data || []).map(e => [e.id, e.name]));
+        const names = employeesResult.status === 'fulfilled'
+          ? Object.fromEntries((employeesResult.value.data || []).map(e => [e.id, e.name]))
+          : {};
         setEmployeeNames(names);
-        const statsEntries = await Promise.all(
-          data.map(async (branch) => [branch.id, await branchesService.getStats(branch.id)] as const)
-        );
-        const statsMap: Record<string, BranchStats> = Object.fromEntries(statsEntries);
+        // A branch whose stats failed has no entry: its cards show "—" instead of zeros
+        const statsMap: Record<string, BranchStats> = {};
+        const failedIds: string[] = [];
+        statsResults.forEach((result, index) => {
+          if (result.status === 'fulfilled') {
+            statsMap[data[index].id] = result.value;
+          } else {
+            failedIds.push(data[index].id);
+            console.error('Failed to load branch stats:', result.reason);
+          }
+        });
+        setStatsFailedIds(failedIds);
         setBranchStats(statsMap);
         setBranches(data.map(branch => ({
           ...branch,
@@ -52,13 +72,17 @@ export default function Branches() {
         })));
       } catch (error) {
         console.error('Failed to load branches:', error);
+        // Error state (with retry), e.g. a 403 plan message from the backend, instead of an empty list
+        setBranches([]);
+        setBranchStats({});
+        setLoadError(getErrorMessage(error, 'فشل في تحميل الفروع'));
       } finally {
         setIsLoading(false);
       }
     };
 
     loadBranches();
-  }, [isEnterprise]);
+  }, [isEnterprise, reloadKey]);
 
   const handleAddBranch = async (branchData: {
     name: string;
@@ -87,7 +111,9 @@ export default function Branches() {
       showToast('success', 'تمت إضافة الفرع بنجاح');
     } catch (error) {
       console.error('Failed to create branch:', error);
-      showToast('error', getErrorMessage(error, 'فشل في إضافة الفرع'));
+      showToast('error', getErrorMessage(error, 'فشل في إضافة الفرع'), 6000);
+      // Rethrow so AddBranchModal stays open with the user's input intact.
+      throw error;
     }
   };
 
@@ -148,11 +174,13 @@ export default function Branches() {
   // Calculate stats
   const totalBranches = branches.length;
   const totalEmployees = branches.reduce((sum, b) => sum + b.employeesCount, 0);
-  const branchSales = (id: string) => branchStats[id]?.monthSales || 0;
+  const branchSales = (id: string) => branchStats[id]?.totalSales || 0;
   // Sum of the per-branch stats totals
   const totalSales = branches.reduce((sum, b) => sum + branchSales(b.id), 0);
   // Best branch = highest sales in the stats (falls back to the first branch when there are no sales)
-  const topBranch = branches.length
+  // A partial sum/ranking would be misleading when some branches' stats failed: KPIs show "—" instead
+  const hasStatsGap = !!loadError || statsFailedIds.length > 0;
+  const topBranch = branches.length && !hasStatsGap
     ? branches.reduce((best, b) => (branchSales(b.id) > branchSales(best.id) ? b : best), branches[0])
     : null;
 
@@ -183,7 +211,7 @@ export default function Branches() {
                 <Icon name="apartment" size={20} className="text-primary" />
                 <p className="text-sm text-on-surface">إجمالي الفروع</p>
               </div>
-              <p className="text-3xl font-bold text-primary font-numbers">{totalBranches}</p>
+              <p className="text-3xl font-bold text-primary font-numbers">{loadError ? '—' : totalBranches}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
@@ -191,7 +219,7 @@ export default function Branches() {
                 <Icon name="group" size={20} className="text-success" />
                 <p className="text-sm text-on-surface">إجمالي الموظفين</p>
               </div>
-              <p className="text-3xl font-bold text-success font-numbers">{totalEmployees}</p>
+              <p className="text-3xl font-bold text-success font-numbers">{hasStatsGap ? '—' : totalEmployees}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -199,7 +227,7 @@ export default function Branches() {
                 <Icon name="attach_money" size={20} className="text-success" />
                 <p className="text-sm text-on-surface">إجمالي المبيعات</p>
               </div>
-              <p className="text-2xl font-bold text-success font-numbers">{formatCurrency(totalSales)}</p>
+              <p className="text-2xl font-bold text-success font-numbers">{hasStatsGap ? '—' : formatCurrency(totalSales)}</p>
             </div>
 
             <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -227,11 +255,28 @@ export default function Branches() {
           </div>
         </div>
 
+        {!isLoading && !loadError && statsFailedIds.length > 0 && (
+          <div role="alert" className="bg-error-container text-error rounded-np-md p-3 text-sm mb-6 flex items-center justify-between gap-3">
+            <span>تعذّر تحميل إحصائيات {statsFailedIds.length} من الفروع، وتظهر قيمها كـ «—»</span>
+            <Button variant="outline" size="sm" onClick={() => setReloadKey((k) => k + 1)}>إعادة المحاولة</Button>
+          </div>
+        )}
+
         {/* Branches Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {isLoading ? (
             <div className="col-span-full flex items-center justify-center py-16">
               <Icon name="progress_activity" size={48} className="animate-spin text-primary" />
+            </div>
+          ) : loadError ? (
+            <div className="col-span-full rounded-np-md border border-outline-variant bg-surface-container-lowest">
+              <EmptyState
+                icon="error"
+                title="تعذّر تحميل الفروع"
+                description={loadError}
+                actionLabel="إعادة المحاولة"
+                onAction={() => setReloadKey((k) => k + 1)}
+              />
             </div>
           ) : filteredBranches.length === 0 ? (
             <div className="col-span-full">
@@ -252,7 +297,7 @@ export default function Branches() {
             </div>
           ) : (
             filteredBranches.map((branch) => (
-              <BranchCard key={branch.id} branch={branch} sales={branchStats[branch.id]?.monthSales} />
+              <BranchCard key={branch.id} branch={branch} sales={branchStats[branch.id]?.totalSales} hasStats={!statsFailedIds.includes(branch.id)} />
             ))
           )}
         </div>
@@ -268,7 +313,7 @@ export default function Branches() {
   );
 }
 
-function BranchCard({ branch, sales }: { branch: Branch; sales?: number }) {
+function BranchCard({ branch, sales, hasStats }: { branch: Branch; sales?: number; hasStats: boolean }) {
   return (
     <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest transition-all overflow-hidden">
       {/* Header */}
@@ -313,10 +358,10 @@ function BranchCard({ branch, sales }: { branch: Branch; sales?: number }) {
         <div className="grid grid-cols-2 gap-4 mb-4">
           <div className="text-center p-3 bg-surface-container-low rounded-np-md">
             <p className="text-xs text-on-surface-variant mb-1">عدد الموظفين</p>
-            <p className="text-2xl font-bold text-primary font-numbers">{branch.employeesCount}</p>
+            <p className="text-2xl font-bold text-primary font-numbers">{hasStats ? branch.employeesCount : '—'}</p>
           </div>
           <div className="text-center p-3 bg-surface-container-low rounded-np-md">
-            <p className="text-xs text-on-surface-variant mb-1">المبيعات الشهرية</p>
+            <p className="text-xs text-on-surface-variant mb-1">إجمالي المبيعات (منذ البداية)</p>
             {/* Branch stats total (GET /merchant/branches/:id/stats) */}
             <p className="text-lg font-bold text-success font-numbers">
               {sales !== undefined ? new Intl.NumberFormat('ar-SY-u-nu-latn').format(sales) + ' ل.س' : '-'}

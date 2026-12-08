@@ -34,6 +34,8 @@ export default function Invoices() {
   // Pending / overdue / search results are filtered from the newest 100 invoices only
   const [isTruncated, setIsTruncated] = useState(false);
   const [statusCounts, setStatusCounts] = useState<InvoiceStatusCounts>({});
+  // Failed list request (message): shown as an error state with retry instead of an empty list
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Tab counts from GET /merchant/invoices/stats; tabs without a backend count show no number
   const fetchStatusCounts = useCallback(async () => {
@@ -50,6 +52,7 @@ export default function Invoices() {
 
   const fetchInvoices = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const response = await invoicesService.list({
         page,
@@ -62,11 +65,15 @@ export default function Invoices() {
       setTotalPages(response.totalPages || 1);
       setIsTruncated(!!response.truncated);
     } catch (error) {
-      showToast('error', getErrorMessage(error, 'فشل في تحميل الفواتير'));
+      // Show an error state (with retry) instead of an empty or stale list
+      setInvoices([]);
+      setTotalPages(1);
+      setIsTruncated(false);
+      setLoadError(getErrorMessage(error, 'فشل في تحميل الفواتير'));
     } finally {
       setIsLoading(false);
     }
-  }, [page, activeTab, searchQuery, showToast]);
+  }, [page, activeTab, searchQuery]);
 
   useEffect(() => {
     fetchInvoices();
@@ -117,9 +124,12 @@ export default function Invoices() {
   ];
 
   const handleCopyPaymentLink = (invoice: Invoice) => {
-    // The backend always issues a payment token, so the real link is preferred; the fallback stays for legacy rows
-    const link = invoice.paymentLink ? toAbsoluteApiUrl(invoice.paymentLink) : `https://navapay.app/pay/${invoice.id}`;
-    navigator.clipboard.writeText(link);
+    // Only the real link (built from paymentLinkToken) is copied; the button is disabled when an invoice has none
+    if (!invoice.paymentLink) {
+      showToast('error', 'لا يوجد رابط دفع لهذه الفاتورة');
+      return;
+    }
+    navigator.clipboard.writeText(toAbsoluteApiUrl(invoice.paymentLink));
     showToast('success', 'تم نسخ رابط الدفع إلى الحافظة');
     setShowActionsMenu(null);
   };
@@ -263,6 +273,14 @@ export default function Invoices() {
       <div className="p-4 md:p-6">
         {isLoading && invoices.length === 0 ? (
           <SkeletonTable rows={5} />
+        ) : loadError ? (
+          <EmptyState
+            icon="error"
+            title="تعذّر تحميل الفواتير"
+            description={loadError}
+            actionLabel="إعادة المحاولة"
+            onAction={fetchInvoices}
+          />
         ) : (
           <div className="space-y-3">
             {invoices.length === 0 ? (
@@ -369,7 +387,8 @@ export default function Invoices() {
                               )}
                               <button
                                 onClick={() => handleCopyPaymentLink(invoice)}
-                                className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm"
+                                disabled={!invoice.paymentLink}
+                                className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                               >
                                 <Icon name="content_copy" size={16} />
                                 نسخ رابط الدفع

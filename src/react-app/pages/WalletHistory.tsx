@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import Button from '@/react-app/components/Button';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
-import { walletService, WalletTransaction } from '../services';
+import EmptyState from '@/react-app/components/EmptyState';
+import { walletService, WalletTransaction, getErrorMessage } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 import Dialog from '@/react-app/components/ui/Dialog';
 import { LRM } from '@/react-app/components/ui/bidi';
@@ -16,6 +17,8 @@ export default function WalletHistory() {
   const [showFilters, setShowFilters] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [totalTransactions, setTotalTransactions] = useState(0);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
@@ -39,15 +42,19 @@ export default function WalletHistory() {
         });
         setTransactions(response.data || []);
         setTotalTransactions(response.total || 0);
+        setLoadError(null);
       } catch (error) {
-        console.error('Failed to fetch wallet transactions:', error);
+        // Clear the list so stale rows are not shown next to the error
+        setTransactions([]);
+        setTotalTransactions(0);
+        setLoadError(getErrorMessage(error, 'تعذّر تحميل حركات المحفظة'));
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchTransactions();
-  }, [typeFilter]);
+  }, [typeFilter, reloadKey]);
 
   const filteredTransactions = transactions.filter(transaction => {
     // فلتر وارد/صادر يُطبَّق هنا: الخادم لا يدعم الفلترة حسب الاتجاه (type عنده EntryType)، و type مأخوذ من direction
@@ -145,15 +152,25 @@ export default function WalletHistory() {
 
         {/* Results Count */}
         <div className="mb-4">
-          <p className="text-sm text-on-surface-variant">
-            عرض {filteredTransactions.length} من أصل {totalTransactions} حركة
-          </p>
+          {!loadError && (
+            <p className="text-sm text-on-surface-variant">
+              عرض {filteredTransactions.length} من أصل {totalTransactions} حركة
+            </p>
+          )}
         </div>
 
         {/* Transactions List */}
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
           {isLoading ? (
             <SkeletonTable rows={6} />
+          ) : loadError ? (
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل الحركات"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={() => setReloadKey((k) => k + 1)}
+            />
           ) : (
             <>
               <div className="overflow-x-auto">

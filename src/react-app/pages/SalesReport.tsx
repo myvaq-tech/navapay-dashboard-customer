@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
 import { reportsService, SalesReport as SalesReportType, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
@@ -27,6 +28,9 @@ export default function SalesReport() {
   const [isExporting, setIsExporting] = useState(false);
   const [salesData, setSalesData] = useState<SalesDataPoint[]>([]);
   const [reportData, setReportData] = useState<SalesReportType | null>(null);
+  // Failed request: error state + "—" in the summary cards instead of "no sales in this period" and zeros
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
@@ -79,15 +83,20 @@ export default function SalesReport() {
         })) || [];
 
         setSalesData(chartData);
+        setLoadError(null);
       } catch (error) {
         console.error('Failed to load sales data:', error);
+        // Clear the previous report so its numbers are not shown next to the error
+        setReportData(null);
+        setSalesData([]);
+        setLoadError(getErrorMessage(error, 'تعذّر تحميل تقرير المبيعات'));
       } finally {
         setIsLoading(false);
       }
     };
 
     loadSalesData();
-  }, [dateRange]);
+  }, [dateRange, reloadKey]);
 
   // Export handler
   const handleExport = async () => {
@@ -158,17 +167,17 @@ export default function SalesReport() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <p className="text-sm text-on-surface-variant mb-1">إجمالي المبيعات</p>
-            <p className="text-3xl font-bold text-primary font-numbers">{formatCurrency(totalSales)}</p>
+            <p className="text-3xl font-bold text-primary font-numbers">{loadError ? '—' : formatCurrency(totalSales)}</p>
           </div>
 
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <p className="text-sm text-on-surface-variant mb-1">عدد العمليات</p>
-            <p className="text-3xl font-bold text-on-surface font-numbers">{totalTransactions}</p>
+            <p className="text-3xl font-bold text-on-surface font-numbers">{loadError ? '—' : totalTransactions}</p>
           </div>
 
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <p className="text-sm text-on-surface-variant mb-1">متوسط المبيعات اليومية</p>
-            <p className="text-3xl font-bold text-on-surface font-numbers">{formatCurrency(averageDailySales)}</p>
+            <p className="text-3xl font-bold text-on-surface font-numbers">{loadError ? '—' : formatCurrency(averageDailySales)}</p>
           </div>
 
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
@@ -181,6 +190,14 @@ export default function SalesReport() {
         {/* Loading State */}
         {isLoading ? (
           <SkeletonDashboard />
+        ) : loadError ? (
+          <EmptyState
+            icon="error"
+            title="تعذّر تحميل تقرير المبيعات"
+            description={loadError}
+            actionLabel="إعادة المحاولة"
+            onAction={() => setReloadKey((k) => k + 1)}
+          />
         ) : salesData.length === 0 || (totalSales === 0 && totalTransactions === 0) ? (
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-16 text-center">
             <p className="text-xl font-bold text-on-surface mb-2">لا توجد بيانات</p>

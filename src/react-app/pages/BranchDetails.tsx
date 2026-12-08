@@ -3,15 +3,25 @@ import { useParams, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
-import { branchesService, employeesService, transactionsService, Branch, BranchStats, Employee, Transaction } from '../services';
+import { ApiError } from '@/react-app/services/api';
+import { branchesService, employeesService, transactionsService, getErrorMessage, Branch, BranchStats, Employee, Transaction } from '../services';
 
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Icon } from '@/react-app/components/ui/Icon';
 import { chart } from '@/react-app/styles/chart';
 import Dialog from '@/react-app/components/ui/Dialog';
-import Chip from '@/react-app/components/ui/Chip';
+
+// Successful payments only (refunded ones were completed before the refund)
+const SETTLED_STATUSES: Transaction['status'][] = ['completed', 'partially_refunded', 'refunded'];
+
+interface BranchSectionErrors {
+  stats?: string;
+  employees?: string;
+  transactions?: string;
+}
 
 export default function BranchDetails() {
   const { id } = useParams<{ id: string }>();
@@ -23,25 +33,38 @@ export default function BranchDetails() {
   const [branchEmployees, setBranchEmployees] = useState<Employee[]>([]);
   const [branchTransactions, setBranchTransactions] = useState<Transaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [periodFilter, setPeriodFilter] = useState<'week' | 'month' | 'year'>('month');
+  // Failed branch load (null for a real 404), per-section failures, and the retry trigger
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [sectionErrors, setSectionErrors] = useState<BranchSectionErrors>({});
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const fetchData = async () => {
       if (!id) return;
 
       setIsLoading(true);
+      setLoadError(null);
+      setSectionErrors({});
       try {
-        const [branchData, statsData, employeesData, transactionsData] = await Promise.all([
+        // The branch is the primary request; stats, employees and transactions are sections that may fail on their own
+        const [branchResult, statsResult, employeesResult, transactionsResult] = await Promise.allSettled([
           branchesService.getById(id),
           branchesService.getStats(id),
           employeesService.list({ branchId: id }),
           transactionsService.list({ branchId: id, limit: 50 })
         ]);
 
+        if (branchResult.status === 'rejected') {
+          throw branchResult.reason;
+        }
+        const branchData = branchResult.value;
+        const errors: BranchSectionErrors = {};
+        const employeesList = employeesResult.status === 'fulfilled' ? employeesResult.value.data || [] : [];
+
         // The branches API returns managerEmployeeId only: resolve the manager's name
         let managerName = branchData.managerName;
         if (!managerName && branchData.managerEmployeeId) {
-          managerName = (employeesData.data || []).find(e => e.id === branchData.managerEmployeeId)?.name;
+          managerName = employeesList.find(e => e.id === branchData.managerEmployeeId)?.name;
           if (!managerName) {
             try {
               managerName = (await employeesService.getById(branchData.managerEmployeeId)).name;
@@ -51,18 +74,43 @@ export default function BranchDetails() {
           }
         }
         setBranch({ ...branchData, managerName });
-        setBranchStats(statsData);
-        setBranchEmployees(employeesData.data || []);
-        setBranchTransactions(transactionsData.data || []);
+
+        if (statsResult.status === 'fulfilled') {
+          setBranchStats(statsResult.value);
+        } else {
+          console.error('Failed to fetch branch stats:', statsResult.reason);
+          setBranchStats(null);
+          errors.stats = getErrorMessage(statsResult.reason, 'فشل في تحميل إحصائيات الفرع');
+        }
+        if (employeesResult.status === 'fulfilled') {
+          setBranchEmployees(employeesList);
+        } else {
+          console.error('Failed to fetch branch employees:', employeesResult.reason);
+          setBranchEmployees([]);
+          errors.employees = getErrorMessage(employeesResult.reason, 'فشل في تحميل موظفي الفرع');
+        }
+        if (transactionsResult.status === 'fulfilled') {
+          setBranchTransactions(transactionsResult.value.data || []);
+        } else {
+          console.error('Failed to fetch branch transactions:', transactionsResult.reason);
+          setBranchTransactions([]);
+          errors.transactions = getErrorMessage(transactionsResult.reason, 'فشل في تحميل عمليات الفرع');
+        }
+        setSectionErrors(errors);
       } catch (error) {
         console.error('Failed to fetch branch data:', error);
+        setBranch(null);
+        // "غير موجود" only for a real 404; anything else is a load error with retry
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
+          setLoadError(getErrorMessage(error, 'فشل في تحميل الفرع'));
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [id]);
+  }, [id, reloadKey]);
 
   if (isLoading) {
     return (
@@ -70,6 +118,20 @@ export default function BranchDetails() {
         <div className="py-6">
           <SkeletonTable rows={8} />
         </div>
+      </>
+    );
+  }
+
+  if (!branch && loadError) {
+    return (
+      <>
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل الفرع"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </>
     );
   }
@@ -100,41 +162,26 @@ export default function BranchDetails() {
     };
   };
 
-  // Calculate stats
-  const totalTransactions = branchTransactions.length;
-  const totalSales = branchTransactions
-    .filter(t => t.type === 'payment')
-    .reduce((sum, t) => sum + t.amount, 0);
-  const totalRefunds = branchTransactions
-    .filter(t => t.type === 'refund')
-    .reduce((sum, t) => sum + t.amount, 0);
+  // Calculate stats — successful payments only (refunded ones were completed before the refund); failed / pending rows are not sales
+  const settledTransactions = branchTransactions.filter(t => SETTLED_STATUSES.includes(t.status));
+  const totalTransactions = settledTransactions.length;
+  const totalSales = settledTransactions.reduce((sum, t) => sum + t.amount, 0);
+  // Summary under the chart: only the last 7 days (today and the 6 days before it, local time),
+  // so the "آخر 7 أيام" label is true for these numbers as well
+  const last7Start = new Date();
+  last7Start.setHours(0, 0, 0, 0);
+  last7Start.setDate(last7Start.getDate() - 6);
+  const last7Transactions = settledTransactions.filter(t => new Date(t.createdAt) >= last7Start);
+  const last7Sales = last7Transactions.reduce((sum, t) => sum + t.amount, 0);
+  // Refunds are the refundedAmount of the refunded payments (rows keep type 'payment')
+  const last7Refunds = last7Transactions.reduce((sum, t) => sum + (t.refundedAmount || 0), 0);
   // Average from the same source as the sales / transactions cards (branch stats), falling back to the loaded transactions
-  const averageTransaction = branchStats && branchStats.monthTransactions > 0
-    ? branchStats.monthSales / branchStats.monthTransactions
+  const averageTransaction = branchStats && branchStats.totalTransactions > 0
+    ? branchStats.totalSales / branchStats.totalTransactions
     : totalTransactions > 0 ? totalSales / totalTransactions : 0;
 
-  // Calculate employee sales from transactions
-  const getEmployeeSales = (employeeId: string) => {
-    return branchTransactions
-      .filter(t => t.employeeId === employeeId && t.type === 'payment')
-      .reduce((sum, t) => sum + t.amount, 0);
-  };
-
-  const getEmployeeTransactionsCount = (employeeId: string) => {
-    return branchTransactions.filter(t => t.employeeId === employeeId).length;
-  };
-
-  // Top performing employee
-  const employeesWithSales = branchEmployees.map(emp => ({
-    ...emp,
-    totalSales: getEmployeeSales(emp.id),
-    transactionsCount: getEmployeeTransactionsCount(emp.id)
-  }));
-
-  const topEmployee = employeesWithSales.reduce(
-    (top, emp) => (emp.totalSales || 0) > (top?.totalSales || 0) ? emp : top,
-    employeesWithSales[0] || null
-  );
+  // The backend does not link payments to employees, so per-employee sales are not available
+  const UNAVAILABLE = 'غير متاح حالياً';
 
   // Sales chart data — computed from actual branch transactions
   const dayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
@@ -144,7 +191,7 @@ export default function BranchDetails() {
       const d = new Date();
       d.setDate(d.getDate() - i);
       const dayStr = d.toISOString().split('T')[0];
-      const dayTotal = branchTransactions
+      const dayTotal = settledTransactions
         .filter(t => t.createdAt?.startsWith(dayStr))
         .reduce((sum, t) => sum + (t.amount || 0), 0);
       last7Days.push({ day: dayNames[d.getDay()], amount: dayTotal });
@@ -209,63 +256,63 @@ export default function BranchDetails() {
                   <Icon name="group" size={20} className="text-primary" />
                   <p className="text-sm text-on-surface">عدد الموظفين</p>
                 </div>
-                <p className="text-3xl font-bold text-primary font-numbers">{branchStats?.employeesCount || branch.employeesCount}</p>
+                <p className="text-3xl font-bold text-primary font-numbers">{sectionErrors.stats ? '—' : branchStats?.employeesCount || branch.employeesCount}</p>
               </div>
 
               <div className="bg-surface-container-low rounded-np-md p-4 border border-success/20">
                 <div className="flex items-center gap-2 mb-2">
                   <Icon name="attach_money" size={20} className="text-success" />
-                  <p className="text-sm text-on-surface">إجمالي المبيعات</p>
+                  <p className="text-sm text-on-surface">إجمالي المبيعات (منذ البداية)</p>
                 </div>
                 <p className="text-2xl font-bold text-success font-numbers">
-                  {formatCurrency(branchStats?.monthSales || 0)}
+                  {sectionErrors.stats ? '—' : formatCurrency(branchStats?.totalSales || 0)}
                 </p>
               </div>
 
               <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
                   <Icon name="shopping_bag" size={20} className="text-success" />
-                  <p className="text-sm text-on-surface">عدد العمليات</p>
+                  <p className="text-sm text-on-surface">عدد العمليات (منذ البداية)</p>
                 </div>
-                <p className="text-3xl font-bold text-success font-numbers">{branchStats?.monthTransactions || totalTransactions}</p>
+                <p className="text-3xl font-bold text-success font-numbers">{sectionErrors.stats ? '—' : branchStats?.totalTransactions || totalTransactions}</p>
               </div>
 
               <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
                 <div className="flex items-center gap-2 mb-2">
                   <Icon name="trending_up" size={20} className="text-on-surface" />
-                  <p className="text-sm text-on-surface">متوسط العملية</p>
+                  <p className="text-sm text-on-surface">متوسط العملية (منذ البداية)</p>
                 </div>
                 <p className="text-xl font-bold text-on-surface font-numbers">
-                  {formatCurrency(averageTransaction)}
+                  {sectionErrors.stats ? '—' : formatCurrency(averageTransaction)}
                 </p>
               </div>
             </div>
           </div>
         </div>
 
+        {(sectionErrors.stats || sectionErrors.employees || sectionErrors.transactions) && (
+          <div role="alert" className="bg-error-container text-error rounded-np-md p-4 mb-6 flex items-start justify-between gap-3">
+            <ul className="text-sm space-y-1">
+              {sectionErrors.stats && <li>{sectionErrors.stats}</li>}
+              {sectionErrors.employees && <li>{sectionErrors.employees}</li>}
+              {sectionErrors.transactions && <li>{sectionErrors.transactions}</li>}
+            </ul>
+            <Button variant="outline" size="sm" onClick={() => setReloadKey((k) => k + 1)}>إعادة المحاولة</Button>
+          </div>
+        )}
+
         {/* Sales Chart */}
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center justify-between mb-6">
             <div>
               <h2 className="text-xl font-bold text-on-surface">تقرير المبيعات</h2>
-              <p className="text-sm text-on-surface-variant">أداء الفرع خلال الفترة المحددة</p>
-            </div>
-            <div className="flex gap-2">
-              <Chip selected={periodFilter === 'week'}
-                onClick={() => setPeriodFilter('week')}>
-                أسبوع
-              </Chip>
-              <Chip selected={periodFilter === 'month'}
-                onClick={() => setPeriodFilter('month')}>
-                شهر
-              </Chip>
-              <Chip selected={periodFilter === 'year'}
-                onClick={() => setPeriodFilter('year')}>
-                سنة
-              </Chip>
+              <p className="text-sm text-on-surface-variant">أداء الفرع خلال آخر 7 أيام (من أحدث العمليات المحمّلة للفرع)</p>
             </div>
           </div>
 
+          {sectionErrors.transactions ? (
+            <p className="text-sm text-on-surface-variant text-center py-16">{sectionErrors.transactions}</p>
+          ) : (
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={salesChartData}>
@@ -280,25 +327,26 @@ export default function BranchDetails() {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
 
           {/* Summary Stats */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6 pt-6 border-t border-outline-variant">
             <div className="text-center p-4 bg-success-container rounded-np-md">
-              <p className="text-sm text-on-surface-variant mb-1">إجمالي المبيعات</p>
+              <p className="text-sm text-on-surface-variant mb-1">إجمالي المبيعات (آخر 7 أيام)</p>
               <p className="text-2xl font-bold text-success font-numbers">
-                {formatCurrency(totalSales)}
+                {sectionErrors.transactions ? '—' : formatCurrency(last7Sales)}
               </p>
             </div>
             <div className="text-center p-4 bg-error-container rounded-np-md">
-              <p className="text-sm text-on-surface-variant mb-1">إجمالي الاسترجاعات</p>
+              <p className="text-sm text-on-surface-variant mb-1">إجمالي الاسترجاعات (آخر 7 أيام)</p>
               <p className="text-2xl font-bold text-error font-numbers">
-                {formatCurrency(totalRefunds)}
+                {sectionErrors.transactions ? '—' : formatCurrency(last7Refunds)}
               </p>
             </div>
             <div className="text-center p-4 bg-surface-container rounded-np-md">
-              <p className="text-sm text-on-surface-variant mb-1">صافي المبيعات</p>
+              <p className="text-sm text-on-surface-variant mb-1">صافي المبيعات (آخر 7 أيام)</p>
               <p className="text-2xl font-bold text-primary font-numbers">
-                {formatCurrency(totalSales - totalRefunds)}
+                {sectionErrors.transactions ? '—' : formatCurrency(last7Sales - last7Refunds)}
               </p>
             </div>
           </div>
@@ -309,45 +357,23 @@ export default function BranchDetails() {
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
             <div className="p-6 border-b border-outline-variant">
               <h2 className="text-xl font-bold text-on-surface">أفضل الموظفين</h2>
-              <p className="text-sm text-on-surface-variant">الموظفون الأكثر مبيعاً هذا الشهر</p>
+              <p className="text-sm text-on-surface-variant">ترتيب الموظفين حسب المبيعات</p>
             </div>
             <div className="p-6">
-              {employeesWithSales.length === 0 ? (
+              {sectionErrors.employees ? (
+                <p className="text-sm text-on-surface-variant text-center py-8">
+                  {sectionErrors.employees}
+                </p>
+              ) : branchEmployees.length === 0 ? (
                 <div className="text-center py-8">
                   <Icon name="group" size={48} className="mx-auto text-outline mb-3" />
                   <p className="text-on-surface-variant">لا يوجد موظفين في هذا الفرع</p>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {employeesWithSales
-                    .sort((a, b) => (b.totalSales || 0) - (a.totalSales || 0))
-                    .slice(0, 5)
-                    .map((emp, index) => (
-                      <div
-                        key={emp.id}
-                        className="flex items-center gap-4 p-3 bg-surface-container-low rounded-np-md hover:bg-surface-container-low transition-colors"
-                      >
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 font-bold ${
-                          index === 0 ? 'bg-primary text-on-primary' :
-                          index === 1 ? 'bg-success text-on-success' :
-                          index === 2 ? 'bg-ink-surface text-on-ink-surface' :
-                          'bg-surface-container-highest text-on-surface'
-                        }`}>
-                          {index + 1}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-on-surface truncate">{emp.name}</p>
-                          <p className="text-sm text-on-surface-variant font-numbers">
-                            {emp.transactionsCount || 0} عملية
-                          </p>
-                        </div>
-                        <div className="text-end">
-                          <p className="font-bold text-success font-numbers">
-                            {formatCurrency(emp.totalSales || 0)}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
+                <div className="text-center py-8">
+                  <Icon name="group" size={48} className="mx-auto text-outline mb-3" />
+                  <p className="font-bold text-on-surface-variant mb-1">{UNAVAILABLE}</p>
+                  <p className="text-sm text-on-surface-variant">تتبع المبيعات لكل موظف غير مدعوم بعد، لذلك لا يمكن ترتيب الموظفين حسب المبيعات</p>
                 </div>
               )}
             </div>
@@ -370,7 +396,7 @@ export default function BranchDetails() {
                     <p className="text-sm text-on-surface-variant">هذا الشهر</p>
                   </div>
                 </div>
-                <p className="text-2xl font-bold text-primary font-numbers">20</p>
+                <p className="text-lg font-bold text-on-surface-variant">{UNAVAILABLE}</p>
               </div>
 
               <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">
@@ -380,11 +406,11 @@ export default function BranchDetails() {
                   </div>
                   <div>
                     <p className="font-medium text-on-surface">متوسط المبيعات اليومية</p>
-                    <p className="text-sm text-on-surface-variant">هذا الشهر</p>
+                    <p className="text-sm text-on-surface-variant">آخر 7 أيام</p>
                   </div>
                 </div>
                 <p className="text-xl font-bold text-success font-numbers">
-                  {formatCurrency((branchStats?.monthSales || 0) / 20)}
+                  {sectionErrors.transactions ? '—' : formatCurrency(last7Sales / 7)}
                 </p>
               </div>
 
@@ -398,25 +424,21 @@ export default function BranchDetails() {
                     <p className="text-sm text-on-surface-variant">معدل التحسن</p>
                   </div>
                 </div>
-                <p className="text-2xl font-bold text-success font-numbers">+12%</p>
+                <p className="text-lg font-bold text-on-surface-variant">{UNAVAILABLE}</p>
               </div>
 
-              {topEmployee && (
-                <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center">
-                      <Icon name="person" size={20} className="text-on-ink-surface" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-on-surface">موظف الشهر</p>
-                      <p className="text-sm text-on-surface-variant">{topEmployee.name}</p>
-                    </div>
+              <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center">
+                    <Icon name="person" size={20} className="text-on-ink-surface" />
                   </div>
-                  <p className="text-xl font-bold text-primary font-numbers">
-                    {formatCurrency(topEmployee.totalSales || 0)}
-                  </p>
+                  <div>
+                    <p className="font-medium text-on-surface">موظف الشهر</p>
+                    <p className="text-sm text-on-surface-variant">تتبع المبيعات لكل موظف غير مدعوم بعد</p>
+                  </div>
                 </div>
-              )}
+                <p className="text-lg font-bold text-on-surface-variant">{UNAVAILABLE}</p>
+              </div>
             </div>
           </div>
         </div>
@@ -427,7 +449,7 @@ export default function BranchDetails() {
             <div>
               <h2 className="text-xl font-bold text-on-surface">قائمة الموظفين</h2>
               <p className="text-sm text-on-surface-variant">
-                <span className="font-bold font-numbers">{employeesWithSales.length}</span> موظف
+                <span className="font-bold font-numbers">{branchEmployees.length}</span> موظف
               </p>
             </div>
             <Link to="/employees">
@@ -437,7 +459,7 @@ export default function BranchDetails() {
             </Link>
           </div>
 
-          {employeesWithSales.length === 0 ? (
+          {branchEmployees.length === 0 ? (
             <div className="text-center py-16">
               <Icon name="group" size={64} className="mx-auto text-outline mb-4" />
               <h3 className="text-xl font-bold text-on-surface mb-2">لا يوجد موظفين</h3>
@@ -448,7 +470,7 @@ export default function BranchDetails() {
             </div>
           ) : (
             <div className="divide-y divide-outline-variant">
-              {employeesWithSales.map((employee) => (
+              {branchEmployees.map((employee) => (
                 <div key={employee.id} className="p-6 flex items-center justify-between hover:bg-surface-container-low transition-colors">
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 bg-surface-container-low rounded-full flex items-center justify-center">
@@ -469,15 +491,11 @@ export default function BranchDetails() {
                   <div className="flex items-center gap-6">
                     <div className="text-end">
                       <p className="text-sm text-on-surface-variant">العمليات</p>
-                      <p className="font-bold text-on-surface font-numbers">
-                        {employee.transactionsCount || 0}
-                      </p>
+                      <p className="font-bold text-on-surface-variant">{UNAVAILABLE}</p>
                     </div>
                     <div className="text-end">
                       <p className="text-sm text-on-surface-variant">المبيعات</p>
-                      <p className="font-bold text-success font-numbers">
-                        {formatCurrency(employee.totalSales || 0)}
-                      </p>
+                      <p className="font-bold text-on-surface-variant">{UNAVAILABLE}</p>
                     </div>
                     <Link to={`/employees/${employee.id}`}>
                       <Button variant="outline" size="sm" leftIcon={<Icon name="keyboard_arrow_right" size={16} />}>
@@ -496,11 +514,13 @@ export default function BranchDetails() {
           <div className="px-6 py-4 border-b border-outline-variant">
             <h2 className="text-xl font-bold text-on-surface">العمليات الأخيرة</h2>
             <p className="text-sm text-on-surface-variant">
-              آخر <span className="font-bold font-numbers">{Math.min(branchTransactions.length, 10)}</span> عملية
+              آخر <span className="font-bold font-numbers">{sectionErrors.transactions ? '—' : Math.min(branchTransactions.length, 10)}</span> عملية
             </p>
           </div>
 
-          {branchTransactions.length === 0 ? (
+          {sectionErrors.transactions ? (
+            <p className="text-sm text-on-surface-variant text-center py-16">{sectionErrors.transactions}</p>
+          ) : branchTransactions.length === 0 ? (
             <div className="text-center py-16">
               <Icon name="shopping_bag" size={64} className="mx-auto text-outline mb-4" />
               <h3 className="text-xl font-bold text-on-surface mb-2">لا توجد عمليات</h3>
@@ -576,8 +596,8 @@ export default function BranchDetails() {
                     // Keep the resolved manager name (the API does not return it)
                     setBranch({ ...updated, managerName: updated.managerName || branch.managerName });
                     showToast('success', 'تم تحديث اسم الفرع بنجاح');
-                  } catch {
-                    showToast('error', 'فشل في تحديث اسم الفرع');
+                  } catch (error) {
+                    showToast('error', getErrorMessage(error, 'فشل في تحديث اسم الفرع'), 6000);
                   }
                 }
                 setIsEditNameOpen(false);

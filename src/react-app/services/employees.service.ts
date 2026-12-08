@@ -117,26 +117,21 @@ export const employeesService = {
     branchId?: string;
     role?: string;
   }): Promise<PaginatedResponse<Employee>> {
-    try {
-      const response = await api.get<PaginatedResponse<Employee>>('/merchant/employees', {
-        branchId: params?.branchId,
-        role: params?.role,
-      });
-      // Backend returns { success, data: Employee[] } without pagination and rejects page/limit
-      if (response.success && Array.isArray(response.data)) {
-        return {
-          success: true,
-          data: response.data.map(normalizeEmployee),
-          page: 1,
-          total: response.data.length,
-          totalPages: 1,
-        };
-      }
-      return response;
-    } catch {
-      // API not available
+    const response = await api.get<PaginatedResponse<Employee>>('/merchant/employees', {
+      branchId: params?.branchId,
+      role: params?.role,
+    });
+    // Backend returns { success, data: Employee[] } without pagination and rejects page/limit
+    if (!response.success || !Array.isArray(response.data)) {
+      throw new Error((response as { message?: string }).message || 'Failed to load employees');
     }
-    return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+    return {
+      success: true,
+      data: response.data.map(normalizeEmployee),
+      page: 1,
+      total: response.data.length,
+      totalPages: 1,
+    };
   },
 
   /**
@@ -147,7 +142,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to get employee');
+    throw new Error(response.message || 'Failed to get employee');
   },
 
   /**
@@ -158,7 +153,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to create employee');
+    throw new Error(response.message || 'Failed to create employee');
   },
 
   /**
@@ -170,7 +165,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to update employee');
+    throw new Error(response.message || 'Failed to update employee');
   },
 
   /**
@@ -179,7 +174,7 @@ export const employeesService = {
   async delete(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/employees/${id}`);
     if (!response.success) {
-      throw new Error('Failed to delete employee');
+      throw new Error(response.message || 'Failed to delete employee');
     }
   },
 
@@ -200,7 +195,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to suspend employee');
+    throw new Error(response.message || 'Failed to suspend employee');
   },
 
   /**
@@ -212,7 +207,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to activate employee');
+    throw new Error(response.message || 'Failed to activate employee');
   },
 
   /**
@@ -222,7 +217,7 @@ export const employeesService = {
   async assignPermissions(id: string, permissions: string[]): Promise<void> {
     const response = await api.post<ApiResponse>(`/merchant/employees/${id}/permissions`, { permissions });
     if (!response.success) {
-      throw new Error('Failed to assign permissions');
+      throw new Error(response.message || 'Failed to assign permissions');
     }
   },
 
@@ -233,7 +228,7 @@ export const employeesService = {
   async resetPin(id: string, newPin: string): Promise<void> {
     const response = await api.put<ApiResponse>(`/merchant/employees/${id}`, { pinCode: newPin });
     if (!response.success) {
-      throw new Error('Failed to reset PIN');
+      throw new Error(response.message || 'Failed to reset PIN');
     }
   },
 };
