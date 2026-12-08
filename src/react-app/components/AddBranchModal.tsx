@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
-import { X } from 'lucide-react';
 import Button from './Button';
+import Input from './Input';
+import Dialog from './ui/Dialog';
+import Select from './ui/Select';
 import { employeesService, Employee } from '../services';
 
 interface AddBranchModalProps {
@@ -11,7 +13,7 @@ interface AddBranchModalProps {
     address: string;
     phone: string;
     manager: string;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchModalProps) {
@@ -27,6 +29,8 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
     address: '',
     phone: ''
   });
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [employees, setEmployees] = useState<Employee[]>([]);
 
@@ -64,26 +68,34 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
 
     if (!formData.phone.trim()) {
       newErrors.phone = 'رقم الهاتف مطلوب';
-    } else if (!/^09\d{8}$/.test(formData.phone)) {
-      newErrors.phone = 'رقم الهاتف يجب أن يبدأ بـ 09 ويتكون من 10 أرقام';
+    } else if (!/^\+?[0-9]{10,15}$/.test(formData.phone.trim())) {
+      // Matches backend CreateBranchDto: ^\+?[0-9]{10,15}$
+      newErrors.phone = 'رقم الهاتف يجب أن يتكون من 10 إلى 15 رقماً، ويمكن أن يبدأ بـ +';
     }
 
     setErrors(newErrors);
     return !newErrors.name && !newErrors.address && !newErrors.phone;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (validateForm()) {
-      onSubmit(formData);
+    if (isSubmitting || !validateForm()) return;
+
+    setIsSubmitting(true);
+    try {
+      await onSubmit({ ...formData, phone: formData.phone.trim() });
       setFormData({ name: '', address: '', phone: '', manager: '' });
       setErrors({ name: '', address: '', phone: '' });
       onClose();
+    } catch {
+      // The parent already surfaced the backend error; keep the modal open with the input intact.
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleClose = () => {
+    if (isSubmitting) return;
     setFormData({ name: '', address: '', phone: '', manager: '' });
     setErrors({ name: '', address: '', phone: '' });
     onClose();
@@ -95,124 +107,82 @@ export default function AddBranchModal({ isOpen, onClose, onSubmit }: AddBranchM
   );
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fadeIn">
-      <div className="bg-white rounded-xl max-w-2xl w-full shadow-2xl animate-slideUp">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">إضافة فرع جديد</h2>
-            <p className="text-sm text-gray-600">أضف معلومات الفرع الجديد</p>
-          </div>
-          <button
-            onClick={handleClose}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <X size={24} />
-          </button>
+    <Dialog
+      open={isOpen}
+      onClose={handleClose}
+      title="إضافة فرع جديد"
+      description="أضف معلومات الفرع الجديد"
+      size="lg"
+      dismissible={!isSubmitting}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Name */}
+          <Input
+            label={<>اسم الفرع <span className="text-error">*</span></>}
+            type="text"
+            value={formData.name}
+            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            error={errors.name}
+            placeholder="مثال: فرع دمشق"
+          />
+
+          {/* Phone */}
+          <Input
+            label={<>رقم الهاتف <span className="text-error">*</span></>}
+            type="tel"
+            dir="ltr"
+            value={formData.phone}
+            onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+            error={errors.phone}
+            className="font-numbers"
+            placeholder="09xxxxxxxx أو +963xxxxxxxxx"
+            maxLength={16}
+          />
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Name */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                اسم الفرع <span className="text-error">*</span>
-              </label>
-              <input
-                type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors ${
-                  errors.name ? 'border-error' : 'border-gray-300'
-                }`}
-                placeholder="مثال: فرع دمشق"
-              />
-              {errors.name && (
-                <p className="text-sm text-error mt-1">{errors.name}</p>
-              )}
-            </div>
+        {/* Address */}
+        <Input
+          label={<>العنوان <span className="text-error">*</span></>}
+          type="text"
+          value={formData.address}
+          onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+          error={errors.address}
+          placeholder="مثال: دمشق - المزة - شارع الجلاء"
+        />
 
-            {/* Phone */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                رقم الهاتف <span className="text-error">*</span>
-              </label>
-              <input
-                type="tel"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors font-numbers ${
-                  errors.phone ? 'border-error' : 'border-gray-300'
-                }`}
-                placeholder="09xxxxxxxx"
-                maxLength={10}
-              />
-              {errors.phone && (
-                <p className="text-sm text-error mt-1">{errors.phone}</p>
-              )}
-            </div>
-          </div>
+        {/* Manager */}
+        <Select
+          label="المدير المسؤول (اختياري)"
+          value={formData.manager}
+          onChange={(e) => setFormData({ ...formData, manager: e.target.value })}
+          hint="يمكنك تعيين مدير أو مشرف لإدارة هذا الفرع"
+        >
+          <option value="">بدون مدير</option>
+          {availableManagers.map((emp) => (
+            <option key={emp.id} value={emp.id}>
+              {emp.name} - {emp.role === 'admin' ? 'مدير' : 'مشرف'}
+            </option>
+          ))}
+        </Select>
 
-          {/* Address */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              العنوان <span className="text-error">*</span>
-            </label>
-            <input
-              type="text"
-              value={formData.address}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors ${
-                errors.address ? 'border-error' : 'border-gray-300'
-              }`}
-              placeholder="مثال: دمشق - المزة - شارع الجلاء"
-            />
-            {errors.address && (
-              <p className="text-sm text-error mt-1">{errors.address}</p>
-            )}
-          </div>
+        {/* Info Box */}
+        <div className="bg-surface-container-low rounded-np-md p-4">
+          <p className="type-body-medium text-on-surface">
+            <strong>ملاحظة:</strong> سيتم إنشاء الفرع بحالة نشطة. يمكنك إضافة موظفين للفرع بعد الإنشاء من صفحة الموظفين.
+          </p>
+        </div>
 
-          {/* Manager */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              المدير المسؤول (اختياري)
-            </label>
-            <select
-              value={formData.manager}
-              onChange={(e) => setFormData({ ...formData, manager: e.target.value })}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors"
-            >
-              <option value="">بدون مدير</option>
-              {availableManagers.map((emp) => (
-                <option key={emp.id} value={emp.name}>
-                  {emp.name} - {emp.role === 'admin' ? 'مدير' : 'مشرف'}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-gray-500 mt-1">
-              يمكنك تعيين مدير أو مشرف لإدارة هذا الفرع
-            </p>
-          </div>
-
-          {/* Info Box */}
-          <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
-            <p className="text-sm text-gray-700">
-              <strong>ملاحظة:</strong> سيتم إنشاء الفرع بحالة نشطة. يمكنك إضافة موظفين للفرع بعد الإنشاء من صفحة الموظفين.
-            </p>
-          </div>
-
-          {/* Buttons */}
-          <div className="flex gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={handleClose} fullWidth>
-              إلغاء
-            </Button>
-            <Button type="submit" fullWidth>
-              إضافة الفرع
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+        {/* Buttons */}
+        <div className="flex gap-2 pt-4">
+          <Button type="button" variant="outline" onClick={handleClose} disabled={isSubmitting} fullWidth>
+            إلغاء
+          </Button>
+          <Button type="submit" isLoading={isSubmitting} fullWidth>
+            إضافة الفرع
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

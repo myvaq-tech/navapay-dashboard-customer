@@ -37,9 +37,11 @@ export interface UpdateCustomerDto {
 export interface CustomerTransaction {
   id: string;
   amount: number;
+  // Derived: refund when the payment status is refunded / partially_refunded
   type: 'payment' | 'refund' | 'transfer';
-  status: 'completed' | 'pending' | 'failed';
-  method: 'nfc' | 'qr' | 'phone';
+  status: 'completed' | 'pending' | 'failed' | 'processing' | 'refunded' | 'partially_refunded' | 'cancelled';
+  method: 'nfc' | 'qr' | 'phone' | 'wallet' | 'link';
+  referenceNumber?: string;
   employeeName?: string;
   branchName?: string;
   description?: string;
@@ -57,32 +59,28 @@ export const customersService = {
     sortBy?: string;
     sortOrder?: 'ASC' | 'DESC';
   }): Promise<PaginatedResponse<Customer>> {
-    try {
-      const response = await api.get<PaginatedResponse<Customer>>('/merchant/customers', {
-        page: params?.page,
-        limit: params?.limit,
-        search: params?.search,
-      });
-      // Backend returns { success, data, pagination } and totalSpent as a numeric string
-      const raw = response as unknown as {
-        success: boolean;
-        data?: Array<Omit<Customer, 'totalSpent'> & { totalSpent: string | number }>;
-        pagination?: { page: number; limit: number; total: number; totalPages: number };
-      };
-      if (raw.success && raw.data && raw.pagination) {
-        return {
-          success: true,
-          data: raw.data.map((c): Customer => ({ ...c, totalSpent: Number(c.totalSpent) })),
-          page: raw.pagination.page,
-          total: raw.pagination.total,
-          totalPages: raw.pagination.totalPages,
-        };
-      }
-      return response;
-    } catch {
-      // API not available
+    const response = await api.get<PaginatedResponse<Customer>>('/merchant/customers', {
+      page: params?.page,
+      limit: params?.limit,
+      search: params?.search,
+    });
+    // Backend returns { success, data, pagination } and totalSpent as a numeric string
+    const raw = response as unknown as {
+      success: boolean;
+      message?: string;
+      data?: Array<Omit<Customer, 'totalSpent'> & { totalSpent: string | number }>;
+      pagination?: { page: number; limit: number; total: number; totalPages: number };
+    };
+    if (!raw.success || !raw.data || !raw.pagination) {
+      throw new Error(raw.message || 'Failed to load customers');
     }
-    return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+    return {
+      success: true,
+      data: raw.data.map((c): Customer => ({ ...c, totalSpent: Number(c.totalSpent) })),
+      page: raw.pagination.page,
+      total: raw.pagination.total,
+      totalPages: raw.pagination.totalPages,
+    };
   },
 
   /**
@@ -91,9 +89,14 @@ export const customersService = {
   async getById(id: string): Promise<Customer> {
     const response = await api.get<ApiResponse<Customer>>(`/merchant/customers/${id}`);
     if (response.success && response.data) {
-      return response.data;
+      // Backend returns totalSpent as a numeric string
+      return {
+        ...response.data,
+        totalSpent: Number(response.data.totalSpent) || 0,
+        transactionsCount: Number(response.data.transactionsCount) || 0,
+      };
     }
-    throw new Error('Failed to get customer');
+    throw new Error(response.message || 'Failed to get customer');
   },
 
   /**
@@ -104,7 +107,7 @@ export const customersService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to create customer');
+    throw new Error(response.message || 'Failed to create customer');
   },
 
   /**
@@ -115,7 +118,7 @@ export const customersService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to update customer');
+    throw new Error(response.message || 'Failed to update customer');
   },
 
   /**
@@ -124,7 +127,7 @@ export const customersService = {
   async delete(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/customers/${id}`);
     if (!response.success) {
-      throw new Error('Failed to delete customer');
+      throw new Error(response.message || 'Failed to delete customer');
     }
   },
 
@@ -135,16 +138,45 @@ export const customersService = {
     page?: number;
     limit?: number;
   }): Promise<PaginatedResponse<CustomerTransaction>> {
-    try {
-      const response = await api.get<PaginatedResponse<CustomerTransaction>>(
-        `/merchant/customers/${id}/transactions`,
-        params,
-      );
-      return response;
-    } catch {
-      // API not available
+    // Backend returns raw Payment rows: string amount, paymentMethod wallet/qr_code/nfc/link,
+    // status incl. refunded/partially_refunded, referenceNumber; { page, limit, total, totalPages } pagination
+    const response = await api.get<ApiResponse<Array<{
+      id: string;
+      referenceNumber?: string | null;
+      amount: string | number;
+      paymentMethod?: string;
+      status: string;
+      createdAt: string;
+    }>> & { pagination?: { page: number | string; limit: number | string; total: number; totalPages?: number } }>(
+      `/merchant/customers/${id}/transactions`,
+      params,
+    );
+    if (!response.success || !Array.isArray(response.data)) {
+      throw new Error(response.message || 'Failed to load customer transactions');
     }
-    return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+    const methodMap: Record<string, CustomerTransaction['method']> = {
+      wallet: 'wallet',
+      qr_code: 'qr',
+      nfc: 'nfc',
+      link: 'link',
+    };
+    const total = response.pagination?.total ?? response.data.length;
+    const limit = Number(response.pagination?.limit) || params?.limit || 20;
+    return {
+      success: true,
+      data: response.data.map((p): CustomerTransaction => ({
+        id: p.id,
+        referenceNumber: p.referenceNumber || undefined,
+        amount: Number(p.amount),
+        type: p.status === 'refunded' || p.status === 'partially_refunded' ? 'refund' : 'payment',
+        status: p.status as CustomerTransaction['status'],
+        method: methodMap[p.paymentMethod || ''] || 'phone',
+        createdAt: p.createdAt,
+      })),
+      page: Number(response.pagination?.page) || params?.page || 1,
+      total,
+      totalPages: response.pagination?.totalPages ?? Math.ceil(total / limit),
+    };
   },
 };
 

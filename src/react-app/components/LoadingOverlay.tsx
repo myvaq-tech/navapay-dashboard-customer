@@ -6,10 +6,10 @@ interface LoadingOverlayProps {
 
 export default function LoadingOverlay({ message = 'جاري التحميل...' }: LoadingOverlayProps) {
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fadeIn">
-      <div className="bg-white rounded-xl p-8 shadow-2xl flex flex-col items-center gap-4 min-w-[200px]">
+    <div className="fixed inset-0 bg-scrim/32 flex items-center justify-center z-50 animate-fadeIn">
+      <div className="bg-surface-container-lowest border border-outline-variant rounded-np-lg p-8 flex flex-col items-center gap-4 min-w-[200px]">
         <LoadingSpinner size="lg" />
-        <p className="text-gray-900 font-medium">{message}</p>
+        <p className="type-title-medium text-on-surface">{message}</p>
       </div>
     </div>
   );

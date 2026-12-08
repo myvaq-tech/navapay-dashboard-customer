@@ -28,10 +28,9 @@ export interface Branch {
 }
 
 export interface BranchStats {
-  todaySales: number;
-  todayTransactions: number;
-  monthSales: number;
-  monthTransactions: number;
+  /** Net sales of completed payments over all time (the backend has no period filter) */
+  totalSales: number;
+  totalTransactions: number;
   employeesCount: number;
   activeEmployees: number;
 }
@@ -83,15 +82,11 @@ export const branchesService = {
    * List branches
    */
   async list(): Promise<Branch[]> {
-    try {
-      const response = await api.get<ApiResponse<Branch[]>>('/merchant/branches');
-      if (response.success && response.data) {
-        return response.data.map(normalizeBranch);
-      }
-    } catch {
-      // API not available
+    const response = await api.get<ApiResponse<Branch[]>>('/merchant/branches');
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to load branches');
     }
-    return [];
+    return response.data.map(normalizeBranch);
   },
 
   /**
@@ -102,7 +97,7 @@ export const branchesService = {
     if (response.success && response.data) {
       return normalizeBranch(response.data);
     }
-    throw new Error('Failed to get branch');
+    throw new Error(response.message || 'Failed to get branch');
   },
 
   /**
@@ -114,7 +109,7 @@ export const branchesService = {
     if (response.success && response.data) {
       return normalizeBranch(response.data);
     }
-    throw new Error('Failed to create branch');
+    throw new Error(response.message || 'Failed to create branch');
   },
 
   /**
@@ -128,7 +123,11 @@ export const branchesService = {
       address = null;
     } else if (data.address) {
       const current = await api.get<ApiResponse<{ address?: Record<string, unknown> | string | null }>>(`/merchant/branches/${id}`);
-      const currentAddress = current.data?.address;
+      // Never PATCH with a partial address: a failed pre-fetch must stop the update
+      if (!current.success || !current.data) {
+        throw new Error(current.message || 'Failed to load branch before update');
+      }
+      const currentAddress = current.data.address;
       address = currentAddress && typeof currentAddress === 'object'
         ? { ...currentAddress, street: data.address }
         : { street: data.address };
@@ -137,7 +136,7 @@ export const branchesService = {
     if (response.success && response.data) {
       return normalizeBranch(response.data);
     }
-    throw new Error('Failed to update branch');
+    throw new Error(response.message || 'Failed to update branch');
   },
 
   /**
@@ -146,7 +145,7 @@ export const branchesService = {
   async delete(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/branches/${id}`);
     if (!response.success) {
-      throw new Error('Failed to delete branch');
+      throw new Error(response.message || 'Failed to delete branch');
     }
   },
 
@@ -154,15 +153,22 @@ export const branchesService = {
    * Get branch statistics
    */
   async getStats(id: string): Promise<BranchStats> {
-    try {
-      const response = await api.get<ApiResponse<BranchStats>>(`/merchant/branches/${id}/stats`);
-      if (response.success && response.data) {
-        return response.data;
-      }
-    } catch {
-      // API not available
+    const response = await api.get<ApiResponse<BranchStats>>(`/merchant/branches/${id}/stats`);
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to load branch stats');
     }
-    return { todaySales: 0, todayTransactions: 0, monthSales: 0, monthTransactions: 0, employeesCount: 0, activeEmployees: 0 };
+    // النواة تُرجع { totalSales (نص، صافي المبيعات المكتملة لكل الفترات), transactionsCount, employeesCount (النشطون) }
+    const raw = response.data as unknown as {
+      totalSales?: string | number;
+      transactionsCount?: number;
+      employeesCount?: number;
+    };
+    return {
+      totalSales: Number(raw.totalSales) || 0,
+      totalTransactions: Number(raw.transactionsCount) || 0,
+      employeesCount: Number(raw.employeesCount) || 0,
+      activeEmployees: Number(raw.employeesCount) || 0,
+    };
   },
 
   /**

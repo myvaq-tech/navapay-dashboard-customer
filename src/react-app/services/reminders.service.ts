@@ -12,8 +12,13 @@ export interface Reminder {
   amount: number;
   currency: string;
   message?: string;
-  status: 'pending' | 'sent' | 'paid' | 'cancelled' | 'failed';
+  // Backend statuses: scheduled (mapped to 'pending') | sent | failed | cancelled
+  status: 'pending' | 'sent' | 'cancelled' | 'failed';
   dueDate?: string;
+  // Returned by the backend: scheduled send time, actual send time and the send error (failed reminders)
+  sendAt?: string;
+  sentAt?: string | null;
+  errorMessage?: string | null;
   createdAt: string;
   updatedAt: string;
 }

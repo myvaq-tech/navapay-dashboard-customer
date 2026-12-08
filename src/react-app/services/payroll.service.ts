@@ -13,13 +13,16 @@ import { api, ApiResponse, PaginatedResponse } from './api';
 // Types - متوافقة مع النواة
 // ============================================
 
+// حالات BulkTransfer بالنواة حصراً (لا توجد حالة اعتماد منفصلة: الاعتماد ينقل المسودة إلى pending)
+export type BulkTransferStatus = 'draft' | 'pending' | 'processing' | 'completed' | 'partially_failed' | 'failed';
+
 export interface BulkTransfer {
   id: string;
   name: string;
   type: 'payroll' | 'suppliers' | 'refunds' | 'other';
   recipientsCount: number;
   totalAmount: number;
-  status: 'draft' | 'pending' | 'approved' | 'processing' | 'completed' | 'partial_failed' | 'failed';
+  status: BulkTransferStatus;
   createdAt: string;
   createdBy: string;
   approvedBy?: string;
@@ -72,6 +75,29 @@ export interface BulkTransferStats {
   totalRecipients: number;
 }
 
+// صف التصدير كما يرجعه GET /merchant/bulk-transfers/:id/export
+interface BulkTransferExportRow {
+  recipientPhone: string;
+  recipientName: string | null;
+  amount: string | number;
+  status: string;
+  errorMessage: string | null;
+  processedAt: string | null;
+}
+
+const EXPORT_COLUMNS = ['recipientPhone', 'recipientName', 'amount', 'status', 'errorMessage', 'processedAt'] as const;
+
+// أعمدة نصية حرّة: قيمة تبدأ بـ = + - @ تُسبق بـ ' حتى لا ينفّذها Excel كصيغة (رقم الهاتف لا يُمس)
+const FORMULA_GUARDED_COLUMNS = new Set<string>(['recipientName', 'errorMessage']);
+
+const toCsvCell = (column: string, value: unknown): string => {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (FORMULA_GUARDED_COLUMNS.has(column) && /^[=+\-@\t\r]/.test(text)) {
+    text = `'${text}`;
+  }
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
 // ============================================
 // Payroll Service - متوافق مع النواة
 // ============================================
@@ -85,40 +111,34 @@ export const payrollService = {
     page?: number;
     limit?: number;
     type?: 'payroll' | 'suppliers' | 'refunds' | 'other';
-    status?: 'draft' | 'pending' | 'approved' | 'processing' | 'completed' | 'partial_failed';
+    status?: BulkTransferStatus;
     search?: string;
   }): Promise<PaginatedResponse<BulkTransfer>> {
-    try {
-      const response = await api.get<ApiResponse<BulkTransfer[]> & { pagination?: any }>('/merchant/bulk-transfers', {
-        page: params?.page || 1,
-        limit: params?.limit || 20,
-        status: params?.status === 'partial_failed' ? 'partially_failed' : params?.status,
-      });
+    const response = await api.get<ApiResponse<BulkTransfer[]> & { pagination?: { page?: number; total?: number; totalPages?: number } }>('/merchant/bulk-transfers', {
+      page: params?.page || 1,
+      limit: params?.limit || 20,
+      status: params?.status,
+    });
 
-      if (response.success && response.data) {
-        // Backend: string totalAmount, totalItems instead of recipientsCount, partially_failed instead of partial_failed
-        const statusMap: Record<string, BulkTransfer['status']> = { partially_failed: 'partial_failed' };
-        response.data = response.data.map(t => {
-          const raw = t as unknown as { status: string; totalAmount: string | number; totalItems?: number };
-          return {
-            ...t,
-            recipientsCount: t.recipientsCount ?? raw.totalItems ?? 0,
-            totalAmount: Number(raw.totalAmount),
-            status: statusMap[raw.status] || t.status,
-          };
-        });
-        return {
-          success: true,
-          data: response.data,
-          page: response.pagination?.page || params?.page || 1,
-          total: response.pagination?.total || response.data.length,
-          totalPages: response.pagination?.totalPages || Math.ceil((response.pagination?.total || response.data.length) / (params?.limit || 20)),
-        };
-      }
-    } catch {
-      // API not available
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to load bulk transfers');
     }
-    return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+    // Backend: string totalAmount, totalItems instead of recipientsCount (الحالات تمرّ كما هي)
+    response.data = response.data.map(t => {
+      const raw = t as unknown as { totalAmount: string | number; totalItems?: number };
+      return {
+        ...t,
+        recipientsCount: t.recipientsCount ?? raw.totalItems ?? 0,
+        totalAmount: Number(raw.totalAmount),
+      };
+    });
+    return {
+      success: true,
+      data: response.data,
+      page: response.pagination?.page || params?.page || 1,
+      total: response.pagination?.total || response.data.length,
+      totalPages: response.pagination?.totalPages || Math.ceil((response.pagination?.total || response.data.length) / (params?.limit || 20)),
+    };
   },
 
   /**
@@ -154,7 +174,6 @@ export const payrollService = {
       };
       if (raw.bulkTransfer) {
         const bt = raw.bulkTransfer;
-        const statusMap: Record<string, BulkTransfer['status']> = { partially_failed: 'partial_failed' };
         const itemStatusMap: Record<string, BulkTransferRecipient['status']> = { success: 'completed', processing: 'pending' };
         const recipients: BulkTransferRecipient[] = (raw.items || []).map(item => ({
           id: item.id,
@@ -171,7 +190,7 @@ export const payrollService = {
           type: bt.type,
           recipientsCount: bt.totalItems ?? recipients.length,
           totalAmount: Number(bt.totalAmount),
-          status: statusMap[bt.status] || (bt.status as BulkTransfer['status']),
+          status: bt.status as BulkTransferStatus,
           createdAt: bt.createdAt,
           createdBy: bt.createdBy || '',
           approvedBy: bt.approvedBy || undefined,
@@ -186,7 +205,7 @@ export const payrollService = {
       }
       return data;
     }
-    throw new Error('Failed to get bulk transfer');
+    throw new Error(response.message || 'Failed to get bulk transfer');
   },
 
   /**
@@ -207,7 +226,7 @@ export const payrollService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to create bulk transfer');
+    throw new Error(response.message || 'Failed to create bulk transfer');
   },
 
   /**
@@ -219,7 +238,7 @@ export const payrollService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to update bulk transfer');
+    throw new Error(response.message || 'Failed to update bulk transfer');
   },
 
   /**
@@ -238,7 +257,7 @@ export const payrollService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to add items to bulk transfer');
+    throw new Error(response.message || 'Failed to add items to bulk transfer');
   },
 
   /**
@@ -248,7 +267,7 @@ export const payrollService = {
   async removeItem(id: string, itemId: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/bulk-transfers/${id}/items/${itemId}`);
     if (!response.success) {
-      throw new Error('Failed to remove item from bulk transfer');
+      throw new Error(response.message || 'Failed to remove item from bulk transfer');
     }
   },
 
@@ -256,24 +275,25 @@ export const payrollService = {
    * Approve bulk transfer (before execution)
    * POST /api/v1/merchant/bulk-transfers/:id/approve
    */
-  async approve(id: string): Promise<BulkTransfer> {
-    const response = await api.post<ApiResponse<BulkTransfer>>(`/merchant/bulk-transfers/${id}/approve`);
-    if (response.success && response.data) {
-      return response.data;
+  async approve(id: string): Promise<void> {
+    // draft (بها بنود) → pending؛ الخادم يرد 400 إن لم تكن مسودة أو بلا بنود
+    const response = await api.post<ApiResponse>(`/merchant/bulk-transfers/${id}/approve`);
+    if (!response.success) {
+      throw new Error(response.message || 'Failed to approve bulk transfer');
     }
-    throw new Error('Failed to approve bulk transfer');
   },
 
   /**
-   * Execute approved bulk transfer
+   * Execute approved (pending) bulk transfer
    * POST /api/v1/merchant/bulk-transfers/:id/execute
+   * التنفيذ غير متزامن: الرد "Bulk transfer execution started" والحالة تصير processing
    */
-  async execute(id: string): Promise<BulkTransfer> {
-    const response = await api.post<ApiResponse<BulkTransfer>>(`/merchant/bulk-transfers/${id}/execute`);
-    if (response.success && response.data) {
-      return response.data;
+  async execute(id: string): Promise<{ message?: string }> {
+    const response = await api.post<ApiResponse>(`/merchant/bulk-transfers/${id}/execute`);
+    if (!response.success) {
+      throw new Error(response.message || 'Failed to execute bulk transfer');
     }
-    throw new Error('Failed to execute bulk transfer');
+    return { message: response.message };
   },
 
   /**
@@ -285,7 +305,7 @@ export const payrollService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to retry bulk transfer');
+    throw new Error(response.message || 'Failed to retry bulk transfer');
   },
 
   /**
@@ -295,7 +315,7 @@ export const payrollService = {
   async cancel(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/bulk-transfers/${id}`);
     if (!response.success) {
-      throw new Error('Failed to delete bulk transfer');
+      throw new Error(response.message || 'Failed to delete bulk transfer');
     }
   },
 
@@ -304,15 +324,11 @@ export const payrollService = {
    * GET /api/v1/merchant/bulk-transfers/stats
    */
   async getStats(): Promise<BulkTransferStats> {
-    try {
-      const response = await api.get<ApiResponse<BulkTransferStats>>('/merchant/bulk-transfers/stats');
-      if (response.success && response.data) {
-        return response.data;
-      }
-    } catch {
-      // API not available
+    const response = await api.get<ApiResponse<BulkTransferStats>>('/merchant/bulk-transfers/stats');
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to load bulk transfer stats');
     }
-    return { totalTransfers: 0, completedTransfers: 0, totalAmount: 0, totalRecipients: 0 };
+    return response.data;
   },
 
   /**
@@ -320,26 +336,31 @@ export const payrollService = {
    * GET /api/v1/merchant/bulk-transfers/:id/export
    * يدعم format: 'csv' | 'json'
    */
-  async export(id: string, format: 'csv' | 'json' = 'json'): Promise<{ data: any; filename?: string }> {
-    // للـ CSV نحتاج معالجة خاصة
-    if (format === 'csv') {
-      // النواة تُرسل ملف CSV مباشرة
-      const url = `/merchant/bulk-transfers/${id}/export?format=csv`;
-      // نُرجع الـ URL للتنزيل المباشر
-      return {
-        data: url,
-        filename: `bulk-transfer-${id}.csv`,
-      };
+  async export(id: string, format: 'csv' | 'json' = 'json'): Promise<{ data: string; filename: string }> {
+    // api.ts يقرأ كل الردود بـ response.json() فلا يستطيع قراءة format=csv:
+    // نجلب JSON دائماً ونولّد ملف CSV في الواجهة (كما في reportsService.exportTransactions)
+    const response = await api.get<ApiResponse<BulkTransferExportRow[]> | BulkTransferExportRow[]>(
+      `/merchant/bulk-transfers/${id}/export`,
+      { format: 'json' },
+    );
+    let rows: BulkTransferExportRow[];
+    if (Array.isArray(response)) {
+      rows = response;
+    } else if (response.success && Array.isArray(response.data)) {
+      rows = response.data;
+    } else {
+      throw new Error(response.message || 'Failed to export bulk transfer');
     }
 
-    const response = await api.get<ApiResponse<any>>(`/merchant/bulk-transfers/${id}/export?format=json`);
-    if (response.success && response.data) {
-      return {
-        data: response.data,
-        filename: `bulk-transfer-${id}.json`,
-      };
+    if (format === 'json') {
+      return { data: JSON.stringify(rows, null, 2), filename: `bulk-transfer-${id}.json` };
     }
-    throw new Error('Failed to export bulk transfer');
+    const csv = [
+      EXPORT_COLUMNS.join(','),
+      ...rows.map(row => EXPORT_COLUMNS.map(column => toCsvCell(column, row[column])).join(',')),
+    ].join('\n');
+    // BOM حتى يفتح Excel ملف UTF-8 (العربية) بشكل صحيح
+    return { data: '﻿' + csv, filename: `bulk-transfer-${id}.csv` };
   },
 
   /**

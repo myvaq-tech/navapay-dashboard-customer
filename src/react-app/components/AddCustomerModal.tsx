@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { X } from 'lucide-react';
 import Button from './Button';
+import Input from './Input';
 import LoadingSpinner from './LoadingSpinner';
+import Dialog from './ui/Dialog';
 import { useLoading } from '@/react-app/hooks/useLoading';
 
 interface AddCustomerModalProps {
@@ -37,8 +38,9 @@ export default function AddCustomerModal({ isOpen, onClose, onSubmit }: AddCusto
 
     if (!formData.phone.trim()) {
       newErrors.phone = 'رقم الجوال مطلوب';
-    } else if (!/^09\d{8}$/.test(formData.phone)) {
-      newErrors.phone = 'رقم الجوال يجب أن يبدأ بـ 09 ويتكون من 10 أرقام';
+    } else if (!/^\+?[0-9]{10,15}$/.test(formData.phone.trim())) {
+      // Matches backend CreateCustomerDto: ^\+?[0-9]{10,15}$
+      newErrors.phone = 'رقم الجوال يجب أن يتكون من 10 إلى 15 رقماً، ويمكن أن يبدأ بـ +';
     }
 
     setErrors(newErrors);
@@ -48,111 +50,82 @@ export default function AddCustomerModal({ isOpen, onClose, onSubmit }: AddCusto
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (validateForm()) {
+    if (isLoading || !validateForm()) return;
+
+    try {
       await withLoading(
         (async () => {
-          await onSubmit(formData);
+          await onSubmit({ ...formData, phone: formData.phone.trim() });
           setFormData({ name: '', phone: '', email: '' });
           setErrors({ name: '', phone: '' });
           onClose();
         })()
       );
+    } catch {
+      // The parent already surfaced the backend error; keep the modal open with the input intact.
     }
   };
 
   const handleClose = () => {
+    if (isLoading) return;
     setFormData({ name: '', phone: '', email: '' });
     setErrors({ name: '', phone: '' });
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 animate-fadeIn">
-      <div className="bg-white rounded-xl max-w-md w-full shadow-2xl animate-slideUp">
-        {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200">
-          <h2 className="text-2xl font-bold text-gray-900">إضافة عميل جديد</h2>
-          <button
-            onClick={handleClose}
-            className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <X size={24} />
-          </button>
+    <Dialog open={isOpen} onClose={handleClose} title="إضافة عميل جديد" size="md" dismissible={!isLoading}>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Name */}
+        <Input
+          label={<>الاسم الكامل <span className="text-error">*</span></>}
+          type="text"
+          value={formData.name}
+          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+          error={errors.name}
+          placeholder="أدخل الاسم الكامل"
+        />
+
+        {/* Phone */}
+        <Input
+          label={<>رقم الجوال <span className="text-error">*</span></>}
+          type="tel"
+          dir="ltr"
+          value={formData.phone}
+          onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+          error={errors.phone}
+          className="font-numbers"
+          placeholder="09xxxxxxxx أو +963xxxxxxxxx"
+          maxLength={16}
+        />
+
+        {/* Email */}
+        <Input
+          label={<>البريد الإلكتروني <span className="text-on-surface-variant type-body-small">(اختياري)</span></>}
+          type="email"
+          dir="ltr"
+          value={formData.email}
+          onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+          placeholder="example@email.com"
+        />
+
+        {/* Buttons */}
+        <div className="flex gap-2 pt-4">
+          <Button type="button" variant="outline" onClick={handleClose} fullWidth disabled={isLoading}>
+            إلغاء
+          </Button>
+          <Button type="submit" fullWidth disabled={isLoading}>
+            {isLoading ? (
+              <div className="flex items-center justify-center gap-2">
+                <LoadingSpinner size="sm" color="text-on-primary" />
+                <span>جاري الحفظ...</span>
+              </div>
+            ) : (
+              'إضافة العميل'
+            )}
+          </Button>
         </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {/* Name */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              الاسم الكامل <span className="text-error">*</span>
-            </label>
-            <input
-              type="text"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors ${
-                errors.name ? 'border-error' : 'border-gray-300'
-              }`}
-              placeholder="أدخل الاسم الكامل"
-            />
-            {errors.name && (
-              <p className="text-sm text-error mt-1">{errors.name}</p>
-            )}
-          </div>
-
-          {/* Phone */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              رقم الجوال <span className="text-error">*</span>
-            </label>
-            <input
-              type="tel"
-              value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              className={`w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors font-numbers ${
-                errors.phone ? 'border-error' : 'border-gray-300'
-              }`}
-              placeholder="09xxxxxxxx"
-              maxLength={10}
-            />
-            {errors.phone && (
-              <p className="text-sm text-error mt-1">{errors.phone}</p>
-            )}
-          </div>
-
-          {/* Email */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              البريد الإلكتروني <span className="text-gray-400 text-xs">(اختياري)</span>
-            </label>
-            <input
-              type="email"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              className="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-200 focus:border-primary transition-colors"
-              placeholder="example@email.com"
-            />
-          </div>
-
-          {/* Buttons */}
-          <div className="flex gap-3 pt-4">
-            <Button type="button" variant="outline" onClick={handleClose} fullWidth disabled={isLoading}>
-              إلغاء
-            </Button>
-            <Button type="submit" fullWidth disabled={isLoading}>
-              {isLoading ? (
-                <div className="flex items-center justify-center gap-2">
-                  <LoadingSpinner size="sm" color="text-white" />
-                  <span>جاري الحفظ...</span>
-                </div>
-              ) : (
-                'إضافة العميل'
-              )}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }

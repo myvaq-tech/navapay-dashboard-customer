@@ -9,6 +9,42 @@
 import { api, tokenManager, ApiResponse } from './api';
 
 // ============================================
+// Security tab types (GET /users/me/sessions, GET /users/me/devices, GET /auth/session)
+// ============================================
+
+export interface UserSession {
+  sessionId: string;
+  deviceId: string;
+  deviceType: string;
+  deviceName: string;
+  ipAddress: string;
+  createdAt: string;
+  lastActiveAt: string;
+  isActive: boolean;
+}
+
+export interface UserDevice {
+  /** Row id (not accepted by DELETE /users/me/devices/:id) */
+  id: string;
+  /** The device id string (e.g. web_<uuid>): the value DELETE /users/me/devices/:id expects */
+  deviceId: string;
+  deviceName: string;
+  osVersion: string;
+  appVersion: string;
+  isTrusted: boolean;
+  isPrimary: boolean;
+  status: string;
+  lastUsedAt: string;
+  createdAt: string;
+}
+
+/** The session behind the current access token (GET /auth/session) */
+export interface CurrentSessionInfo {
+  sessionId: string;
+  deviceId: string;
+}
+
+// ============================================
 // Types - متوافقة مع النواة
 // ============================================
 
@@ -248,7 +284,8 @@ export const authService = {
   async loginWithPin(credentials: PinLoginRequest): Promise<LoginResponse> {
     const response = await api.post<ApiResponse<{ employee: any; permissions: string[] }>>(
       '/merchant/pos/login',
-      credentials,
+      // Backend PosLoginDto expects pinCode (unknown `pin` field is rejected)
+      { phone: credentials.phone, pinCode: credentials.pin },
     );
 
     if (response.success && response.data) {
@@ -299,13 +336,95 @@ export const authService = {
    */
   async logoutAll(): Promise<{ terminatedSessions: number }> {
     const response = await api.post<ApiResponse<{ terminatedSessions: number }>>('/auth/logout-all');
-    tokenManager.clearTokens();
 
-    if (response.success && response.data) {
-      return response.data;
+    // HTTP 200 { success: false } is a failure: the tokens stay (the sessions were not terminated)
+    if (!response.success) {
+      throw new Error(response.message || 'فشل في إنهاء الجلسات');
     }
 
-    return { terminatedSessions: 0 };
+    // The current session is terminated too: clear the tokens only after the backend confirmed it
+    tokenManager.clearTokens();
+    return { terminatedSessions: Number(response.data?.terminatedSessions) || 0 };
+  },
+
+  // ==========================================
+  // Sessions & devices (Settings → Security)
+  // ==========================================
+
+  /**
+   * الجلسة الحالية
+   * GET /api/v1/auth/session
+   */
+  async getCurrentSession(): Promise<CurrentSessionInfo> {
+    const response = await api.get<ApiResponse<{ sessionId: string; deviceId: string } | null>>('/auth/session');
+    if (response.success && response.data) {
+      return { sessionId: response.data.sessionId, deviceId: response.data.deviceId };
+    }
+    throw new Error(response.message || 'تعذّر تحديد الجلسة الحالية');
+  },
+
+  /**
+   * الجلسات النشطة
+   * GET /api/v1/users/me/sessions
+   */
+  async getSessions(): Promise<UserSession[]> {
+    const response = await api.get<ApiResponse<Array<{
+      sessionId: string;
+      deviceId: string;
+      deviceInfo?: { deviceType?: string; deviceName?: string };
+      ipAddress?: string;
+      createdAt: string;
+      lastActiveAt: string;
+      isActive: boolean;
+    }>>>('/users/me/sessions');
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'تعذّر تحميل الجلسات');
+    }
+    return response.data.map((s) => ({
+      sessionId: s.sessionId,
+      deviceId: s.deviceId,
+      deviceType: s.deviceInfo?.deviceType || '',
+      deviceName: s.deviceInfo?.deviceName || '',
+      ipAddress: s.ipAddress || '',
+      createdAt: s.createdAt,
+      lastActiveAt: s.lastActiveAt,
+      isActive: s.isActive,
+    }));
+  },
+
+  /**
+   * إنهاء جلسة
+   * DELETE /api/v1/users/me/sessions/:id
+   * HTTP 200 { success: false } for the current session ("Cannot revoke current session") or an unknown one
+   */
+  async revokeSession(sessionId: string): Promise<void> {
+    const response = await api.delete<ApiResponse>(`/users/me/sessions/${encodeURIComponent(sessionId)}`);
+    if (!response.success) {
+      throw new Error(response.message || 'فشل في إنهاء الجلسة');
+    }
+  },
+
+  /**
+   * الأجهزة المرتبطة
+   * GET /api/v1/users/me/devices
+   */
+  async getDevices(): Promise<UserDevice[]> {
+    const response = await api.get<ApiResponse<UserDevice[]>>('/users/me/devices');
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'تعذّر تحميل الأجهزة');
+    }
+    return response.data;
+  },
+
+  /**
+   * إزالة جهاز (وإنهاء جلسته)
+   * DELETE /api/v1/users/me/devices/:deviceId — the path value is the device id string, not the row id
+   */
+  async removeDevice(deviceId: string): Promise<void> {
+    const response = await api.delete<ApiResponse>(`/users/me/devices/${encodeURIComponent(deviceId)}`);
+    if (!response.success) {
+      throw new Error(response.message || 'فشل في إزالة الجهاز');
+    }
   },
 
   // ==========================================

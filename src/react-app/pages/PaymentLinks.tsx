@@ -1,9 +1,14 @@
-import { useState, useEffect } from 'react';
-import { Plus, Copy, QrCode, Link as LinkIcon, X, Loader2 } from 'lucide-react';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
-import { paymentLinksService, PaymentLink, CreatePaymentLinkDto, toAbsoluteApiUrl } from '../services';
+import { paymentLinksService, PaymentLink, CreatePaymentLinkDto, toAbsoluteApiUrl, getErrorMessage } from '../services';
+import type { PaymentLinkExpiryType } from '../services/paymentLinks.service';
 import { useToast } from '@/react-app/contexts/ToastContext';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Dialog from '@/react-app/components/ui/Dialog';
+import { StatusBadge, type BadgeStatus } from '@/react-app/components/ui/Badge';
 
 export default function PaymentLinks() {
   const { showToast } = useToast();
@@ -11,39 +16,45 @@ export default function PaymentLinks() {
   const [showQRModal, setShowQRModal] = useState<PaymentLink | null>(null);
   const [paymentLinks, setPaymentLinks] = useState<PaymentLink[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const fetchPaymentLinks = async () => {
+  const fetchPaymentLinks = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     try {
       const response = await paymentLinksService.list({ limit: 100 });
       setPaymentLinks(response.data || []);
     } catch (error) {
       console.error('Failed to fetch payment links:', error);
+      // Error state (with retry) instead of the misleading "no payment links" empty state
+      setPaymentLinks([]);
+      setLoadError(getErrorMessage(error, 'فشل في تحميل روابط الدفع'));
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchPaymentLinks();
-  }, []);
+  }, [fetchPaymentLinks]);
 
   const formatCurrency = (amount: number | 'open') => {
     if (amount === 'open') return 'مبلغ مفتوح';
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('ar-SY', { year: 'numeric', month: 'short', day: 'numeric' });
+    return date.toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' });
   };
 
   const getStatusBadge = (status: PaymentLink['status']) => {
     const badges = {
-      active: { text: 'نشط', class: 'bg-accent-50 text-accent-700' },
-      disabled: { text: 'معطل', class: 'bg-gray-100 text-gray-500' },
-      expired: { text: 'منتهي', class: 'bg-error/10 text-error' }
-    };
+      active: { text: 'نشط', status: 'success' },
+      disabled: { text: 'معطل', status: 'neutral' },
+      expired: { text: 'منتهي', status: 'error' },
+      paid: { text: 'مدفوع', status: 'success' }
+    } as const satisfies Record<PaymentLink['status'], { text: string; status: BadgeStatus }>;
     return badges[status];
   };
 
@@ -53,12 +64,12 @@ export default function PaymentLinks() {
   };
 
   return (
-    <div className="bg-surface">
+    <div className="bg-surface-container-low">
       {/* Header */}
-      <div className="glass-card mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
+      <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-3xl font-bold text-gray-900">روابط الدفع</h1>
-          <Button leftIcon={<Plus size={20} />} onClick={() => setShowCreateModal(true)}>
+          <h1 className="text-3xl font-bold text-on-surface">روابط الدفع</h1>
+          <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setShowCreateModal(true)}>
             رابط جديد
           </Button>
         </div>
@@ -68,6 +79,16 @@ export default function PaymentLinks() {
       <div className="p-6">
         {isLoading ? (
           <SkeletonList />
+        ) : loadError ? (
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+            <EmptyState
+              icon="error"
+              title="تعذّر تحميل روابط الدفع"
+              description={loadError}
+              actionLabel="إعادة المحاولة"
+              onAction={fetchPaymentLinks}
+            />
+          </div>
         ) : (
         <>
         <div className="grid grid-cols-1 gap-4">
@@ -77,41 +98,39 @@ export default function PaymentLinks() {
             return (
               <div
                 key={link.id}
-                className="glass-card p-6 hover:shadow-md transition-shadow"
+                className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 transition-shadow"
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
-                      <LinkIcon size={20} className="text-primary" />
-                      <h3 className="text-lg font-bold text-gray-900">{link.name}</h3>
-                      <span className={`px-3 py-1 rounded-lg text-sm font-medium ${badge.class}`}>
-                        {badge.text}
-                      </span>
+                      <Icon name="link" size={20} className="text-primary" />
+                      <h3 className="text-lg font-bold text-on-surface">{link.name}</h3>
+                      <StatusBadge status={badge.status}>{badge.text}</StatusBadge>
                     </div>
-                    <div className="flex items-center gap-2 text-sm text-gray-500 mb-3">
-                      <code className="bg-gray-100 px-3 py-1 rounded font-mono text-xs">
+                    <div className="flex items-center gap-2 text-sm text-on-surface-variant mb-3">
+                      <code dir="ltr" className="bg-surface-container px-3 py-1 rounded-np-xs font-mono text-xs">
                         {link.url}
                       </code>
                       <button
                         onClick={() => handleCopyLink(link.url)}
-                        className="p-1 hover:bg-primary-50/20 rounded transition-colors"
+                        className="p-1 hover:bg-surface-container-low rounded-np-xs transition-colors"
                         title="نسخ الرابط"
                       >
-                        <Copy size={16} className="text-primary" />
+                        <Icon name="content_copy" size={16} className="text-primary" />
                       </button>
                     </div>
-                    <div className="flex items-center gap-6 text-sm text-gray-500">
-                      <span className="font-medium text-gray-900">
+                    <div className="flex items-center gap-6 text-sm text-on-surface-variant">
+                      <span className="font-medium text-on-surface">
                         المبلغ: <span className="font-numbers">{formatCurrency(link.amount)}</span>
                       </span>
                       <span>
-                        الاستخدامات: <span className="font-numbers font-medium text-gray-900">{link.usageCount}</span>
+                        الاستخدامات: <span className="font-numbers font-medium text-on-surface">{link.usageCount}</span>
                       </span>
                       <span>
                         أُنشئ: {formatDate(link.createdAt)}
                       </span>
                       {link.expiresAt && (
-                        <span className="text-warning">
+                        <span className="text-pending">
                           ينتهي: {formatDate(link.expiresAt)}
                         </span>
                       )}
@@ -121,25 +140,26 @@ export default function PaymentLinks() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setShowQRModal(link)}
-                      className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
+                      className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
                       title="عرض QR"
                     >
-                      <QrCode size={20} className="text-primary" />
+                      <Icon name="qr_code" size={20} className="text-primary" />
                     </button>
                     <button
                       onClick={async () => {
                         try {
+                          // Cancels the link (POST /merchant/invoices/:id/cancel); paid or cancelled links are rejected
                           await paymentLinksService.delete(link.id);
-                          showToast('success', 'تم حذف الرابط');
+                          showToast('success', 'تم إلغاء الرابط');
                           fetchPaymentLinks();
-                        } catch {
-                          showToast('error', 'فشل في حذف الرابط');
+                        } catch (error) {
+                          showToast('error', getErrorMessage(error, 'فشل في حذف الرابط'), 6000);
                         }
                       }}
-                      className="p-2 hover:bg-red-50 rounded-xl transition-colors"
+                      className="p-2 hover:bg-error-container rounded-full transition-colors"
                       title="حذف الرابط"
                     >
-                      <X size={20} className="text-error" />
+                      <Icon name="close" size={20} className="text-error" />
                     </button>
                   </div>
                 </div>
@@ -150,11 +170,11 @@ export default function PaymentLinks() {
 
         {/* Empty State */}
         {paymentLinks.length === 0 && (
-          <div className="glass-card p-12 text-center">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center">
             <div className="text-6xl mb-4">🔗</div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">لا توجد روابط دفع</h3>
-            <p className="text-gray-500 mb-6">أنشئ أول رابط دفع لك لتسهيل تحصيل المدفوعات</p>
-            <Button leftIcon={<Plus size={20} />} onClick={() => setShowCreateModal(true)}>
+            <h3 className="text-xl font-bold text-on-surface mb-2">لا توجد روابط دفع</h3>
+            <p className="text-on-surface-variant mb-6">أنشئ أول رابط دفع لك لتسهيل تحصيل المدفوعات</p>
+            <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setShowCreateModal(true)}>
               إنشاء رابط جديد
             </Button>
           </div>
@@ -182,13 +202,21 @@ export default function PaymentLinks() {
   );
 }
 
+// خيارات صلاحية الرابط الجاهزة (expiresInHours = 24 / 168 / 720)
+const EXPIRY_PRESETS: { id: Exclude<PaymentLinkExpiryType, 'date'>; label: string; hint?: string }[] = [
+  { id: '24h', label: '24 ساعة', hint: 'الافتراضي' },
+  { id: '7d', label: '7 أيام' },
+  { id: '30d', label: '30 يوماً' },
+];
+
 function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSuccess: () => void }) {
   const { showToast } = useToast();
   const [name, setName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerName, setCustomerName] = useState('');
   const [amountType, setAmountType] = useState<'fixed' | 'open'>('fixed');
   const [amount, setAmount] = useState('');
-  const [expiryType, setExpiryType] = useState<'unlimited' | 'date' | 'single'>('unlimited');
+  const [expiryType, setExpiryType] = useState<PaymentLinkExpiryType>('24h');
   const [expiryDate, setExpiryDate] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -202,40 +230,47 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
       showToast('error', 'المبلغ يجب ألا يقل عن 0.01');
       return;
     }
+    // التاريخ المخصص يجب أن يكون غداً أو بعده (expiresInHours ≥ 1)
+    if (expiryType === 'date' && expiryDate <= new Date().toLocaleDateString('en-CA')) {
+      showToast('error', 'تاريخ الانتهاء يجب أن يكون في المستقبل');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const data: CreatePaymentLinkDto = {
         name,
         customerPhone,
+        customerName: customerName.trim() || undefined,
         amount: amountType === 'open' ? 'open' : parseFloat(amount),
         expiryType,
         expiresAt: expiryType === 'date' ? expiryDate : undefined
       };
       await paymentLinksService.create(data);
+      showToast('success', 'تم إنشاء رابط الدفع');
       onSuccess();
-    } catch {
-      showToast('error', 'فشل في إنشاء رابط الدفع');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إنشاء رابط الدفع'), 6000);
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-lg w-full p-6 animate-scaleIn">
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-2xl font-bold text-gray-900">إنشاء رابط دفع جديد</h3>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
+    <Dialog open onClose={onClose} title="إنشاء رابط دفع جديد" size="md" dismissible={false} footer={<>          <Button variant="outline" fullWidth onClick={onClose} disabled={isSubmitting}>
+            إلغاء
+          </Button>
+          <Button
+            fullWidth
+            onClick={handleSubmit}
+            disabled={!name || !customerPhone || (amountType === 'fixed' && !amount) || (expiryType === 'date' && !expiryDate) || isSubmitting}
+            leftIcon={isSubmitting ? <Icon name="progress_activity" className="animate-spin" size={20} /> : undefined}
           >
-            <X size={20} />
-          </button>
-        </div>
-
+            {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء الرابط'}
+          </Button>
+        </>}>
         <div className="space-y-4 mb-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-on-surface mb-2">
               اسم الرابط <span className="text-error">*</span>
             </label>
             <input
@@ -243,12 +278,12 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="مثال: دفع الاشتراك الشهري"
-              className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-on-surface mb-2">
               هاتف العميل <span className="text-error">*</span>
             </label>
             <input
@@ -256,24 +291,35 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
               value={customerPhone}
               onChange={(e) => setCustomerPhone(e.target.value)}
               placeholder="مثال: +963911111111"
-              className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10 font-numbers"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">نوع المبلغ</label>
+            <label className="block text-sm font-medium text-on-surface mb-2">اسم العميل (اختياري)</label>
+            <input
+              type="text"
+              value={customerName}
+              onChange={(e) => setCustomerName(e.target.value)}
+              placeholder="مثال: أحمد محمد"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-on-surface mb-2">نوع المبلغ</label>
             <div className="space-y-2">
-              <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-primary-50/20">
+              <label className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
                 <input
                   type="radio"
                   name="amountType"
                   checked={amountType === 'fixed'}
                   onChange={() => setAmountType('fixed')}
-                  className="w-4 h-4 text-primary"
+                  className="w-4 h-4 accent-primary"
                 />
                 <div className="flex-1">
-                  <p className="font-medium text-gray-900">مبلغ ثابت</p>
-                  <p className="text-sm text-gray-500">حدد مبلغاً ثابتاً للدفع</p>
+                  <p className="font-medium text-on-surface">مبلغ ثابت</p>
+                  <p className="text-sm text-on-surface-variant">حدد مبلغاً ثابتاً للدفع</p>
                 </div>
               </label>
 
@@ -283,132 +329,148 @@ function CreateLinkModal({ onClose, onSuccess }: { onClose: () => void; onSucces
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0"
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10 font-numbers"
+                  className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers"
                 />
               )}
 
-              <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-primary-50/20">
+              <label className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
                 <input
                   type="radio"
                   name="amountType"
                   checked={amountType === 'open'}
                   onChange={() => setAmountType('open')}
                   disabled // Open amounts are not supported by the backend
-                  className="w-4 h-4 text-primary"
+                  className="w-4 h-4 accent-primary"
                 />
                 <div className="flex-1">
-                  <p className="font-medium text-gray-900">مبلغ مفتوح</p>
-                  <p className="text-sm text-gray-500">العميل يحدد المبلغ</p>
+                  <p className="font-medium text-on-surface">مبلغ مفتوح</p>
+                  <p className="text-sm text-on-surface-variant">العميل يحدد المبلغ</p>
                 </div>
               </label>
             </div>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">صلاحية الرابط</label>
+            <label className="block text-sm font-medium text-on-surface mb-2">صلاحية الرابط</label>
             <div className="space-y-2">
-              <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-primary-50/20">
-                <input
-                  type="radio"
-                  name="expiryType"
-                  checked={expiryType === 'unlimited'}
-                  onChange={() => setExpiryType('unlimited')}
-                  className="w-4 h-4 text-primary"
-                />
-                <div className="flex-1">
-                  <p className="font-medium text-gray-900">سنة واحدة</p>
-                  <p className="text-sm text-gray-500">الحد الأقصى للصلاحية بدون تاريخ محدد</p>
-                </div>
-              </label>
+              {EXPIRY_PRESETS.map((preset) => (
+                <label key={preset.id} className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
+                  <input
+                    type="radio"
+                    name="expiryType"
+                    checked={expiryType === preset.id}
+                    onChange={() => setExpiryType(preset.id)}
+                    className="w-4 h-4 accent-primary"
+                  />
+                  <div className="flex-1">
+                    <p className="font-medium text-on-surface">{preset.label}</p>
+                    {preset.hint && <p className="text-sm text-on-surface-variant">{preset.hint}</p>}
+                  </div>
+                </label>
+              ))}
 
-              <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-primary-50/20">
+              <label className="flex items-center gap-3 p-3 border border-outline-variant rounded-np-md cursor-pointer hover:bg-surface-container-low">
                 <input
                   type="radio"
                   name="expiryType"
                   checked={expiryType === 'date'}
                   onChange={() => setExpiryType('date')}
-                  className="w-4 h-4 text-primary"
+                  className="w-4 h-4 accent-primary"
                 />
-                <span className="font-medium text-gray-900">ينتهي بتاريخ</span>
+                <span className="font-medium text-on-surface">ينتهي بتاريخ محدد</span>
               </label>
 
               {expiryType === 'date' && (
                 <input
                   type="date"
-                  min={new Date().toLocaleDateString('en-CA')}
+                  min={(() => { const d = new Date(); d.setDate(d.getDate() + 1); return d.toLocaleDateString('en-CA'); })()}
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/10"
+                  className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
                 />
               )}
 
-              <label className="flex items-center gap-3 p-3 border border-gray-200 rounded-xl cursor-pointer hover:bg-primary-50/20">
-                <input
-                  type="radio"
-                  name="expiryType"
-                  checked={expiryType === 'single'}
-                  onChange={() => setExpiryType('single')}
-                  className="w-4 h-4 text-primary"
-                />
-                <div className="flex-1">
-                  <p className="font-medium text-gray-900">استخدام واحد فقط</p>
-                  <p className="text-sm text-gray-500">صالح لسنة واحدة أو حتى يتم الدفع</p>
-                </div>
-              </label>
+              <p className="text-sm text-on-surface-variant">الرابط يُغلق تلقائياً بعد الدفع</p>
             </div>
           </div>
         </div>
-
-        <div className="flex gap-3">
-          <Button variant="outline" fullWidth onClick={onClose} disabled={isSubmitting}>
-            إلغاء
-          </Button>
-          <Button
-            fullWidth
-            onClick={handleSubmit}
-            disabled={!name || !customerPhone || (amountType === 'fixed' && !amount) || isSubmitting}
-            leftIcon={isSubmitting ? <Loader2 className="animate-spin" size={20} /> : undefined}
-          >
-            {isSubmitting ? 'جاري الإنشاء...' : 'إنشاء الرابط'}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
 function QRModal({ link, onClose }: { link: PaymentLink; onClose: () => void }) {
+  const { showToast } = useToast();
+  const qrWrapRef = useRef<HTMLDivElement>(null);
+  // نفس الرابط الذي يُنسخ بزر "نسخ الرابط"
+  const qrValue = link.url ? toAbsoluteApiUrl(link.url) : '';
+
+  // SVG → Image → Canvas → PNG (بدون مكتبات إضافية)
+  const handleDownload = () => {
+    const svg = qrWrapRef.current?.querySelector('svg');
+    if (!svg) return;
+    const svgUrl = URL.createObjectURL(
+      new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }),
+    );
+    const img = new Image();
+    img.onload = () => {
+      const size = 1024;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      URL.revokeObjectURL(svgUrl);
+      if (!ctx) {
+        showToast('error', 'تعذّر تحميل الصورة');
+        return;
+      }
+      ctx.fillStyle = '#ffffff'; // ds-allow: خلفية بيضاء ثابتة لصورة QR المُنزَّلة حتى تبقى قابلة للمسح
+      ctx.fillRect(0, 0, size, size);
+      ctx.drawImage(img, 0, 0, size, size);
+      canvas.toBlob((blob) => {
+        if (!blob) {
+          showToast('error', 'تعذّر تحميل الصورة');
+          return;
+        }
+        // تنقية اسم الملف من الأحرف غير الصالحة
+        const safeName = link.name.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'payment-link';
+        const href = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = `qr-${safeName}.png`;
+        a.click();
+        URL.revokeObjectURL(href);
+      }, 'image/png');
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(svgUrl);
+      showToast('error', 'تعذّر تحميل الصورة');
+    };
+    img.src = svgUrl;
+  };
+
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-8 animate-scaleIn text-center">
-        <h3 className="text-xl font-bold text-gray-900 mb-6">{link.name}</h3>
-
-        {/* QR Code */}
-        <div className="bg-white p-6 rounded-xl shadow-inner mb-6 inline-block">
-          <div className="w-64 h-64 bg-gray-900 rounded-xl flex items-center justify-center">
-            <QrCode size={200} className="text-white" />
+    <Dialog open onClose={onClose} title={<>{link.name}</>} size="md" dismissible={false} className="text-center">
+      <div>
+        {/* QR Code: ألوان صريحة (أبيض/أسود) + quiet zone حتى يبقى قابلاً للمسح بغض النظر عن الثيم */}
+        {qrValue ? (
+          <div ref={qrWrapRef} className="rounded-np-md mb-6 inline-block overflow-hidden">
+            <QRCodeSVG
+              value={qrValue}
+              size={256}
+              bgColor="#ffffff" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+              fgColor="#000000" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+              marginSize={4}
+              title="رمز QR لرابط الدفع"
+            />
           </div>
-        </div>
+        ) : (
+          <p className="text-on-surface-variant mb-6">لا يتوفر رابط دفع لهذا السجل</p>
+        )}
 
-        <p className="text-gray-500 mb-6">امسح الرمز للدفع</p>
+        <p className="text-on-surface-variant mb-6">امسح الرمز للدفع</p>
 
         <div className="flex gap-3">
-          <Button variant="outline" fullWidth onClick={() => {
-            const canvas = document.querySelector('.glass-card canvas') as HTMLCanvasElement;
-            if (canvas) {
-              const url = canvas.toDataURL('image/png');
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = `qr-${link.name}.png`;
-              a.click();
-            } else {
-              // Fallback: download the QR container as image
-              const el = document.querySelector('.bg-gray-900.rounded-xl') as HTMLElement;
-              if (el) {
-                window.print();
-              }
-            }
-          }}>
+          <Button variant="outline" fullWidth onClick={handleDownload} disabled={!qrValue}>
             تحميل QR
           </Button>
           <Button variant="outline" fullWidth onClick={() => window.print()}>
@@ -416,13 +478,10 @@ function QRModal({ link, onClose }: { link: PaymentLink; onClose: () => void }) 
           </Button>
         </div>
 
-        <button
-          onClick={onClose}
-          className="mt-4 text-gray-500 hover:text-gray-900 transition-colors"
-        >
+        <Button variant="ghost" onClick={onClose} className="mt-4">
           إغلاق
-        </button>
+        </Button>
       </div>
-    </div>
+    </Dialog>
   );
 }

@@ -80,12 +80,18 @@ export default function App() {
                 <Route path="/invoices"              element={<Invoices />} />
                 <Route path="/invoices/create"       element={<CreateInvoice />} />
                 <Route path="/invoices/:id"          element={<InvoiceDetails />} />
+                {/* Existing "تعديل" links (Invoices list) point here: CreateInvoice in edit mode */}
+                <Route path="/invoices/:id/edit"     element={<CreateInvoice />} />
                 <Route path="/invoices/recurring"    element={<RecurringInvoices />} />
+                {/* Existing "عرض" button (RecurringInvoices) points here */}
+                <Route path="/invoices/recurring/:id" element={<RecurringInvoices />} />
                 <Route path="/invoices/payment-links" element={<PaymentLinks />} />
                 <Route path="/wallet"                element={<Wallet />} />
                 <Route path="/wallet/history"        element={<WalletHistory />} />
                 <Route path="/notifications"         element={<Notifications />} />
                 <Route path="/transactions"          element={<Transactions />} />
+                {/* رابط المشاركة في تفاصيل العملية يشير إلى /transactions/:id */}
+                <Route path="/transactions/:id"      element={<Transactions />} />
                 <Route path="/reports"               element={<Reports />} />
                 <Route path="/reports/sales"         element={<SalesReport />} />
                 <Route path="/reports/daily"         element={<DailyReport />} />

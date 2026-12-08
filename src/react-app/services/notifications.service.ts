@@ -63,7 +63,8 @@ export const notificationsService = {
       }>>('/notifications', {
         page: params?.page || 1,
         limit: params?.limit || 20,
-        unreadOnly: params?.unreadOnly || (params?.read === false),
+        // Send unreadOnly only when true: the backend's implicit conversion turns the string "false" into true
+        unreadOnly: params?.unreadOnly || params?.read === false ? true : undefined,
       });
 
       if (response.success && response.data) {

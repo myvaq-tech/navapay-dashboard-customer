@@ -10,7 +10,8 @@ export interface Employee {
   name: string;
   phone: string;
   email?: string;
-  role: 'admin' | 'manager' | 'cashier' | 'accountant';
+  // 'owner' is returned by the backend for the merchant owner account
+  role: 'owner' | 'admin' | 'manager' | 'cashier' | 'accountant';
   pin?: string;
   permissions: string[];
   branchId?: string;
@@ -34,48 +35,67 @@ export interface UpdateEmployeeDto {
   name?: string;
   phone?: string;
   email?: string;
-  role?: 'admin' | 'manager' | 'cashier' | 'accountant';
+  // 'owner' is accepted by the backend enum (it only refuses changing the owner's role to another one)
+  role?: 'owner' | 'admin' | 'manager' | 'cashier' | 'accountant';
   pinCode?: string;
   branchId?: string;
   status?: 'active' | 'inactive' | 'suspended';
 }
 
+// Permission keys use the backend dot format (libs/features/src/employees/entities/employee-permission.entity.ts).
+// POST /merchant/employees/:id/permissions rejects any key that is not in the backend list.
 export const EMPLOYEE_PERMISSIONS = {
   // Dashboard
-  DASHBOARD_VIEW: 'dashboard:view',
+  DASHBOARD_VIEW: 'dashboard.view',
+
+  // Payments
+  PAYMENTS_ACCEPT: 'payments.accept',
+  PAYMENTS_REFUND: 'payments.refund',
+  PAYMENTS_VIEW: 'payments.view',
 
   // POS
-  POS_ACCESS: 'pos:access',
-  POS_REFUND: 'pos:refund',
-  POS_DISCOUNT: 'pos:discount',
+  POS_ACCESS: 'pos.access',
+  POS_REFUND: 'payments.refund', // backend has no separate POS refund key
+  POS_DISCOUNT: 'pos.discount', // not supported by the backend yet
 
-  // Transactions
-  TRANSACTIONS_VIEW: 'transactions:view',
-  TRANSACTIONS_EXPORT: 'transactions:export',
+  // Transactions (backend: payments.*)
+  TRANSACTIONS_VIEW: 'payments.view',
+  TRANSACTIONS_EXPORT: 'reports.export',
 
-  // Customers
-  CUSTOMERS_VIEW: 'customers:view',
-  CUSTOMERS_MANAGE: 'customers:manage',
+  // Customers (not supported by the backend yet)
+  CUSTOMERS_VIEW: 'customers.view',
+  CUSTOMERS_MANAGE: 'customers.manage',
 
   // Invoices
-  INVOICES_VIEW: 'invoices:view',
-  INVOICES_MANAGE: 'invoices:manage',
+  INVOICES_VIEW: 'invoices.view',
+  INVOICES_CREATE: 'invoices.create',
+  INVOICES_CANCEL: 'invoices.cancel',
+  INVOICES_MANAGE: 'invoices.create',
+
+  // Bulk transfers
+  BULK_CREATE: 'bulk.create',
+  BULK_APPROVE: 'bulk.approve',
 
   // Wallet
-  WALLET_VIEW: 'wallet:view',
-  WALLET_TRANSFER: 'wallet:transfer',
+  WALLET_VIEW: 'wallet.view', // not supported by the backend yet
+  WALLET_WITHDRAW: 'wallet.withdraw',
+  WALLET_TRANSFER: 'wallet.withdraw',
 
   // Reports
-  REPORTS_VIEW: 'reports:view',
-  REPORTS_EXPORT: 'reports:export',
+  REPORTS_VIEW: 'reports.view',
+  REPORTS_EXPORT: 'reports.export',
 
   // Settings
-  SETTINGS_VIEW: 'settings:view',
-  SETTINGS_MANAGE: 'settings:manage',
+  SETTINGS_VIEW: 'settings.view', // not supported by the backend yet
+  SETTINGS_MANAGE: 'settings.manage',
 
   // Employees
-  EMPLOYEES_VIEW: 'employees:view',
-  EMPLOYEES_MANAGE: 'employees:manage',
+  EMPLOYEES_VIEW: 'employees.manage', // backend has a single employees permission
+  EMPLOYEES_MANAGE: 'employees.manage',
+
+  // Branches
+  BRANCHES_VIEW: 'branches.view',
+  BRANCHES_MANAGE: 'branches.manage',
 };
 
 // Backend returns status (active/inactive/suspended) instead of isActive
@@ -97,26 +117,21 @@ export const employeesService = {
     branchId?: string;
     role?: string;
   }): Promise<PaginatedResponse<Employee>> {
-    try {
-      const response = await api.get<PaginatedResponse<Employee>>('/merchant/employees', {
-        branchId: params?.branchId,
-        role: params?.role,
-      });
-      // Backend returns { success, data: Employee[] } without pagination and rejects page/limit
-      if (response.success && Array.isArray(response.data)) {
-        return {
-          success: true,
-          data: response.data.map(normalizeEmployee),
-          page: 1,
-          total: response.data.length,
-          totalPages: 1,
-        };
-      }
-      return response;
-    } catch {
-      // API not available
+    const response = await api.get<PaginatedResponse<Employee>>('/merchant/employees', {
+      branchId: params?.branchId,
+      role: params?.role,
+    });
+    // Backend returns { success, data: Employee[] } without pagination and rejects page/limit
+    if (!response.success || !Array.isArray(response.data)) {
+      throw new Error((response as { message?: string }).message || 'Failed to load employees');
     }
-    return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+    return {
+      success: true,
+      data: response.data.map(normalizeEmployee),
+      page: 1,
+      total: response.data.length,
+      totalPages: 1,
+    };
   },
 
   /**
@@ -127,7 +142,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to get employee');
+    throw new Error(response.message || 'Failed to get employee');
   },
 
   /**
@@ -138,7 +153,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to create employee');
+    throw new Error(response.message || 'Failed to create employee');
   },
 
   /**
@@ -150,7 +165,7 @@ export const employeesService = {
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to update employee');
+    throw new Error(response.message || 'Failed to update employee');
   },
 
   /**
@@ -159,7 +174,7 @@ export const employeesService = {
   async delete(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/employees/${id}`);
     if (!response.success) {
-      throw new Error('Failed to delete employee');
+      throw new Error(response.message || 'Failed to delete employee');
     }
   },
 
@@ -167,13 +182,43 @@ export const employeesService = {
    * Toggle employee active status
    */
   async toggleActive(id: string, isActive: boolean): Promise<Employee> {
-    const response = await api.put<ApiResponse<Employee>>(`/merchant/employees/${id}`, {
-      status: isActive ? 'active' : 'inactive',
-    });
+    // Dedicated endpoints (POST /:id/activate | /:id/suspend) so the backend's owner protection applies
+    return isActive ? employeesService.activate(id) : employeesService.suspend(id);
+  },
+
+  /**
+   * Suspend employee (backend refuses to suspend the owner)
+   * POST /api/v1/merchant/employees/:id/suspend
+   */
+  async suspend(id: string): Promise<Employee> {
+    const response = await api.post<ApiResponse<Employee>>(`/merchant/employees/${id}/suspend`);
     if (response.success && response.data) {
       return normalizeEmployee(response.data);
     }
-    throw new Error('Failed to toggle employee status');
+    throw new Error(response.message || 'Failed to suspend employee');
+  },
+
+  /**
+   * Activate employee
+   * POST /api/v1/merchant/employees/:id/activate
+   */
+  async activate(id: string): Promise<Employee> {
+    const response = await api.post<ApiResponse<Employee>>(`/merchant/employees/${id}/activate`);
+    if (response.success && response.data) {
+      return normalizeEmployee(response.data);
+    }
+    throw new Error(response.message || 'Failed to activate employee');
+  },
+
+  /**
+   * Replace employee permissions (dot keys, see EMPLOYEE_PERMISSIONS)
+   * POST /api/v1/merchant/employees/:id/permissions
+   */
+  async assignPermissions(id: string, permissions: string[]): Promise<void> {
+    const response = await api.post<ApiResponse>(`/merchant/employees/${id}/permissions`, { permissions });
+    if (!response.success) {
+      throw new Error(response.message || 'Failed to assign permissions');
+    }
   },
 
   /**
@@ -183,7 +228,7 @@ export const employeesService = {
   async resetPin(id: string, newPin: string): Promise<void> {
     const response = await api.put<ApiResponse>(`/merchant/employees/${id}`, { pinCode: newPin });
     if (!response.success) {
-      throw new Error('Failed to reset PIN');
+      throw new Error(response.message || 'Failed to reset PIN');
     }
   },
 };

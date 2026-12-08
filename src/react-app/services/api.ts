@@ -129,6 +129,17 @@ export const toAbsoluteApiUrl = (path: string): string => {
 // Public auth endpoints: a 401 there means wrong credentials, not an expired session, so no token refresh
 const PUBLIC_AUTH_ENDPOINTS = ['/auth/otp/', '/auth/register', '/auth/login', '/auth/refresh', '/auth/pin/reset/'];
 
+// Read the response body without assuming JSON. JSON.parse on the raw text yields exactly what response.json() would (objects and plain arrays alike)
+async function parseBody(response: Response): Promise<{ data: unknown; isJson: boolean; hasBody: boolean }> {
+  const text = await response.text();
+  if (!text.trim()) return { data: undefined, isJson: false, hasBody: false };
+  try {
+    return { data: JSON.parse(text), isJson: true, hasBody: true };
+  } catch {
+    return { data: undefined, isJson: false, hasBody: true };
+  }
+}
+
 // HTTP Request Helper
 async function request<T>(
   endpoint: string,
@@ -154,7 +165,8 @@ async function request<T>(
       headers,
     });
 
-    const data = await response.json();
+    // Status is checked before the body is interpreted: 204/empty bodies and non-JSON error pages (502/503 HTML from a proxy) must not become "network errors"
+    const { data, isJson, hasBody } = await parseBody(response);
 
     // Handle token refresh on 401
     // Retry once only: a 401 after a successful refresh is not an expired session (e.g. wrong PIN), so do not refresh again
@@ -171,14 +183,33 @@ async function request<T>(
     }
 
     if (!response.ok) {
+      if (!isJson) {
+        // Proxy/gateway error pages: keep the real HTTP status and a clear message (error.data stays undefined so getErrorMessage uses this message)
+        const unavailable = response.status === 502 || response.status === 503 || response.status === 504;
+        throw new ApiError(
+          unavailable ? `الخادم غير متاح مؤقتاً (HTTP ${response.status})` : `خطأ من الخادم (HTTP ${response.status})`,
+          response.status,
+        );
+      }
+      const errorBody = data as { message?: string; error?: string } | null;
       throw new ApiError(
-        data.message || data.error || 'Request failed',
+        errorBody?.message || errorBody?.error || 'Request failed',
         response.status,
         data,
       );
     }
 
-    return data;
+    // 204 / empty body: the request succeeded, there is just nothing to parse
+    if (!hasBody) {
+      return { success: true } as T;
+    }
+    // 2xx with a non-JSON body (e.g. an HTML page served in place of the API)
+    if (!isJson) {
+      throw new ApiError('رد غير متوقع من الخادم', response.status);
+    }
+
+    // HTTP 200/201 { success: false } is returned unchanged: callers inspect response.success
+    return data as T;
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;

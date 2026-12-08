@@ -1,0 +1,270 @@
+/*
+ * NavaPay design tokens (design-system-web.md sections 2-7).
+ *
+ * This is the ONLY file in src/react-app allowed to contain raw hex values.
+ * Components and pages must use the semantic roles below (through the Tailwind
+ * theme in tailwind.config.js or var(--np-*)).
+ *
+ * The dark values appear twice on purpose:
+ *   1. [data-theme="dark"]                      explicit choice (theme toggle)
+ *   2. @media (prefers-color-scheme: dark)      follow the OS when no explicit light choice
+ * Both blocks must stay identical. Edit one, copy it to the other.
+ */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --np-primary: #2B2B2B;
+  --np-on-primary: #FFFFFF;
+  --np-primary-container: #E8E8E3;
+  --np-on-primary-container: #2B2B2B;
+  --np-secondary: #3F8C29;
+  --np-on-secondary: #FFFFFF;
+  --np-secondary-container: #D4EDC7;
+  --np-on-secondary-container: #1F3D12;
+  --np-tertiary: #78C85A;
+  --np-on-tertiary: #13240B;
+  --np-tertiary-container: #E4E1D5;
+  --np-on-tertiary-container: #3A372B;
+  --np-error: #C2372C;
+  --np-on-error: #FFFFFF;
+  --np-error-container: #FCE3E0;
+  --np-on-error-container: #C2372C;
+  --np-background: #F2F2ED;
+  --np-on-background: #2B2B2B;
+  --np-surface: #F2F2ED;
+  --np-on-surface: #2B2B2B;
+  --np-surface-variant: #EDEDE8;
+  --np-on-surface-variant: #6F6F6A;
+  --np-outline: #C4C4BF;
+  --np-outline-variant: #E6E6E1;
+  --np-scrim: #000000;
+  --np-inverse-surface: #2B2B2B;
+  --np-inverse-on-surface: #F3F3EE;
+  --np-inverse-primary: #F2F3EA;
+  --np-surface-dim: #DDDDD8;
+  --np-surface-bright: #FFFFFF;
+  --np-surface-container-lowest: #FFFFFF;
+  --np-surface-container-low: #F3F3EE;
+  --np-surface-container: #EDEDE8;
+  --np-surface-container-high: #E8E8E3;
+  --np-surface-container-highest: #DDDDD8;
+  --np-success: #3F8C29;
+  --np-on-success: #FFFFFF;
+  --np-success-container: #DDF0D2;
+  --np-on-success-container: #3F8C29;
+  --np-error-status: #C2372C;
+  --np-on-error-status: #FFFFFF;
+  --np-error-status-container: #FCE3E0;
+  --np-on-error-status-container: #C2372C;
+  --np-pending: #A26A12;
+  --np-on-pending: #FFFFFF;
+  --np-pending-container: #FBE8C8;
+  --np-on-pending-container: #A26A12;
+  --np-info: #2F64A8;
+  --np-on-info: #FFFFFF;
+  --np-info-container: #DDE9F8;
+  --np-on-info-container: #2F64A8;
+  --np-brand: #78C85A;
+  --np-on-brand-accent: #13240B;
+  --np-brand-container: #D4EDC7;
+  --np-on-brand-container: #1F3D12;
+  --np-on-brand: #FFFFFF;
+  --np-notification-dot: #E5483B;
+  --np-ink-surface: #2B2B2B;
+  --np-on-ink-surface: #F2F3EA;
+  --np-on-ink-surface-variant: #C4C4BF;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --np-primary: #F2F3EA;
+  --np-on-primary: #1C1D1F;
+  --np-primary-container: #303133;
+  --np-on-primary-container: #F2F3EA;
+  --np-secondary: #86D065;
+  --np-on-secondary: #13240B;
+  --np-secondary-container: #24401C;
+  --np-on-secondary-container: #B9E3A4;
+  --np-tertiary: #78C85A;
+  --np-on-tertiary: #13240B;
+  --np-tertiary-container: #E4E1D5;
+  --np-on-tertiary-container: #3A372B;
+  --np-error: #FF8A80;
+  --np-on-error: #111213;
+  --np-error-container: #4A1E1B;
+  --np-on-error-container: #FF8A80;
+  --np-background: #111213;
+  --np-on-background: #F3F3EE;
+  --np-surface: #111213;
+  --np-on-surface: #F3F3EE;
+  --np-surface-variant: #2A2B2D;
+  --np-on-surface-variant: #9C9C97;
+  --np-outline: #4B4C4E;
+  --np-outline-variant: #2A2B2D;
+  --np-scrim: #000000;
+  --np-inverse-surface: #F2F3EA;
+  --np-inverse-on-surface: #1C1D1F;
+  --np-inverse-primary: #2B2B2B;
+  --np-surface-dim: #0D0E0F;
+  --np-surface-bright: #303133;
+  --np-surface-container-lowest: #1C1D1F;
+  --np-surface-container-low: #0D0E0F;
+  --np-surface-container: #2A2B2D;
+  --np-surface-container-high: #303133;
+  --np-surface-container-highest: #3A3B3D;
+  --np-success: #86D065;
+  --np-on-success: #13240B;
+  --np-success-container: #1F3A1C;
+  --np-on-success-container: #86D065;
+  --np-error-status: #FF8A80;
+  --np-on-error-status: #111213;
+  --np-error-status-container: #4A1E1B;
+  --np-on-error-status-container: #FF8A80;
+  --np-pending: #F2A845;
+  --np-on-pending: #111213;
+  --np-pending-container: #4A3313;
+  --np-on-pending-container: #F2A845;
+  --np-info: #A9CBF0;
+  --np-on-info: #111213;
+  --np-info-container: #17293C;
+  --np-on-info-container: #A9CBF0;
+  --np-brand: #78C85A;
+  --np-on-brand-accent: #13240B;
+  --np-brand-container: #24401C;
+  --np-on-brand-container: #B9E3A4;
+  --np-on-brand: #FFFFFF;
+  --np-notification-dot: #E5483B;
+  --np-ink-surface: #2A2B2D;
+  --np-on-ink-surface: #F2F3EA;
+  --np-on-ink-surface-variant: #C4C4BF;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --np-primary: #F2F3EA;
+    --np-on-primary: #1C1D1F;
+    --np-primary-container: #303133;
+    --np-on-primary-container: #F2F3EA;
+    --np-secondary: #86D065;
+    --np-on-secondary: #13240B;
+    --np-secondary-container: #24401C;
+    --np-on-secondary-container: #B9E3A4;
+    --np-tertiary: #78C85A;
+    --np-on-tertiary: #13240B;
+    --np-tertiary-container: #E4E1D5;
+    --np-on-tertiary-container: #3A372B;
+    --np-error: #FF8A80;
+    --np-on-error: #111213;
+    --np-error-container: #4A1E1B;
+    --np-on-error-container: #FF8A80;
+    --np-background: #111213;
+    --np-on-background: #F3F3EE;
+    --np-surface: #111213;
+    --np-on-surface: #F3F3EE;
+    --np-surface-variant: #2A2B2D;
+    --np-on-surface-variant: #9C9C97;
+    --np-outline: #4B4C4E;
+    --np-outline-variant: #2A2B2D;
+    --np-scrim: #000000;
+    --np-inverse-surface: #F2F3EA;
+    --np-inverse-on-surface: #1C1D1F;
+    --np-inverse-primary: #2B2B2B;
+    --np-surface-dim: #0D0E0F;
+    --np-surface-bright: #303133;
+    --np-surface-container-lowest: #1C1D1F;
+    --np-surface-container-low: #0D0E0F;
+    --np-surface-container: #2A2B2D;
+    --np-surface-container-high: #303133;
+    --np-surface-container-highest: #3A3B3D;
+    --np-success: #86D065;
+    --np-on-success: #13240B;
+    --np-success-container: #1F3A1C;
+    --np-on-success-container: #86D065;
+    --np-error-status: #FF8A80;
+    --np-on-error-status: #111213;
+    --np-error-status-container: #4A1E1B;
+    --np-on-error-status-container: #FF8A80;
+    --np-pending: #F2A845;
+    --np-on-pending: #111213;
+    --np-pending-container: #4A3313;
+    --np-on-pending-container: #F2A845;
+    --np-info: #A9CBF0;
+    --np-on-info: #111213;
+    --np-info-container: #17293C;
+    --np-on-info-container: #A9CBF0;
+    --np-brand: #78C85A;
+    --np-on-brand-accent: #13240B;
+    --np-brand-container: #24401C;
+    --np-on-brand-container: #B9E3A4;
+    --np-on-brand: #FFFFFF;
+    --np-notification-dot: #E5483B;
+    --np-ink-surface: #2A2B2D;
+    --np-on-ink-surface: #F2F3EA;
+    --np-on-ink-surface-variant: #C4C4BF;
+  }
+}
+
+:root {
+  /* Theme-independent: avatars */
+  --np-avatar-lime-bg: #C6E6B6;   --np-avatar-lime-fg: #1F3D12;
+  --np-avatar-sand-bg: #E4E1D5;   --np-avatar-sand-fg: #3A372B;
+  --np-avatar-slate-bg: #D6DADA;  --np-avatar-slate-fg: #2C3434;
+  --np-avatar-ink-bg: #2B2B2B;    --np-avatar-ink-fg: #FFFFFF;
+
+  /* Theme-independent: payment card (the only element allowed a real shadow) */
+  --np-card-face-start: #3A3B3D;
+  --np-card-face-end: #1A1B1C;
+  --np-card-glow: #4E7A3A;
+  --np-card-chip-start: #DCD1C2;
+  --np-card-chip-end: #B5A895;
+  --np-card-frozen-tint: #3A3F38;
+  --np-card-status-frozen: #FFC24B;
+  --np-card-status-active: #78C85A;
+  --np-shadow-payment-card: 0 8px 24px rgba(0, 0, 0, 0.30);
+
+  /* Fonts (doc 3.1) */
+  --np-font-display: "IBM Plex Sans", "Readex Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --np-font-body: "Readex Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --np-font-mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace;
+
+  /* Shape (doc 4) */
+  --np-radius-xs: 8px;
+  --np-radius-sm: 12px;
+  --np-radius-md: 18px;
+  --np-radius-lg: 24px;
+  --np-radius-xl: 32px;
+  --np-radius-pill: 9999px;
+  --np-radius-card: 24px;
+
+  /* Spacing and sizing (doc 5) */
+  --np-space-screen-x: 16px;
+  --np-space-screen-y: 16px;
+  --np-space-section: 32px;
+  --np-space-section-header: 12px;
+  --np-space-item: 12px;
+  --np-space-inline: 8px;
+  --np-icon-sm: 20px;
+  --np-icon: 24px;
+  --np-circle-button: 40px;
+  --np-avatar: 40px;
+  --np-avatar-lg: 56px;
+  --np-avatar-hero: 72px;
+  --np-min-touch: 48px;
+  --np-content-max: 700px;
+
+  /* Motion (doc 7) */
+  --np-ease-bouncy: cubic-bezier(.34, 1.56, .64, 1);
+  --np-dur-screen: 280ms;
+  --np-dur-press: 200ms;
+  --np-press-scale: 0.97;
+  --np-pop-scale: 1.02;
+}
+
+@media (min-width: 840px) {
+  :root {
+    --np-space-screen-x: 24px;
+    --np-space-screen-y: 20px;
+  }
+}

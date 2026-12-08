@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Smartphone, Mail, Lock, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { useAuth } from '@/react-app/contexts/AuthContext';
 import { ApiError } from '@/react-app/services/api';
+import { Icon } from '@/react-app/components/ui/Icon';
 
 type LoginMethod = 'password' | 'otp';
 type OtpStep = 'phone' | 'code';
@@ -189,40 +189,36 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-900 via-primary to-primary-400 flex items-center justify-center px-4 py-8 relative overflow-hidden">
-      {/* Decorative shapes */}
-      <div className="absolute top-[-10%] right-[-5%] w-[400px] h-[400px] bg-white/5 rounded-full blur-3xl" />
-      <div className="absolute bottom-[-15%] left-[-10%] w-[500px] h-[500px] bg-accent/10 rounded-full blur-3xl" />
-      <div className="absolute top-[40%] left-[20%] w-[200px] h-[200px] bg-white/5 rounded-full blur-2xl" />
+    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-8 relative overflow-hidden">
 
       <BackButton />
       <div className="w-full max-w-md relative z-10">
         {/* Logo and Header */}
         <div className="text-center mb-8 animate-fadeIn">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-white/10 backdrop-blur-xl rounded-2xl mb-4 shadow-glass-lg border border-white/20">
-            <span className="text-3xl font-bold text-white">NP</span>
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-brand rounded-full mb-4">
+            <span className="text-3xl font-bold text-on-brand-accent">NP</span>
           </div>
-          <h1 className="text-3xl font-bold text-white mb-2">NavaPay</h1>
-          <p className="text-white/60">لوحة تحكم التاجر</p>
+          <h1 className="text-3xl font-bold text-on-surface mb-2">NavaPay</h1>
+          <p className="text-on-surface-variant">لوحة تحكم التاجر</p>
         </div>
 
         {/* Login Form */}
-        <div className="bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl p-8 animate-slideUp border border-white/30">
+        <div className="bg-surface-container-lowest rounded-np-md p-8 animate-slideUp border border-outline-variant">
           {/* Method Tabs */}
           {otpStep === 'phone' && (
-            <div className="flex mb-6 bg-gray-100 rounded-xl p-1">
+            <div className="flex mb-6 bg-surface-container rounded-np-md p-1">
               <button
                 onClick={() => { setLoginMethod('password'); setError(''); }}
-                className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${
-                  loginMethod === 'password' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                className={`flex-1 py-2.5 text-sm font-medium rounded-full transition-all ${
+                  loginMethod === 'password' ? 'bg-surface-container-lowest text-primary ' : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
                 البريد وكلمة المرور
               </button>
               <button
                 onClick={() => { setLoginMethod('otp'); setError(''); }}
-                className={`flex-1 py-2.5 text-sm font-medium rounded-lg transition-all ${
-                  loginMethod === 'otp' ? 'bg-white text-primary shadow-sm' : 'text-gray-500 hover:text-gray-700'
+                className={`flex-1 py-2.5 text-sm font-medium rounded-full transition-all ${
+                  loginMethod === 'otp' ? 'bg-surface-container-lowest text-primary ' : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
                 رمز التحقق (OTP)
@@ -234,35 +230,35 @@ export default function Login() {
           {loginMethod === 'password' && otpStep === 'phone' && (
             <div className="space-y-5">
               <div className="text-center mb-6">
-                <h2 className="text-xl font-bold text-gray-900">تسجيل الدخول</h2>
-                <p className="text-sm text-gray-500 mt-1">أدخل بريدك الإلكتروني وكلمة المرور</p>
+                <h2 className="text-xl font-bold text-on-surface">تسجيل الدخول</h2>
+                <p className="text-sm text-on-surface-variant mt-1">أدخل بريدك الإلكتروني وكلمة المرور</p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">البريد الإلكتروني</label>
+                <label className="block text-sm font-medium text-on-surface-variant mb-2">البريد الإلكتروني</label>
                 <div className="relative">
-                  <Mail className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                  <Icon name="mail" className="absolute start-3 top-1/2 -translate-y-1/2 text-on-surface-variant" size={20} />
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => { setEmail(e.target.value); setError(''); }}
                     placeholder="merchant@example.com"
-                    className="w-full pr-10 pl-4 py-3.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-lg bg-gray-50/50"
+                    className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 ps-10 pe-4 text-lg"
                     dir="ltr"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">كلمة المرور</label>
+                <label className="block text-sm font-medium text-on-surface-variant mb-2">كلمة المرور</label>
                 <div className="relative">
-                  <Lock className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                  <Icon name="lock" className="absolute start-3 top-1/2 -translate-y-1/2 text-on-surface-variant" size={20} />
                   <input
                     type="password"
                     value={password}
                     onChange={(e) => { setPassword(e.target.value); setError(''); }}
                     placeholder="••••••••"
-                    className="w-full pr-10 pl-4 py-3.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all text-lg bg-gray-50/50"
+                    className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 ps-10 pe-4 text-lg"
                     dir="ltr"
                     onKeyDown={(e) => { if (e.key === 'Enter') handlePasswordLogin(); }}
                   />
@@ -270,7 +266,7 @@ export default function Login() {
               </div>
 
               {error && (
-                <div className="bg-error/5 border border-error/20 rounded-xl p-3 text-error text-sm">
+                <div className="bg-error-container border border-error/20 rounded-np-md p-3 text-error text-sm">
                   {error}
                 </div>
               )}
@@ -281,17 +277,17 @@ export default function Login() {
                 size="lg"
                 onClick={handlePasswordLogin}
                 disabled={isLoading || !email || !password}
-                leftIcon={isLoading ? <Loader2 className="animate-spin" size={20} /> : undefined}
+                leftIcon={isLoading ? <Icon name="progress_activity" className="animate-spin" size={20} /> : undefined}
               >
                 {isLoading ? 'جاري تسجيل الدخول...' : 'تسجيل الدخول'}
               </Button>
 
               <div className="relative my-6">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200"></div>
+                  <div className="w-full border-t border-outline-variant"></div>
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-white text-gray-400">أو</span>
+                  <span className="px-4 bg-surface-container-lowest text-on-surface-variant">أو</span>
                 </div>
               </div>
 
@@ -301,9 +297,9 @@ export default function Login() {
                 </Button>
               </Link>
 
-              <p className="text-center text-sm text-gray-500 mt-6">
+              <p className="text-center text-sm text-on-surface-variant mt-6">
                 ليس لديك حساب؟{' '}
-                <Link to="/register" className="text-primary font-semibold hover:text-primary-400 transition-colors">
+                <Link to="/register" className="text-primary font-semibold hover:text-primary transition-colors">
                   سجل الآن
                 </Link>
               </p>
@@ -314,20 +310,20 @@ export default function Login() {
           {loginMethod === 'otp' && otpStep === 'phone' && (
             <div className="space-y-5">
               <div className="text-center mb-6">
-                <h2 className="text-xl font-bold text-gray-900">تسجيل الدخول</h2>
-                <p className="text-sm text-gray-500 mt-1">أدخل رقم جوالك لإرسال رمز التحقق</p>
+                <h2 className="text-xl font-bold text-on-surface">تسجيل الدخول</h2>
+                <p className="text-sm text-on-surface-variant mt-1">أدخل رقم جوالك لإرسال رمز التحقق</p>
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-600 mb-2">رقم الجوال</label>
+                <label className="block text-sm font-medium text-on-surface-variant mb-2">رقم الجوال</label>
                 <div className="relative">
-                  <Smartphone className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400" size={20} />
+                  <Icon name="mobile" className="absolute start-3 top-1/2 -translate-y-1/2 text-on-surface-variant" size={20} />
                   <input
                     type="tel"
                     value={phone}
                     onChange={(e) => { setPhone(e.target.value); setError(''); }}
                     placeholder="0912345678"
-                    className="w-full pr-10 pl-4 py-3.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-numbers text-lg bg-gray-50/50"
+                    className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 ps-10 pe-4 font-numbers text-lg"
                     dir="ltr"
                     maxLength={10}
                   />
@@ -335,7 +331,7 @@ export default function Login() {
               </div>
 
               {error && (
-                <div className="bg-error/5 border border-error/20 rounded-xl p-3 text-error text-sm">
+                <div className="bg-error-container border border-error/20 rounded-np-md p-3 text-error text-sm">
                   {error}
                 </div>
               )}
@@ -346,17 +342,17 @@ export default function Login() {
                 size="lg"
                 onClick={handleRequestOtp}
                 disabled={isLoading || !phone}
-                leftIcon={isLoading ? <Loader2 className="animate-spin" size={20} /> : undefined}
+                leftIcon={isLoading ? <Icon name="progress_activity" className="animate-spin" size={20} /> : undefined}
               >
                 {isLoading ? 'جاري الإرسال...' : 'إرسال رمز التحقق'}
               </Button>
 
               <div className="relative my-6">
                 <div className="absolute inset-0 flex items-center">
-                  <div className="w-full border-t border-gray-200"></div>
+                  <div className="w-full border-t border-outline-variant"></div>
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-4 bg-white text-gray-400">أو</span>
+                  <span className="px-4 bg-surface-container-lowest text-on-surface-variant">أو</span>
                 </div>
               </div>
 
@@ -366,9 +362,9 @@ export default function Login() {
                 </Button>
               </Link>
 
-              <p className="text-center text-sm text-gray-500 mt-6">
+              <p className="text-center text-sm text-on-surface-variant mt-6">
                 ليس لديك حساب؟{' '}
-                <Link to="/register" className="text-primary font-semibold hover:text-primary-400 transition-colors">
+                <Link to="/register" className="text-primary font-semibold hover:text-primary transition-colors">
                   سجل الآن
                 </Link>
               </p>
@@ -384,16 +380,16 @@ export default function Login() {
                   setOtpCode(['', '', '', '', '', '']);
                   setError('');
                 }}
-                className="flex items-center gap-2 text-gray-500 hover:text-primary transition-colors"
+                className="flex items-center gap-2 text-on-surface-variant hover:text-primary transition-colors"
               >
-                <ArrowRight size={20} />
+                <Icon name="arrow_back" size={20} />
                 <span>تغيير الرقم</span>
               </button>
 
               <div className="text-center mb-6">
-                <h2 className="text-xl font-bold text-gray-900">رمز التحقق</h2>
-                <p className="text-sm text-gray-500 mt-1">أدخل الرمز المرسل إلى</p>
-                <p className="font-numbers font-bold text-primary mt-1">{phone}</p>
+                <h2 className="text-xl font-bold text-on-surface">رمز التحقق</h2>
+                <p className="text-sm text-on-surface-variant mt-1">أدخل الرمز المرسل إلى</p>
+                <p className="font-numbers font-bold text-primary mt-1"><bdi>{phone}</bdi></p>
               </div>
 
               <div className="flex justify-center gap-2.5 dir-ltr">
@@ -406,7 +402,7 @@ export default function Login() {
                     value={digit}
                     onChange={(e) => handleOtpChange(index, e.target.value)}
                     onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                    className="w-12 h-14 text-center text-2xl font-bold border-2 border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all bg-gray-50/50"
+                    className="min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 w-12 h-14 text-center text-2xl font-bold"
                     maxLength={1}
                     autoFocus={index === 0}
                   />
@@ -414,13 +410,13 @@ export default function Login() {
               </div>
 
               {expiresIn > 0 && (
-                <p className="text-center text-sm text-gray-500">
+                <p className="text-center text-sm text-on-surface-variant">
                   ينتهي الرمز خلال <span className="font-bold text-primary font-numbers">{formatTime(expiresIn)}</span>
                 </p>
               )}
 
               {error && (
-                <div className="bg-error/5 border border-error/20 rounded-xl p-3 text-error text-sm">
+                <div className="bg-error-container border border-error/20 rounded-np-md p-3 text-error text-sm">
                   {error}
                 </div>
               )}
@@ -431,7 +427,7 @@ export default function Login() {
                 size="lg"
                 onClick={() => handleVerifyOtp()}
                 disabled={isLoading || otpCode.some(d => !d)}
-                leftIcon={isLoading ? <Loader2 className="animate-spin" size={20} /> : undefined}
+                leftIcon={isLoading ? <Icon name="progress_activity" className="animate-spin" size={20} /> : undefined}
               >
                 {isLoading ? 'جاري التحقق...' : 'تسجيل الدخول'}
               </Button>
@@ -441,10 +437,10 @@ export default function Login() {
                   onClick={handleResendOtp}
                   disabled={countdown > 0 || isLoading}
                   className={`inline-flex items-center gap-2 text-sm ${
-                    countdown > 0 ? 'text-gray-400' : 'text-primary hover:text-primary-400'
+                    countdown > 0 ? 'text-on-surface-variant' : 'text-primary hover:text-primary'
                   } transition-colors`}
                 >
-                  <RefreshCw size={16} />
+                  <Icon name="refresh" size={16} />
                   {countdown > 0 ? (
                     <span>إعادة الإرسال بعد <span className="font-numbers">{countdown}</span> ثانية</span>
                   ) : (
@@ -456,7 +452,7 @@ export default function Login() {
           )}
         </div>
 
-        <p className="text-center text-sm text-white/40 mt-6">
+        <p className="text-center text-sm text-on-surface-variant mt-6">
           مدعوم بتقنية NavaPay &copy; 2026
         </p>
       </div>
