@@ -10,6 +10,12 @@ import { payrollService, employeesService, reportsService, getErrorMessage, Bulk
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { Icon } from '@/react-app/components/ui/Icon';
 import Dialog from '@/react-app/components/ui/Dialog';
+import Input from '@/react-app/components/Input';
+import BulkAdjustDialog, { AppliedAdjustment } from '@/react-app/components/BulkAdjustDialog';
+import { isBulkConflict } from '../services/payroll.service';
+import { duplicatePhones, formatSyrianMobile, normalizeSyrianMobile, parseWholeAmount, recipientError } from '../utils/bulkPayroll';
+
+type RowDraft = { name: string; phone: string; amount: string };
 
 type ActionKey = 'approve' | 'execute' | 'delete' | 'retry' | 'export-csv' | 'export-json';
 
@@ -32,6 +38,16 @@ export default function PayrollDetails() {
   const busy = busyAction !== null;
   // اسم منشئ الدفعة: createdBy معرّف موظف، أو null عند إنشائها من حساب المالك
   const [employeeNames, setEmployeeNames] = useState<Record<string, string>>({});
+  // Draft editing: per-row edit / add / delete, selection for bulk adjustment, undo of the last adjustment
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [rowDraft, setRowDraft] = useState<RowDraft>({ name: '', phone: '', amount: '' });
+  const [rowError, setRowError] = useState<string | null>(null);
+  const [isSavingRow, setIsSavingRow] = useState(false);
+  const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
+  const [isAdjustOpen, setIsAdjustOpen] = useState(false);
+  const [lastAdjustment, setLastAdjustment] = useState<AppliedAdjustment | null>(null);
+  const [isUndoing, setIsUndoing] = useState(false);
 
   useEffect(() => {
     employeesService.list()
@@ -71,6 +87,88 @@ export default function PayrollDetails() {
       /* نُبقي الحالة المعروضة */
     }
   }, [id]);
+
+  // 409: الدفعة عُدّلت من مكان آخر أو لم تعد مسودة → نعيد التحميل ونلغي التعديل الجاري
+  const handleConflict = useCallback(async () => {
+    showToast('warning', 'تم تعديل الدفعة من مكان آخر أو تغيّرت حالتها، تم تحديث البيانات', 6000);
+    setEditingId(null);
+    setLastAdjustment(null);
+    await syncTransfer();
+  }, [showToast, syncTransfer]);
+
+  const startEdit = (recipient: BulkTransferRecipient | null) => {
+    setRowError(null);
+    if (recipient) {
+      setEditingId(recipient.id);
+      setRowDraft({ name: recipient.name, phone: formatSyrianMobile(recipient.phone), amount: String(recipient.amount) });
+    } else {
+      setEditingId('new');
+      setRowDraft({ name: '', phone: '', amount: '' });
+    }
+  };
+
+  const saveRow = async () => {
+    if (!id || !transfer || editingId === null) return;
+    const error = recipientError(rowDraft);
+    if (error) {
+      setRowError(error);
+      return;
+    }
+    const patch = { name: rowDraft.name.trim(), phone: normalizeSyrianMobile(rowDraft.phone)!, amount: parseWholeAmount(rowDraft.amount)! };
+    setIsSavingRow(true);
+    try {
+      if (editingId === 'new') {
+        await payrollService.addItems(id, [patch], transfer.version);
+        showToast('success', 'تمت إضافة المستلم');
+      } else {
+        await payrollService.updateItem(id, editingId, patch, transfer.version ?? 1);
+        showToast('success', 'تم حفظ التعديل');
+      }
+      setEditingId(null);
+      setLastAdjustment(null);
+      await syncTransfer();
+    } catch (error) {
+      if (isBulkConflict(error)) await handleConflict();
+      else setRowError(getErrorMessage(error, 'فشل حفظ المستلم'));
+    } finally {
+      setIsSavingRow(false);
+    }
+  };
+
+  const confirmDeleteItem = async () => {
+    if (!id || !transfer || !deleteItemId) return;
+    setIsSavingRow(true);
+    try {
+      await payrollService.removeItem(id, deleteItemId, transfer.version);
+      showToast('success', 'تم حذف المستلم');
+      setSelectedIds((prev) => { const next = new Set(prev); next.delete(deleteItemId); return next; });
+      setLastAdjustment(null);
+      await syncTransfer();
+    } catch (error) {
+      if (isBulkConflict(error)) await handleConflict();
+      else showToast('error', getErrorMessage(error, 'فشل حذف المستلم'), 6000);
+    } finally {
+      setDeleteItemId(null);
+      setIsSavingRow(false);
+    }
+  };
+
+  // التراجع: نعيد المبالغ السابقة كما هي (المبالغ ذات الكسور القديمة لا يمكن استرجاعها: التراجع معطّل عندها)
+  const handleUndo = async () => {
+    if (!id || !transfer || !lastAdjustment) return;
+    setIsUndoing(true);
+    try {
+      await payrollService.setAmounts(id, lastAdjustment.previous, transfer.version ?? 1);
+      showToast('success', 'تم التراجع عن التعديل الجماعي');
+      setLastAdjustment(null);
+      await syncTransfer();
+    } catch (error) {
+      if (isBulkConflict(error)) await handleConflict();
+      else showToast('error', getErrorMessage(error, 'فشل التراجع'), 6000);
+    } finally {
+      setIsUndoing(false);
+    }
+  };
 
   // التنفيذ غير متزامن: نتابع الحالة كل 3 ثوانٍ ما دامت processing فقط
   const isProcessing = transfer?.status === 'processing';
@@ -293,6 +391,13 @@ export default function PayrollDetails() {
   const canApprove = transfer.status === 'draft' && hasItems;
   const canExecute = transfer.status === 'pending' && hasItems;
   const canDelete = transfer.status === 'draft';
+  // تعديل المستلمين والمبالغ مسموح للمسودة فقط (الخادم يرفض غير ذلك بـ 409)
+  const isEditable = transfer.status === 'draft';
+  const duplicates = duplicatePhones(recipients.map(r => r.phone));
+  const allSelected = recipients.length > 0 && recipients.every(r => selectedIds.has(r.id));
+  const toggleSelected = (itemId: string) =>
+    setSelectedIds((prev) => { const next = new Set(prev); if (next.has(itemId)) next.delete(itemId); else next.add(itemId); return next; });
+  const undoBlocked = lastAdjustment?.previous.some(p => !Number.isInteger(p.amount)) ?? false;
   const creatorName = !transfer.createdBy ? 'المالك' : employeeNames[transfer.createdBy] || transfer.createdBy;
 
   return (
@@ -328,6 +433,11 @@ export default function PayrollDetails() {
                 </span>
               </div>
               <div className="flex flex-wrap justify-end gap-2">
+                {isEditable && hasItems && (
+                  <Button variant="outline" leftIcon={<Icon name="tune" size={20} />} onClick={() => setIsAdjustOpen(true)} disabled={busy || isSavingRow}>
+                    تعديل جماعي للمبالغ
+                  </Button>
+                )}
                 {canApprove && (
                   <Button leftIcon={<Icon name="check_circle" size={20} />} onClick={handleApprove} isLoading={busyAction === 'approve'} disabled={busy}>
                     اعتماد
@@ -435,14 +545,52 @@ export default function PayrollDetails() {
 
         {/* Recipients List */}
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest overflow-hidden">
-          <div className="px-6 py-4 border-b border-outline-variant">
-            <h2 className="text-xl font-bold text-on-surface">قائمة المستلمين</h2>
-            <p className="text-sm text-on-surface-variant">
-              عرض <span className="font-bold font-numbers">{recipients.length}</span> مستلم
-            </p>
+          <div className="px-6 py-4 border-b border-outline-variant flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold text-on-surface">
+                قائمة المستلمين
+                {transfer.source === 'import' && (
+                  <span className="ms-2 inline-flex items-center gap-1 rounded-np-xs bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant align-middle">
+                    <Icon name="upload_file" size={12} />
+                    مستوردة من ملف
+                  </span>
+                )}
+              </h2>
+              <p className="text-sm text-on-surface-variant">
+                عرض <span className="font-bold font-numbers">{recipients.length}</span> مستلم
+                {isEditable && selectedIds.size > 0 && <> · محدد <span className="font-bold font-numbers">{selectedIds.size}</span></>}
+                {duplicates.size > 0 && <span className="text-on-pending-container"> · <span className="font-numbers">{duplicates.size}</span> رقم مكرر</span>}
+              </p>
+            </div>
+            {isEditable && (
+              <Button size="sm" variant="outline" leftIcon={<Icon name="add" size={18} />} onClick={() => startEdit(null)} disabled={editingId !== null || isSavingRow}>
+                إضافة مستلم
+              </Button>
+            )}
           </div>
+          {!isEditable && transfer.status !== 'draft' && (
+            <p className="px-6 py-2 text-xs text-on-surface-variant border-b border-outline-variant">
+              لا يمكن تعديل المستلمين أو المبالغ بعد اعتماد الدفعة.
+            </p>
+          )}
+          {isEditable && lastAdjustment && (
+            <div className="px-6 py-3 border-b border-outline-variant bg-surface-container-low flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-on-surface">
+                تم تطبيق: {lastAdjustment.description}
+                {undoBlocked && <span className="block text-xs text-on-surface-variant">لا يمكن التراجع تلقائياً لأن المبالغ السابقة تحتوي كسوراً.</span>}
+              </p>
+              <div className="flex gap-2">
+                {!undoBlocked && (
+                  <Button size="sm" variant="outline" leftIcon={<Icon name="undo" size={18} />} onClick={handleUndo} isLoading={isUndoing} disabled={isUndoing}>
+                    تراجع
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => setLastAdjustment(null)} disabled={isUndoing}>إخفاء</Button>
+              </div>
+            </div>
+          )}
 
-          {recipients.length === 0 ? (
+          {recipients.length === 0 && editingId !== 'new' ? (
             <div className="text-center py-16">
               <Icon name="group" size={64} className="mx-auto text-outline mb-4" />
               <h3 className="text-xl font-bold text-on-surface mb-2">لا يوجد مستلمين</h3>
@@ -453,34 +601,79 @@ export default function PayrollDetails() {
               <table className="w-full">
                 <thead className="border-b border-outline-variant">
                   <tr>
+                    {isEditable && (
+                      <th className="ps-6 py-4 text-start">
+                        <input
+                          type="checkbox"
+                          aria-label="تحديد الكل"
+                          checked={allSelected}
+                          onChange={() => setSelectedIds(allSelected ? new Set() : new Set(recipients.map(r => r.id)))}
+                        />
+                      </th>
+                    )}
                     <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">#</th>
                     <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الاسم</th>
                     <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">رقم الجوال</th>
                     <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">المبلغ</th>
                     <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">الحالة</th>
                     <th className="px-6 py-4 text-start text-xs font-medium text-on-surface-variant uppercase">وقت المعالجة</th>
+                    {isEditable && <th className="px-6 py-4"><span className="sr-only">إجراءات</span></th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant">
                   {recipients.map((recipient, index) => {
                     const badge = getRecipientStatusBadge(recipient.status);
+                    const isEditing = isEditable && editingId === recipient.id;
+                    const duplicate = duplicates.has(normalizeSyrianMobile(recipient.phone) ?? recipient.phone);
 
                     return (
-                      <tr key={recipient.id} className="hover:bg-surface-container-low transition-colors">
+                      <tr key={recipient.id} className="hover:bg-surface-container-low transition-colors align-top">
+                        {isEditable && (
+                          <td className="ps-6 py-4">
+                            <input
+                              type="checkbox"
+                              aria-label={`تحديد ${recipient.name}`}
+                              checked={selectedIds.has(recipient.id)}
+                              onChange={() => toggleSelected(recipient.id)}
+                            />
+                          </td>
+                        )}
                         <td className="px-6 py-4">
                           <span className="text-on-surface-variant font-numbers">{index + 1}</span>
                         </td>
-                        <td className="px-6 py-4">
-                          <p className="font-bold text-on-surface">{recipient.name}</p>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="font-numbers text-on-surface"><bdi>{recipient.phone}</bdi></span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="font-bold text-on-surface font-numbers">
-                            {formatCurrency(recipient.amount)}
-                          </span>
-                        </td>
+                        {isEditing ? (
+                          <>
+                            <td className="px-6 py-3">
+                              <Input aria-label="الاسم" value={rowDraft.name} onChange={(e) => setRowDraft({ ...rowDraft, name: e.target.value })} />
+                              {rowError && <p className="text-xs text-error mt-1">{rowError}</p>}
+                            </td>
+                            <td className="px-6 py-3">
+                              <Input aria-label="رقم الجوال" dir="ltr" inputMode="tel" className="font-numbers" value={rowDraft.phone} onChange={(e) => setRowDraft({ ...rowDraft, phone: e.target.value })} />
+                            </td>
+                            <td className="px-6 py-3">
+                              <Input aria-label="المبلغ (ل.س)" dir="ltr" inputMode="numeric" className="font-numbers" value={rowDraft.amount} onChange={(e) => setRowDraft({ ...rowDraft, amount: e.target.value })} />
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className="px-6 py-4">
+                              <p className="font-bold text-on-surface">{recipient.name}</p>
+                              {isEditable && duplicate && (
+                                <span className="mt-1 inline-flex items-center gap-1 text-xs text-on-pending-container">
+                                  <Icon name="warning" size={14} /> رقم مكرر
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className="font-numbers text-on-surface"><bdi>{recipient.phone}</bdi></span>
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className="font-bold text-on-surface font-numbers">
+                                {formatCurrency(recipient.amount)}
+                              </span>
+                            </td>
+                          </>
+                        )}
                         <td className="px-6 py-4">
                           <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-np-xs text-xs font-medium ${badge.class}`}>
                             {badge.icon}
@@ -499,9 +692,58 @@ export default function PayrollDetails() {
                             <span className="text-sm text-on-surface-variant">-</span>
                           )}
                         </td>
+                        {isEditable && (
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            {isEditing ? (
+                              <>
+                                <button type="button" aria-label="حفظ" onClick={saveRow} disabled={isSavingRow} className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-success hover:bg-success-container disabled:opacity-38">
+                                  <Icon name="check" size={20} />
+                                </button>
+                                <button type="button" aria-label="إلغاء" onClick={() => setEditingId(null)} disabled={isSavingRow} className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container disabled:opacity-38">
+                                  <Icon name="close" size={20} />
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button type="button" aria-label={`تعديل ${recipient.name}`} onClick={() => startEdit(recipient)} disabled={editingId !== null || isSavingRow} className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container disabled:opacity-38">
+                                  <Icon name="edit" size={20} />
+                                </button>
+                                <button type="button" aria-label={`حذف ${recipient.name}`} onClick={() => setDeleteItemId(recipient.id)} disabled={editingId !== null || isSavingRow} className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-error hover:bg-error-container disabled:opacity-38">
+                                  <Icon name="delete" size={20} />
+                                </button>
+                              </>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     );
                   })}
+                  {isEditable && editingId === 'new' && (
+                    <tr className="bg-surface-container-low align-top">
+                      <td className="ps-6 py-4" />
+                      <td className="px-6 py-4 text-on-surface-variant">جديد</td>
+                      <td className="px-6 py-3">
+                        <Input aria-label="الاسم" value={rowDraft.name} onChange={(e) => setRowDraft({ ...rowDraft, name: e.target.value })} placeholder="الاسم" autoFocus />
+                        {rowError && <p className="text-xs text-error mt-1">{rowError}</p>}
+                      </td>
+                      <td className="px-6 py-3">
+                        <Input aria-label="رقم الجوال" dir="ltr" inputMode="tel" className="font-numbers" placeholder="09xxxxxxxx" value={rowDraft.phone} onChange={(e) => setRowDraft({ ...rowDraft, phone: e.target.value })} />
+                      </td>
+                      <td className="px-6 py-3">
+                        <Input aria-label="المبلغ (ل.س)" dir="ltr" inputMode="numeric" className="font-numbers" placeholder="0" value={rowDraft.amount} onChange={(e) => setRowDraft({ ...rowDraft, amount: e.target.value })} />
+                      </td>
+                      <td className="px-6 py-4" />
+                      <td className="px-6 py-4" />
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <button type="button" aria-label="حفظ" onClick={saveRow} disabled={isSavingRow} className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-success hover:bg-success-container disabled:opacity-38">
+                          <Icon name="check" size={20} />
+                        </button>
+                        <button type="button" aria-label="إلغاء" onClick={() => setEditingId(null)} disabled={isSavingRow} className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container disabled:opacity-38">
+                          <Icon name="close" size={20} />
+                        </button>
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -608,6 +850,39 @@ export default function PayrollDetails() {
           )}
         </div>
       </Dialog>
+
+      {/* تأكيد حذف مستلم من المسودة */}
+      <Dialog
+        open={deleteItemId !== null}
+        onClose={() => { if (!isSavingRow) setDeleteItemId(null); }}
+        title="حذف المستلم"
+        size="sm"
+        dismissible={!isSavingRow}
+        footer={<>
+          <Button variant="outline" fullWidth onClick={() => setDeleteItemId(null)} disabled={isSavingRow}>إلغاء</Button>
+          <Button variant="danger" fullWidth onClick={confirmDeleteItem} isLoading={isSavingRow}>تأكيد الحذف</Button>
+        </>}
+      >
+        <p className="text-sm text-on-surface">
+          سيتم حذف «{recipients.find(r => r.id === deleteItemId)?.name}» من هذه المسودة وإعادة حساب الإجمالي.
+        </p>
+      </Dialog>
+
+      {isEditable && (
+        <BulkAdjustDialog
+          open={isAdjustOpen}
+          onClose={() => setIsAdjustOpen(false)}
+          transferId={transfer.id}
+          version={transfer.version ?? 1}
+          recipients={recipients.map(r => ({ id: r.id, name: r.name, amount: r.amount }))}
+          selectedIds={new Set(recipients.filter(r => selectedIds.has(r.id)).map(r => r.id))}
+          onApplied={async (result) => {
+            setLastAdjustment(result);
+            await syncTransfer();
+          }}
+          onConflict={handleConflict}
+        />
+      )}
     </>
   );
 }

@@ -1,19 +1,20 @@
 import { useState, useEffect } from 'react';
 
 import Button from '@/react-app/components/Button';
-import CreateBulkTransferModal from '@/react-app/components/CreateBulkTransferModal';
+import CreateBulkTransferModal, { NewBulkTransfer } from '@/react-app/components/CreateBulkTransferModal';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useAuth } from '../contexts/AuthContext';
 import { payrollService, employeesService, getErrorMessage, BulkTransfer, BulkTransferStats } from '../services';
 import type { BulkTransferStatus } from '../services/payroll.service';
 import { useToast } from '@/react-app/contexts/ToastContext';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Icon } from '@/react-app/components/ui/Icon';
 
 export default function Payroll() {
   const { isEnterprise } = useAuth();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   const [bulkTransfers, setBulkTransfers] = useState<BulkTransfer[]>([]);
   const [stats, setStats] = useState<BulkTransferStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -94,23 +95,29 @@ export default function Payroll() {
     });
   };
 
-  const handleCreateTransfer = async (transferData: {
-    name: string;
-    type: 'payroll' | 'suppliers' | 'refunds' | 'other';
-    recipients: Array<{ id: string; name: string; phone: string; amount: number }>;
-  }) => {
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
+  const handleDownloadTemplate = async () => {
+    setIsDownloadingTemplate(true);
     try {
-      await payrollService.create({
+      await payrollService.downloadTemplate(typeFilter === 'all' ? 'payroll' : typeFilter);
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل تنزيل النموذج'), 6000);
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
+
+  const handleCreateTransfer = async (transferData: NewBulkTransfer) => {
+    try {
+      const created = await payrollService.create({
         name: transferData.name,
         type: transferData.type,
-        recipients: transferData.recipients.map(r => ({
-          name: r.name,
-          phone: r.phone,
-          amount: r.amount
-        }))
+        source: transferData.source,
+        recipients: transferData.recipients,
       });
-      showToast('success', 'تم إنشاء الدفعة الجماعية كمسودة');
-      fetchBulkTransfers();
+      showToast('success', `تم إنشاء الدفعة الجماعية كمسودة (${transferData.recipients.length} مستلم)`);
+      // نفتح الدفعة مباشرة لمراجعتها وتعديلها قبل الاعتماد
+      navigate(`/payroll/${created.id}`);
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إنشاء الدفعة الجماعية'), 6000);
       // نُعيد الخطأ كي تبقى النافذة مفتوحة ولا تُفقد البيانات المُدخلة
@@ -214,9 +221,20 @@ export default function Payroll() {
                 <p className="text-on-surface-variant">إدارة دفعات الموظفين والموردين</p>
               </div>
             </div>
-            <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsCreateModalOpen(true)}>
-              دفعة جديدة
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                leftIcon={<Icon name="download" size={20} />}
+                onClick={handleDownloadTemplate}
+                isLoading={isDownloadingTemplate}
+                disabled={isDownloadingTemplate}
+              >
+                نموذج Excel
+              </Button>
+              <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsCreateModalOpen(true)}>
+                دفعة جديدة
+              </Button>
+            </div>
           </div>
 
           {/* Stats Cards */}
@@ -358,7 +376,15 @@ export default function Payroll() {
                         </td>
                         <td className="px-6 py-4">
                           <div>
-                            <p className="font-bold text-on-surface">{transfer.name}</p>
+                            <p className="font-bold text-on-surface">
+                              {transfer.name}
+                              {transfer.source === 'import' && (
+                                <span className="ms-2 inline-flex items-center gap-1 rounded-np-xs bg-surface-container px-2 py-0.5 text-xs font-medium text-on-surface-variant">
+                                  <Icon name="upload_file" size={12} />
+                                  مستوردة
+                                </span>
+                              )}
+                            </p>
                             <p className="text-sm text-on-surface-variant">بواسطة {getCreatorName(transfer.createdBy)}</p>
                           </div>
                         </td>

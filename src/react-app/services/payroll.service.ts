@@ -7,7 +7,7 @@
  * ⚠️ ملاحظة: بعض الـ endpoints غير موجودة بالنواة وتم تعليمها
  */
 
-import { api, ApiResponse, PaginatedResponse } from './api';
+import { api, ApiError, ApiResponse, PaginatedResponse } from './api';
 
 // ============================================
 // Types - متوافقة مع النواة
@@ -16,10 +16,13 @@ import { api, ApiResponse, PaginatedResponse } from './api';
 // حالات BulkTransfer بالنواة حصراً (لا توجد حالة اعتماد منفصلة: الاعتماد ينقل المسودة إلى pending)
 export type BulkTransferStatus = 'draft' | 'pending' | 'processing' | 'completed' | 'partially_failed' | 'failed';
 
+export type BulkTransferType = 'payroll' | 'suppliers' | 'refunds' | 'other';
+export type BulkTransferSource = 'manual' | 'import';
+
 export interface BulkTransfer {
   id: string;
   name: string;
-  type: 'payroll' | 'suppliers' | 'refunds' | 'other';
+  type: BulkTransferType;
   recipientsCount: number;
   totalAmount: number;
   status: BulkTransferStatus;
@@ -28,6 +31,9 @@ export interface BulkTransfer {
   approvedBy?: string;
   approvedAt?: string;
   processedAt?: string;
+  /** Concurrency token: sent back as expectedVersion on every draft edit */
+  version?: number;
+  source?: BulkTransferSource;
 }
 
 export interface BulkTransferRecipient {
@@ -42,7 +48,8 @@ export interface BulkTransferRecipient {
 
 export interface CreateBulkTransferDto {
   name: string;
-  type: 'payroll' | 'suppliers' | 'refunds' | 'other';
+  type: BulkTransferType;
+  source?: BulkTransferSource;
   recipients?: Array<{
     name: string;
     phone: string;
@@ -67,6 +74,97 @@ export interface BulkTransferDetails extends BulkTransfer {
   recipients: BulkTransferRecipient[];
   items?: BulkTransferRecipient[]; // النواة تُرجع items
 }
+
+// ===== Excel / CSV import (POST /merchant/bulk-transfers/import/preview) =====
+
+export type ImportField = 'recipientName' | 'recipientPhone' | 'amount';
+export type ImportErrorCode =
+  | 'NAME_REQUIRED' | 'NAME_TOO_LONG'
+  | 'PHONE_REQUIRED' | 'PHONE_INVALID' | 'PHONE_SCIENTIFIC'
+  | 'AMOUNT_REQUIRED' | 'AMOUNT_NOT_NUMBER' | 'AMOUNT_NOT_POSITIVE' | 'AMOUNT_NOT_WHOLE' | 'AMOUNT_TOO_LARGE'
+  | 'INVALID';
+
+export interface ImportValidRow {
+  rowNumber: number;
+  recipientName: string;
+  recipientPhone: string;
+  amount: number;
+}
+
+export interface ImportInvalidRow {
+  rowNumber: number;
+  raw: { name: string; phone: string; amount: string };
+  errors: Array<{ field: ImportField; code: ImportErrorCode }>;
+}
+
+export interface ImportPreview {
+  fileName: string;
+  fileType: 'xlsx' | 'csv';
+  delimiter?: ',' | ';' | '\t';
+  totalRows: number;
+  validRows: ImportValidRow[];
+  invalidRows: ImportInvalidRow[];
+  warnings: Array<{ code: 'DUPLICATE_PHONE'; recipientPhone: string; rowNumbers: number[] }>;
+  ignoredColumns: string[];
+  summary: { count: number; totalAmount: string; averageAmount: string };
+}
+
+// ===== Bulk adjustment (POST /merchant/bulk-transfers/:id/adjust[/preview]) =====
+
+export type AdjustDirection = 'increase' | 'decrease';
+export type AdjustKind = 'fixed' | 'percent';
+
+export interface AdjustParams {
+  direction: AdjustDirection;
+  mode: AdjustKind;
+  /** Positive number as text: whole SYP for fixed, up to 2 decimals for percent */
+  value: string;
+  /** Omitted = every recipient */
+  itemIds?: string[];
+  expectedVersion: number;
+}
+
+export interface AdjustPreviewRow {
+  itemId: string;
+  recipientName: string | null;
+  before: number;
+  after: number;
+  delta: number;
+  blocked: boolean;
+  blockReason?: 'NON_POSITIVE' | 'ABOVE_MAX';
+}
+
+export interface AmountSummary {
+  count: number;
+  total: number;
+  average: number;
+}
+
+export interface AdjustPreview {
+  rows: AdjustPreviewRow[];
+  blockedItemIds: string[];
+  summary: { before: AmountSummary; after: AmountSummary; delta: number };
+  version: number;
+}
+
+/** 409 from a draft edit: the batch changed elsewhere (stale version) or is no longer a draft */
+export const isBulkConflict = (error: unknown): boolean => error instanceof ApiError && error.statusCode === 409;
+
+/** 422 from apply: some recipients would end at ≤ 0 (or above the limit) */
+export const isFloorViolation = (error: unknown): boolean =>
+  error instanceof ApiError && error.statusCode === 422 && (error.data as { code?: string } | undefined)?.code === 'ADJUSTMENT_FLOOR_VIOLATION';
+
+const toItemPayload = (r: { name: string; phone: string; amount: number }) => ({
+  recipientPhone: r.phone,
+  recipientName: r.name,
+  amount: r.amount,
+});
+
+const toSummary = (s: { count: number; total: string; average: string }): AmountSummary => ({
+  count: s.count,
+  total: Number(s.total),
+  average: Number(s.average),
+});
 
 export interface BulkTransferStats {
   totalTransfers: number;
@@ -161,6 +259,8 @@ export const payrollService = {
           createdBy: string | null;
           approvedBy: string | null;
           completedAt: string | null;
+          version?: number;
+          source?: BulkTransferSource;
         };
         items?: Array<{
           id: string;
@@ -195,6 +295,8 @@ export const payrollService = {
           createdBy: bt.createdBy || '',
           approvedBy: bt.approvedBy || undefined,
           processedAt: bt.completedAt || undefined,
+          version: bt.version,
+          source: bt.source,
           recipients,
         };
       }
@@ -217,11 +319,8 @@ export const payrollService = {
     const response = await api.post<ApiResponse<BulkTransfer>>('/merchant/bulk-transfers', {
       name: data.name,
       type: data.type,
-      items: data.recipients?.map(r => ({
-        recipientPhone: r.phone,
-        recipientName: r.name || undefined,
-        amount: r.amount,
-      })),
+      source: data.source,
+      items: data.recipients?.map(toItemPayload),
     });
     if (response.success && response.data) {
       return response.data;
@@ -245,14 +344,11 @@ export const payrollService = {
    * Add items/recipients to bulk transfer
    * POST /api/v1/merchant/bulk-transfers/:id/items
    */
-  async addItems(id: string, items: AddItemsDto['items']): Promise<BulkTransferRecipient[]> {
+  async addItems(id: string, items: AddItemsDto['items'], expectedVersion?: number): Promise<BulkTransferRecipient[]> {
     const response = await api.post<ApiResponse<BulkTransferRecipient[]>>(`/merchant/bulk-transfers/${id}/items`, {
       // Backend expects { recipientPhone, recipientName, amount } instead of { name, phone }
-      items: items.map(r => ({
-        recipientPhone: r.phone,
-        recipientName: r.name || undefined,
-        amount: r.amount,
-      })),
+      items: items.map(toItemPayload),
+      expectedVersion,
     });
     if (response.success && response.data) {
       return response.data;
@@ -264,11 +360,111 @@ export const payrollService = {
    * Remove item/recipient from bulk transfer
    * DELETE /api/v1/merchant/bulk-transfers/:id/items/:itemId
    */
-  async removeItem(id: string, itemId: string): Promise<void> {
-    const response = await api.delete<ApiResponse>(`/merchant/bulk-transfers/${id}/items/${itemId}`);
+  async removeItem(id: string, itemId: string, expectedVersion?: number): Promise<void> {
+    const query = expectedVersion !== undefined ? `?expectedVersion=${expectedVersion}` : '';
+    const response = await api.delete<ApiResponse>(`/merchant/bulk-transfers/${id}/items/${itemId}${query}`);
     if (!response.success) {
       throw new Error(response.message || 'Failed to remove item from bulk transfer');
     }
+  },
+
+  /**
+   * Edit one recipient of a draft
+   * PATCH /api/v1/merchant/bulk-transfers/:id/items/:itemId
+   */
+  async updateItem(
+    id: string,
+    itemId: string,
+    patch: { name?: string; phone?: string; amount?: number },
+    expectedVersion: number,
+  ): Promise<void> {
+    const response = await api.patch<ApiResponse>(`/merchant/bulk-transfers/${id}/items/${itemId}`, {
+      recipientName: patch.name,
+      recipientPhone: patch.phone,
+      amount: patch.amount,
+      expectedVersion,
+    });
+    if (!response.success) {
+      throw new Error(response.message || 'Failed to update recipient');
+    }
+  },
+
+  /**
+   * Preview a bulk adjustment (nothing is saved)
+   * POST /api/v1/merchant/bulk-transfers/:id/adjust/preview
+   */
+  async previewAdjustment(id: string, params: AdjustParams): Promise<AdjustPreview> {
+    const response = await api.post<ApiResponse<{
+      rows: Array<Omit<AdjustPreviewRow, 'before' | 'after' | 'delta'> & { before: string; after: string; delta: string }>;
+      blockedItemIds: string[];
+      summary: { before: { count: number; total: string; average: string }; after: { count: number; total: string; average: string }; delta: string };
+      version: number;
+    }>>(`/merchant/bulk-transfers/${id}/adjust/preview`, params);
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to preview adjustment');
+    }
+    const d = response.data;
+    return {
+      rows: d.rows.map(r => ({ ...r, before: Number(r.before), after: Number(r.after), delta: Number(r.delta) })),
+      blockedItemIds: d.blockedItemIds,
+      summary: { before: toSummary(d.summary.before), after: toSummary(d.summary.after), delta: Number(d.summary.delta) },
+      version: d.version,
+    };
+  },
+
+  /**
+   * Apply a bulk adjustment atomically (the server recomputes every amount)
+   * POST /api/v1/merchant/bulk-transfers/:id/adjust
+   */
+  async applyAdjustment(id: string, params: AdjustParams): Promise<void> {
+    const response = await api.post<ApiResponse>(`/merchant/bulk-transfers/${id}/adjust`, params);
+    if (!response.success) {
+      throw new Error(response.message || 'Failed to apply adjustment');
+    }
+  },
+
+  /**
+   * Undo: restore exact whole-SYP amounts per recipient (mode "set")
+   */
+  async setAmounts(id: string, amounts: Array<{ itemId: string; amount: number }>, expectedVersion: number): Promise<void> {
+    const response = await api.post<ApiResponse>(`/merchant/bulk-transfers/${id}/adjust`, {
+      mode: 'set',
+      amounts,
+      expectedVersion,
+    });
+    if (!response.success) {
+      throw new Error(response.message || 'Failed to restore amounts');
+    }
+  },
+
+  /**
+   * Parse and validate an .xlsx / .csv file (nothing is saved)
+   * POST /api/v1/merchant/bulk-transfers/import/preview (multipart "file")
+   */
+  async previewImport(file: File): Promise<ImportPreview> {
+    const form = new FormData();
+    form.append('file', file);
+    const response = await api.postForm<ApiResponse<ImportPreview>>('/merchant/bulk-transfers/import/preview', form);
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to read the file');
+    }
+    return response.data;
+  },
+
+  /**
+   * Download the Excel template for a batch type
+   * GET /api/v1/merchant/bulk-transfers/import/template?type=
+   */
+  async downloadTemplate(type: BulkTransferType): Promise<void> {
+    const { blob, filename } = await api.getBlob('/merchant/bulk-transfers/import/template', { type });
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename || `navapay-bulk-template-${type}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
   },
 
   /**

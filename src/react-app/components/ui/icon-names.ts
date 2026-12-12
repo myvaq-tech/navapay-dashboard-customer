@@ -118,6 +118,10 @@ export const ICON_NAMES = [
   'upload',
   'webhook',
   'workspace_premium',
+  // --- payroll: Excel import and bulk adjustments ---
+  'upload_file',
+  'undo',
+  'percent',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];

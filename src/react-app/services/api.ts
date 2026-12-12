@@ -150,7 +150,8 @@ async function request<T>(
   const token = tokenManager.getAccessToken();
 
   const headers: HeadersInit = {
-    'Content-Type': 'application/json',
+    // FormData (file upload): the browser sets multipart/form-data with its boundary
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...getDeviceHeaders(), // إضافة معلومات الجهاز
     ...options.headers,
   };
@@ -221,6 +222,37 @@ async function request<T>(
   }
 }
 
+// Binary download (e.g. an .xlsx template): same auth, device headers and single 401 refresh as request()
+async function requestBlob(endpoint: string, isRetry = false): Promise<{ blob: Blob; filename: string | null }> {
+  const token = tokenManager.getAccessToken();
+  const headers: Record<string, string> = { ...getDeviceHeaders() };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, { method: 'GET', headers });
+  } catch (error) {
+    throw new ApiError(error instanceof Error ? error.message : 'Network error', 0);
+  }
+
+  if (response.status === 401 && !isRetry && tokenManager.getRefreshToken()) {
+    if (await refreshAccessTokenOnce()) return requestBlob(endpoint, true);
+    tokenManager.clearTokens();
+    window.location.href = import.meta.env.BASE_URL + 'login';
+    throw new ApiError('Session expired', 401);
+  }
+  if (!response.ok) {
+    const { data, isJson } = await parseBody(response);
+    const errorBody = (isJson ? data : null) as { message?: string; error?: string } | null;
+    throw new ApiError(errorBody?.message || errorBody?.error || `خطأ من الخادم (HTTP ${response.status})`, response.status, data);
+  }
+
+  // filename="x.xlsx" from Content-Disposition (exposed by the API for this route)
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+  return { blob: await response.blob(), filename: match ? decodeURIComponent(match[1]) : null };
+}
+
 // Token Refresh
 async function refreshAccessToken(): Promise<boolean> {
   try {
@@ -274,6 +306,16 @@ export const api = {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined,
     }),
+
+  /** multipart/form-data upload (e.g. { file }) */
+  postForm: <T>(endpoint: string, formData: FormData) =>
+    request<T>(endpoint, {
+      method: 'POST',
+      body: formData,
+    }),
+
+  getBlob: (endpoint: string, params?: Record<string, string>) =>
+    requestBlob(params ? `${endpoint}?${new URLSearchParams(params).toString()}` : endpoint),
 
   patch: <T>(endpoint: string, data?: any) =>
     request<T>(endpoint, {
