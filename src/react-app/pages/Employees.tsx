@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { getCustomerSectionTabs } from '@/react-app/navigation/sectionTabs';
 
 import Button from '@/react-app/components/Button';
 import AddEmployeeModal from '@/react-app/components/AddEmployeeModal';
@@ -125,19 +127,19 @@ export default function Employees() {
             <h3 className="font-bold text-on-surface mb-4">ما الذي ستحصل عليه؟</h3>
             <ul className="text-start space-y-3 text-on-surface">
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>إضافة موظفين غير محدودين مع صلاحيات مخصصة</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>إدارة فروع متعددة وتتبع أداء كل فرع</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>تقارير تفصيلية لأداء الموظفين والفروع</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>نظام رواتب متكامل ودفعات جماعية</span>
               </li>
             </ul>
@@ -211,6 +213,8 @@ export default function Employees() {
               إضافة موظف
             </Button>
           </div>
+
+          <SectionTabs tabs={getCustomerSectionTabs(isEnterprise)} label="أقسام العملاء" className="mb-6" />
 
           {/* Stats Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -307,20 +311,14 @@ export default function Employees() {
               onAction={() => setReloadKey((k) => k + 1)}
             />
           ) : filteredEmployees.length === 0 ? (
-            <div className="text-center py-16">
-              <Icon name="group" size={64} className="mx-auto text-outline mb-4" />
-              <h3 className="text-xl font-bold text-on-surface mb-2">
-                {searchQuery ? 'لا توجد نتائج' : 'لا يوجد موظفين بعد'}
-              </h3>
-              <p className="text-on-surface-variant mb-6">
-                {searchQuery ? 'جرب البحث بكلمات مختلفة' : 'ابدأ بإضافة موظفك الأول'}
-              </p>
-              {!searchQuery && (
-                <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsAddModalOpen(true)}>
-                  إضافة موظف
-                </Button>
-              )}
-            </div>
+<EmptyState
+                icon={searchQuery ? 'search' : 'group'}
+                title={searchQuery ? 'لا توجد نتائج' : 'لا يوجد موظفين بعد'}
+                description={searchQuery ? 'جرب البحث بكلمات مختلفة' : 'ابدأ بإضافة موظفك الأول'}
+                actionLabel={searchQuery ? undefined : 'إضافة موظف'}
+                actionIcon="add"
+                onAction={() => setIsAddModalOpen(true)}
+              />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">

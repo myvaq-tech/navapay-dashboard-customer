@@ -9,9 +9,12 @@ interface EmptyStateProps {
    */
   icon: IconName | ComponentType<{ size?: number; className?: string }>;
   title: string;
-  description: string;
+  /** Optional: some empty states have a title only. */
+  description?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Optional leading icon for the action button (e.g. add). */
+  actionIcon?: IconName;
 }
 
 export default function EmptyState({
@@ -19,7 +22,8 @@ export default function EmptyState({
   title,
   description,
   actionLabel,
-  onAction
+  onAction,
+  actionIcon,
 }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center py-16 px-4 animate-fadeIn">
@@ -31,9 +35,9 @@ export default function EmptyState({
         )}
       </div>
       <h3 className="type-headline-small text-on-surface mb-3 text-center">{title}</h3>
-      <p className="type-body-large text-on-surface-variant mb-6 text-center max-w-md">{description}</p>
+      {description && <p className="type-body-large text-on-surface-variant mb-6 text-center max-w-md">{description}</p>}
       {actionLabel && onAction && (
-        <Button onClick={onAction}>{actionLabel}</Button>
+        <Button onClick={onAction} leftIcon={actionIcon ? <Icon name={actionIcon} size={20} /> : undefined}>{actionLabel}</Button>
       )}
     </div>
   );

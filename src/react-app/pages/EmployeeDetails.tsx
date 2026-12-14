@@ -1,8 +1,11 @@
 import { useState, useEffect } from 'react';
+import { ComingSoonBadge } from '@/react-app/components/ui/ComingSoon';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
+import IconBadge from '@/react-app/components/ui/IconBadge';
+import { useBreadcrumbLabel } from '@/react-app/navigation/BreadcrumbContext';
 import { useParams, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
@@ -15,6 +18,10 @@ export default function EmployeeDetails() {
   const { id } = useParams<{ id: string }>();
   const { showToast } = useToast();
   const [employee, setEmployee] = useState<Employee | null>(null);
+  // Breadcrumb shows the name already loaded by this page (display only)
+  useBreadcrumbLabel(employee?.name);
+  // Suspending locks the employee out: confirm first (activating runs directly, as before)
+  const [confirmSuspend, setConfirmSuspend] = useState(false);
   // The backend does not link payments to employees (GET /merchant/transactions has no employee filter or field),
   // so there is nothing to load here: the stats and the activity log show "غير متاح حالياً".
   // Kept (always empty) so the activity table and its details dialog stay in place for when the backend adds the link.
@@ -150,9 +157,23 @@ export default function EmployeeDetails() {
       : employee.role === 'owner' || roles.includes(employee.role);
   const statusBadge = getStatusBadge(employee.isActive);
 
+  // Unchanged suspend / activate request (only the suspend path is confirmed first)
+  const toggleStatus = async () => {
+    try {
+      // POST /:id/suspend | /:id/activate (backend refuses to suspend the owner)
+      const updated = employee.isActive
+        ? await employeesService.suspend(employee.id)
+        : await employeesService.activate(employee.id);
+      setEmployee({ ...employee, ...updated, permissions: employee.permissions, branchName: employee.branchName });
+      showToast('success', updated.isActive ? 'تم تفعيل الحساب' : 'تم تعليق الحساب');
+    } catch (error) {
+      console.error('Failed to toggle status:', error);
+      showToast('error', getErrorMessage(error, employee.isActive ? 'فشل في تعليق الحساب' : 'فشل في تفعيل الحساب'));
+    }
+  };
+
   return (
     <>
-      <BackButton to="/employees" label="الموظفين" />
       <div className="animate-fadeIn">
         {/* Header */}
         <div className="mb-6">
@@ -205,20 +226,9 @@ export default function EmployeeDetails() {
                 </Button>
                 <Button
                   variant={employee.isActive ? 'outline' : 'primary'}
-                  leftIcon={<Icon name="lock" size={20} />}
-                  onClick={async () => {
-                    try {
-                      // POST /:id/suspend | /:id/activate (backend refuses to suspend the owner)
-                      const updated = employee.isActive
-                        ? await employeesService.suspend(employee.id)
-                        : await employeesService.activate(employee.id);
-                      setEmployee({ ...employee, ...updated, permissions: employee.permissions, branchName: employee.branchName });
-                      showToast('success', updated.isActive ? 'تم تفعيل الحساب' : 'تم تعليق الحساب');
-                    } catch (error) {
-                      console.error('Failed to toggle status:', error);
-                      showToast('error', getErrorMessage(error, employee.isActive ? 'فشل في تعليق الحساب' : 'فشل في تفعيل الحساب'));
-                    }
-                  }}
+                  // Suspend shows a closed lock, activate an open one
+                  leftIcon={<Icon name={employee.isActive ? 'lock' : 'lock_open'} size={20} />}
+                  onClick={() => (employee.isActive ? setConfirmSuspend(true) : toggleStatus())}
                 >
                   {employee.isActive ? 'تعليق الحساب' : 'تفعيل الحساب'}
                 </Button>
@@ -358,9 +368,12 @@ export default function EmployeeDetails() {
                 <p className="font-medium text-on-surface">كلمة المرور</p>
                 <p className="text-sm text-on-surface-variant">لتسجيل الدخول إلى لوحة التحكم</p>
               </div>
-              <Button variant="outline" size="sm" disabled title="قريباً">
-                إعادة تعيين
-              </Button>
+              <div className="flex items-center gap-2">
+                <ComingSoonBadge />
+                <Button variant="outline" size="sm" disabled title="قريباً">
+                  إعادة تعيين
+                </Button>
+              </div>
             </div>
 
             <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
@@ -368,9 +381,12 @@ export default function EmployeeDetails() {
                 <p className="font-medium text-on-surface">المصادقة الثنائية</p>
                 <p className="text-sm text-on-surface-variant">طبقة حماية إضافية للحساب</p>
               </div>
-              <Button variant="outline" size="sm" disabled title="قريباً">
-                تفعيل
-              </Button>
+              <div className="flex items-center gap-2">
+                <ComingSoonBadge />
+                <Button variant="outline" size="sm" disabled title="قريباً">
+                  تفعيل
+                </Button>
+              </div>
             </div>
           </div>
         </div>
@@ -418,8 +434,11 @@ export default function EmployeeDetails() {
                           </div>
                         </td>
                         <td className="px-6 py-4">
-                          <span className="text-sm text-on-surface">
-                            {transaction.type === 'payment' ? '💰 دفع' : '↩️ استرجاع'}
+                          <span className="flex items-center gap-2 text-sm text-on-surface">
+                            {transaction.type === 'payment'
+                              ? <IconBadge icon="arrow_downward" tone="incoming" size={32} />
+                              : <IconBadge icon="undo" size={32} />}
+                            {transaction.type === 'payment' ? 'دفع' : 'استرجاع'}
                           </span>
                         </td>
                         <td className="px-6 py-4">
@@ -541,6 +560,16 @@ export default function EmployeeDetails() {
           onClose={() => setSelectedTransaction(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmSuspend}
+        onClose={() => setConfirmSuspend(false)}
+        title="تعليق الحساب"
+        description={<>لن يتمكن <bdi>{employee.name}</bdi> من تسجيل الدخول أو تنفيذ عمليات حتى تفعيل الحساب من جديد.</>}
+        confirmLabel="تعليق الحساب"
+        cancelLabel="تراجع"
+        onConfirm={toggleStatus}
+      />
     </>
   );
 }
@@ -556,7 +585,7 @@ function PermissionCard({ title, description, granted }: { title: string; descri
         <div className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
           granted ? 'bg-success text-on-success' : 'bg-surface-container-highest text-on-surface-variant'
         }`}>
-          {granted ? <Icon name="check_circle" size={14} /> : <span className="text-xs">✕</span>}
+          {granted ? <Icon name="check_circle" size={14} /> : <Icon name="close" size={14} />}
         </div>
         <div>
           <p className="font-medium text-on-surface mb-1">{title}</p>

@@ -253,6 +253,7 @@
   --np-avatar-hero: 72px;
   --np-min-touch: 48px;
   --np-content-max: 700px;
+  --np-nav-bar: 58px; /* floating nav bar height (doc 9.17) */
 
   /* Motion (doc 7) */
   --np-ease-bouncy: cubic-bezier(.34, 1.56, .64, 1);

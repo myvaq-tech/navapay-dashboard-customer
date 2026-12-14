@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { getCustomerSectionTabs } from '@/react-app/navigation/sectionTabs';
 
 import Button from '@/react-app/components/Button';
 import AddBranchModal from '@/react-app/components/AddBranchModal';
@@ -132,19 +134,19 @@ export default function Branches() {
             <h3 className="font-bold text-on-surface mb-4">ما الذي ستحصل عليه؟</h3>
             <ul className="text-start space-y-3 text-on-surface">
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>إضافة فروع متعددة لعملك</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>تعيين مديرين وموظفين لكل فرع</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>تتبع أداء ومبيعات كل فرع</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>تقارير مفصلة لكل فرع على حدة</span>
               </li>
             </ul>
@@ -203,6 +205,8 @@ export default function Branches() {
               إضافة فرع
             </Button>
           </div>
+
+          <SectionTabs tabs={getCustomerSectionTabs(isEnterprise)} label="أقسام العملاء" className="mb-6" />
 
           {/* Stats Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -280,19 +284,15 @@ export default function Branches() {
             </div>
           ) : filteredBranches.length === 0 ? (
             <div className="col-span-full">
-              <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-16 text-center">
-                <Icon name="apartment" size={64} className="mx-auto text-outline mb-4" />
-                <h3 className="text-xl font-bold text-on-surface mb-2">
-                  {searchQuery ? 'لا توجد نتائج' : 'لا يوجد فروع بعد'}
-                </h3>
-                <p className="text-on-surface-variant mb-6">
-                  {searchQuery ? 'جرب البحث بكلمات مختلفة' : 'ابدأ بإضافة فرعك الأول'}
-                </p>
-                {!searchQuery && (
-                  <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsAddModalOpen(true)}>
-                    إضافة فرع
-                  </Button>
-                )}
+              <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+                <EmptyState
+                icon={searchQuery ? 'search' : 'apartment'}
+                title={searchQuery ? 'لا توجد نتائج' : 'لا يوجد فروع بعد'}
+                description={searchQuery ? 'جرب البحث بكلمات مختلفة' : 'ابدأ بإضافة فرعك الأول'}
+                actionLabel={searchQuery ? undefined : 'إضافة فرع'}
+                actionIcon="add"
+                onAction={() => setIsAddModalOpen(true)}
+              />
               </div>
             </div>
           ) : (

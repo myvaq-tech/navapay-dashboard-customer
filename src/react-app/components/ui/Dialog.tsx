@@ -27,6 +27,9 @@ const SIZE_CLASSES = {
   xl: 'sm:max-w-4xl',
 };
 
+/** Open dialogs, newest last: only the top one handles Escape / Tab (e.g. a confirm over a details dialog). */
+const openStack: symbol[] = [];
+
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
@@ -58,6 +61,8 @@ export default function Dialog({
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
+    const token = Symbol('dialog');
+    openStack.push(token);
 
     // Initial focus: first form control, else the panel itself.
     const firstField = panel?.querySelector<HTMLElement>('input:not([type="hidden"]),select,textarea');
@@ -67,6 +72,7 @@ export default function Dialog({
     document.body.style.overflow = 'hidden';
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (openStack[openStack.length - 1] !== token) return;
       if (event.key === 'Escape' && dismissibleRef.current) {
         event.stopPropagation();
         onCloseRef.current();
@@ -92,6 +98,7 @@ export default function Dialog({
 
     return () => {
       document.removeEventListener('keydown', onKeyDown);
+      openStack.splice(openStack.indexOf(token), 1);
       document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus?.();
     };

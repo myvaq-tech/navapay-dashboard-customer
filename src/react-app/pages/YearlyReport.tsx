@@ -196,7 +196,7 @@ export default function YearlyReport() {
             <p className="text-on-ink-surface/80 text-sm mb-2">إجمالي المبيعات</p>
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(yearlyStats.totalSales)}</p>
             <div className="flex items-center gap-1 text-sm">
-              <Icon name="trending_up" size={16} />
+              <Icon name={yearlyStats.growthRate !== null && yearlyStats.growthRate < 0 ? 'trending_down' : 'trending_up'} size={16} />
               <span>{yearlyStats.growthRate === null ? '— عن العام الماضي' : <>{LRM}{yearlyStats.growthRate >= 0 ? '+' : ''}{yearlyStats.growthRate}% عن العام الماضي</>}</span>
             </div>
           </div>
@@ -264,7 +264,7 @@ export default function YearlyReport() {
                     <div className={`flex items-center gap-1 px-2 py-1 rounded-np-md ${
                       quarter.growth !== null && quarter.growth > 25 ? 'bg-success-container text-success' : 'bg-surface-container-high text-on-surface'
                     }`}>
-                      <Icon name="trending_up" size={14} />
+                      <Icon name={quarter.growth !== null && quarter.growth < 0 ? 'trending_down' : 'trending_up'} size={14} />
                       <span className="text-xs font-bold">{quarter.growth === null ? '—' : <>{LRM}{quarter.growth >= 0 ? '+' : ''}{quarter.growth}%</>}</span>
                     </div>
                   </div>
@@ -329,7 +329,9 @@ export default function YearlyReport() {
                 {yearlyStats.growthRate === null ? '—' : `${yearlyStats.growthRate}%`}
               </p>
               <div className="flex items-center gap-1">
-                <Icon name="trending_up" size={16} className="text-success" />
+                {yearlyStats.growthRate !== null && yearlyStats.growthRate < 0
+                  ? <Icon name="trending_down" size={16} className="text-error" />
+                  : <Icon name="trending_up" size={16} className="text-success" />}
                 <p className="text-sm text-on-surface-variant">مقارنة بالسنة الماضية</p>
               </div>
             </div>

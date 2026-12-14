@@ -1,4 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { invoiceSectionTabs } from '@/react-app/navigation/sectionTabs';
 import { QRCodeSVG } from 'qrcode.react';
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
@@ -17,6 +20,8 @@ export default function PaymentLinks() {
   const [paymentLinks, setPaymentLinks] = useState<PaymentLink[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Cancelling a link cannot be undone: confirm first
+  const [linkToCancel, setLinkToCancel] = useState<PaymentLink | null>(null);
 
   const fetchPaymentLinks = useCallback(async () => {
     setIsLoading(true);
@@ -73,6 +78,7 @@ export default function PaymentLinks() {
             رابط جديد
           </Button>
         </div>
+        <SectionTabs tabs={invoiceSectionTabs} label="أقسام الفواتير" className="mt-5" />
       </div>
 
       {/* Links List */}
@@ -146,16 +152,7 @@ export default function PaymentLinks() {
                       <Icon name="qr_code" size={20} className="text-primary" />
                     </button>
                     <button
-                      onClick={async () => {
-                        try {
-                          // Cancels the link (POST /merchant/invoices/:id/cancel); paid or cancelled links are rejected
-                          await paymentLinksService.delete(link.id);
-                          showToast('success', 'تم إلغاء الرابط');
-                          fetchPaymentLinks();
-                        } catch (error) {
-                          showToast('error', getErrorMessage(error, 'فشل في حذف الرابط'), 6000);
-                        }
-                      }}
+                      onClick={() => setLinkToCancel(link)}
                       className="p-2 hover:bg-error-container rounded-full transition-colors"
                       title="حذف الرابط"
                     >
@@ -170,13 +167,15 @@ export default function PaymentLinks() {
 
         {/* Empty State */}
         {paymentLinks.length === 0 && (
-          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center">
-            <div className="text-6xl mb-4">🔗</div>
-            <h3 className="text-xl font-bold text-on-surface mb-2">لا توجد روابط دفع</h3>
-            <p className="text-on-surface-variant mb-6">أنشئ أول رابط دفع لك لتسهيل تحصيل المدفوعات</p>
-            <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setShowCreateModal(true)}>
-              إنشاء رابط جديد
-            </Button>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+            <EmptyState
+              icon="link"
+              title="لا توجد روابط دفع"
+              description="أنشئ أول رابط دفع لك لتسهيل تحصيل المدفوعات"
+              actionLabel="إنشاء رابط جديد"
+              actionIcon="add"
+              onAction={() => setShowCreateModal(true)}
+            />
           </div>
         )}
         </>
@@ -195,6 +194,27 @@ export default function PaymentLinks() {
       )}
 
       {/* QR Modal */}
+      <ConfirmDialog
+        open={!!linkToCancel}
+        onClose={() => setLinkToCancel(null)}
+        title="إلغاء رابط الدفع"
+        description={<>سيتوقف الرابط <bdi>{linkToCancel?.name}</bdi> عن استقبال المدفوعات. لا يمكن التراجع عن هذا الإجراء.</>}
+        confirmLabel="إلغاء الرابط"
+        cancelLabel="تراجع"
+        onConfirm={async () => {
+          if (!linkToCancel) return;
+          const link = linkToCancel;
+          try {
+            // Cancels the link (POST /merchant/invoices/:id/cancel); paid or cancelled links are rejected
+            await paymentLinksService.delete(link.id);
+            showToast('success', 'تم إلغاء الرابط');
+            fetchPaymentLinks();
+          } catch (error) {
+            showToast('error', getErrorMessage(error, 'فشل في حذف الرابط'), 6000);
+          }
+        }}
+      />
+
       {showQRModal && (
         <QRModal link={showQRModal} onClose={() => setShowQRModal(null)} />
       )}

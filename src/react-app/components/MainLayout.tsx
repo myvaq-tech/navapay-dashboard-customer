@@ -4,6 +4,7 @@ import Sidebar from './Sidebar';
 import Header from './Header';
 import FloatingNavBar from './ui/FloatingNavBar';
 import type { IconName } from './ui/Icon';
+import { BreadcrumbProvider } from '../navigation/BreadcrumbContext';
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -27,6 +28,7 @@ export default function MainLayout({ children, title }: MainLayoutProps) {
   };
 
   return (
+    <BreadcrumbProvider>
     <div className="min-h-screen bg-background flex">
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
 
@@ -34,7 +36,7 @@ export default function MainLayout({ children, title }: MainLayoutProps) {
         <Header onMenuClick={() => setSidebarOpen(true)} />
 
         {/* Bottom padding clears the floating nav bar (58px bar + 12px margin + safe area) on mobile */}
-        <main className="flex-1 px-[var(--np-space-screen-x)] py-[var(--np-space-screen-y)] pb-[calc(58px+2rem+env(safe-area-inset-bottom))] lg:pb-[var(--np-space-screen-y)]">
+        <main className="flex-1 px-[var(--np-space-screen-x)] py-[var(--np-space-screen-y)] pb-[calc(var(--np-nav-bar)+2rem+env(safe-area-inset-bottom))] lg:pb-[var(--np-space-screen-y)]">
           {title && (
             <div className="mb-6">
               <h1 className="type-headline-large text-on-surface">{title}</h1>
@@ -50,5 +52,6 @@ export default function MainLayout({ children, title }: MainLayoutProps) {
         onMore={() => setSidebarOpen(true)}
       />
     </div>
+    </BreadcrumbProvider>
   );
 }

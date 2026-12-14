@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
 
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { remindersService } from '@/react-app/services/reminders.service';
@@ -17,6 +18,8 @@ export default function Reminders() {
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState('all');
+  // Confirmed in a dialog (was window.confirm)
+  const [reminderToCancel, setReminderToCancel] = useState<string | null>(null);
   const [form, setForm] = useState<CreateReminderDto>({
     customerPhone: '',
     amount: 0,
@@ -68,8 +71,9 @@ export default function Reminders() {
     }
   };
 
-  const handleCancel = async (id: string) => {
-    if (!confirm('هل أنت متأكد من إلغاء هذا التذكير؟')) return;
+  const handleCancel = (id: string) => setReminderToCancel(id);
+
+  const cancelConfirmed = async (id: string) => {
     try {
       await remindersService.cancel(id);
       // The backend keeps the reminder with status "cancelled"
@@ -243,6 +247,15 @@ export default function Reminders() {
           </Dialog>
         )}
       </div>
+      <ConfirmDialog
+        open={!!reminderToCancel}
+        onClose={() => setReminderToCancel(null)}
+        title="إلغاء التذكير"
+        description="هل أنت متأكد من إلغاء هذا التذكير؟"
+        confirmLabel="إلغاء التذكير"
+        cancelLabel="تراجع"
+        onConfirm={() => reminderToCancel && cancelConfirmed(reminderToCancel)}
+      />
     </>
   );
 }

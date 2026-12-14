@@ -118,6 +118,11 @@ export const ICON_NAMES = [
   'upload',
   'webhook',
   'workspace_premium',
+  // --- UX phase 3: replacements for emojis / wrong-meaning glyphs ---
+  'autorenew',
+  'block',
+  'lock_open',
+  'undo',
 ] as const;
 
 export type IconName = (typeof ICON_NAMES)[number];

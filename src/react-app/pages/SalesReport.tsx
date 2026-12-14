@@ -199,9 +199,8 @@ export default function SalesReport() {
             onAction={() => setReloadKey((k) => k + 1)}
           />
         ) : salesData.length === 0 || (totalSales === 0 && totalTransactions === 0) ? (
-          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-16 text-center">
-            <p className="text-xl font-bold text-on-surface mb-2">لا توجد بيانات</p>
-            <p className="text-on-surface-variant">لا توجد مبيعات في الفترة المحددة</p>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+            <EmptyState icon="bar_chart" title="لا توجد بيانات" description="لا توجد مبيعات في الفترة المحددة" />
           </div>
         ) : viewType === 'chart' ? (
           <div className="grid grid-cols-1 gap-6">

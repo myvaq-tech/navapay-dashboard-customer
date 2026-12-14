@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import CircleIconButton from '@/react-app/components/ui/CircleIconButton';
+import { useBreadcrumbLabel } from '@/react-app/navigation/BreadcrumbContext';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { ApiError } from '@/react-app/services/api';
@@ -18,6 +19,8 @@ export default function InvoiceDetails() {
   const { merchant } = useAuth();
   const { showToast } = useToast();
   const [invoice, setInvoice] = useState<Invoice | null>(null);
+  // Breadcrumb shows the name already loaded by this page (display only)
+  useBreadcrumbLabel(invoice ? invoice.invoiceNumber || invoice.id : null);
   const [isLoading, setIsLoading] = useState(true);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -31,6 +34,15 @@ export default function InvoiceDetails() {
   // Failed load (message; null for a real 404) + retry trigger
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // ?print=1 (from the invoice list row menu): print once the invoice has loaded, then drop the flag
+  const [searchParams, setSearchParams] = useSearchParams();
+  const printRequested = searchParams.get('print') === '1';
+  useEffect(() => {
+    if (!printRequested || isLoading || !invoice) return;
+    setSearchParams({}, { replace: true });
+    const timer = setTimeout(() => window.print(), 300);
+    return () => clearTimeout(timer);
+  }, [printRequested, isLoading, invoice, setSearchParams]);
 
   // Load invoice
   useEffect(() => {
@@ -229,7 +241,6 @@ export default function InvoiceDetails() {
 
   return (
     <div className="bg-surface-container-low">
-      <BackButton to="/invoices" label="الفواتير" />
       {/* Header */}
       <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
         <div className="flex items-center justify-between">
@@ -245,16 +256,12 @@ export default function InvoiceDetails() {
               <Button variant="outline" onClick={() => navigate(`/invoices/${invoice.id}/edit`)}>تعديل</Button>
             )}
             <div className="relative">
-              <button
-                className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
+              <CircleIconButton
+                icon="more_vert"
+                label="المزيد"
+                aria-expanded={showActionsMenu}
                 onClick={() => setShowActionsMenu(!showActionsMenu)}
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <circle cx="12" cy="12" r="1" />
-                  <circle cx="12" cy="5" r="1" />
-                  <circle cx="12" cy="19" r="1" />
-                </svg>
-              </button>
+              />
               {showActionsMenu && (
                 <>
                   <div className="fixed inset-0 z-10" onClick={() => setShowActionsMenu(false)} />
@@ -273,7 +280,7 @@ export default function InvoiceDetails() {
                       onClick={() => { setShowActionsMenu(false); window.print(); }}
                       className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm"
                     >
-                      <Icon name="download" size={16} />
+                      <Icon name="print" size={16} />
                       طباعة الفاتورة
                     </button>
                     {invoice.status !== 'cancelled' && invoice.status !== 'paid' && (
@@ -300,10 +307,11 @@ export default function InvoiceDetails() {
             {/* Status Alert */}
             {invoice.status === 'pending' && !!invoice.dueDate && daysUntilDue >= 0 && (
               <div className="bg-pending-container border border-pending/30 rounded-np-md p-4">
-                <p className="text-pending font-medium">
+                <p className="flex items-center gap-2 text-pending font-medium">
+                  <Icon name={daysUntilDue === 0 ? 'warning' : 'schedule'} size={20} className="shrink-0" />
                   {daysUntilDue === 0
-                    ? '⚠️ هذه الفاتورة تستحق اليوم'
-                    : `⏰ تستحق خلال ${daysUntilDue} يوم`
+                    ? 'هذه الفاتورة تستحق اليوم'
+                    : `تستحق خلال ${daysUntilDue} يوم`
                   }
                 </p>
               </div>
@@ -311,8 +319,9 @@ export default function InvoiceDetails() {
 
             {invoice.status === 'overdue' && !!invoice.dueDate && (
               <div className="bg-error-container border border-error/20 rounded-np-md p-4">
-                <p className="text-error font-medium">
-                  ❌ متأخرة {Math.abs(daysUntilDue)} يوم
+                <p className="flex items-center gap-2 text-error font-medium">
+                  <Icon name="error" size={20} className="shrink-0" />
+                  متأخرة {Math.abs(daysUntilDue)} يوم
                 </p>
               </div>
             )}
@@ -456,7 +465,7 @@ export default function InvoiceDetails() {
                         )}
                       </div>
                       {index < activities.length - 1 && (
-                        <div className="w-0.5 h-12 bg-surface-container mt-1" />
+                        <div className="w-0.5 h-12 bg-outline-variant mt-1" />
                       )}
                     </div>
                     <div className="flex-1 pb-8">
@@ -510,7 +519,7 @@ export default function InvoiceDetails() {
                 <Button
                   fullWidth
                   variant="outline"
-                  leftIcon={<Icon name="download" size={20} />}
+                  leftIcon={<Icon name="print" size={20} />}
                   onClick={() => window.print()}
                 >
                   طباعة الفاتورة

@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import { useToast } from '../contexts/ToastContext';
 import { transactionsService, Transaction, getErrorMessage } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
@@ -62,7 +61,6 @@ export default function POSSuccess() {
 
   return (
     <div className="bg-surface-container-low p-4 flex items-center justify-center">
-      <BackButton to="/pos" label="نقاط البيع" />
       <div className="w-full max-w-md">
         <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-8 text-center animate-scaleIn">
           {/* Success Animation */}
@@ -74,7 +72,7 @@ export default function POSSuccess() {
           </div>
 
           <h1 className="text-3xl font-bold text-on-surface mb-2">
-            تم الدفع بنجاح! 🎉
+            تم الدفع بنجاح!
           </h1>
 
           <div className="my-8 space-y-3">

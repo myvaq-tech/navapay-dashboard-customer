@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import { invoicesService, getErrorMessage } from '../services';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '@/react-app/contexts/ToastContext';
@@ -187,7 +186,6 @@ export default function CreateInvoice() {
 
   return (
     <div className="bg-surface-container-low">
-      <BackButton to="/invoices" label="الفواتير" />
       {/* Header */}
       <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
         <div className="flex items-center gap-4">
@@ -351,7 +349,7 @@ export default function CreateInvoice() {
 
             {/* Options */}
             <div className="space-y-3 mb-6 p-4 bg-surface-container-low rounded-np-md">
-              <label className="flex items-center gap-3 cursor-not-allowed opacity-60">
+              <label className="flex items-center gap-3 cursor-not-allowed opacity-38">
                 <input
                   type="checkbox"
                   checked={sendReminder}
@@ -397,7 +395,7 @@ export default function CreateInvoice() {
           </div>
 
           {/* Right: Preview */}
-          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-8 sticky top-6 h-fit">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-8 sticky top-[calc(64px+var(--np-space-screen-y))] h-fit">
             <h2 className="text-xl font-bold text-on-surface mb-6 text-center">معاينة الفاتورة</h2>
 
             {/* Invoice Preview */}

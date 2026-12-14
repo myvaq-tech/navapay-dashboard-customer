@@ -1,7 +1,10 @@
 import { useState, useEffect } from 'react';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { invoiceSectionTabs } from '@/react-app/navigation/sectionTabs';
+import { useBreadcrumbLabel } from '@/react-app/navigation/BreadcrumbContext';
 import { useNavigate, useParams } from 'react-router';
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
 import { ApiError } from '@/react-app/services/api';
@@ -22,6 +25,8 @@ export default function RecurringInvoices() {
   // /invoices/recurring/:id (existing "عرض" button) shows the schedule details
   const { id: detailId } = useParams<{ id: string }>();
   const [showActionsMenu, setShowActionsMenu] = useState<string | null>(null);
+  // Ending a schedule cannot be undone: confirmed in a dialog (was window.confirm)
+  const [invoiceToEnd, setInvoiceToEnd] = useState<RecurringInvoice | null>(null);
   const [activeTab, setActiveTab] = useState<TabType>('active');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [recurringInvoices, setRecurringInvoices] = useState<RecurringInvoice[]>([]);
@@ -61,9 +66,12 @@ export default function RecurringInvoices() {
   }
 
   // DELETE /merchant/recurring-invoices/:id cancels the schedule (shown under "منتهية")
-  const handleEnd = async (invoice: RecurringInvoice) => {
+  const handleEnd = (invoice: RecurringInvoice) => {
     setShowActionsMenu(null);
-    if (!window.confirm(`هل أنت متأكد من إنهاء الفاتورة الدورية "${invoice.name}"؟ لا يمكن التراجع عن هذا الإجراء.`)) return;
+    setInvoiceToEnd(invoice);
+  };
+
+  const endConfirmed = async (invoice: RecurringInvoice) => {
     try {
       await recurringInvoicesService.end(invoice.id);
       showToast('warning', `تم إنهاء الفاتورة الدورية ${invoice.name}`);
@@ -149,6 +157,8 @@ export default function RecurringInvoices() {
           </Button>
         </div>
 
+        <SectionTabs tabs={invoiceSectionTabs} label="أقسام الفواتير" className="mb-5" />
+
         {/* Tabs */}
         <div className="flex gap-2">
           {tabs.map(tab => (
@@ -178,17 +188,15 @@ export default function RecurringInvoices() {
         ) : (
         <div className="space-y-4">
           {filteredInvoices.length === 0 ? (
-            <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center">
-              <div className="text-6xl mb-4">🔄</div>
-              <h3 className="text-xl font-bold text-on-surface mb-2">
-                لا توجد فواتير {activeTab === 'active' ? 'نشطة' : activeTab === 'paused' ? 'متوقفة' : 'منتهية'}
-              </h3>
-              <p className="text-on-surface-variant mb-6">
-                أنشئ فواتير دورية لأتمتة عملية الفوترة
-              </p>
-              <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setShowCreateModal(true)}>
-                إنشاء فاتورة دورية
-              </Button>
+            <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+              <EmptyState
+                icon="autorenew"
+                title={`لا توجد فواتير ${activeTab === 'active' ? 'نشطة' : activeTab === 'paused' ? 'متوقفة' : 'منتهية'}`}
+                description="أنشئ فواتير دورية لأتمتة عملية الفوترة"
+                actionLabel="إنشاء فاتورة دورية"
+                actionIcon="add"
+                onAction={() => setShowCreateModal(true)}
+              />
             </div>
           ) : (
             filteredInvoices.map(invoice => {
@@ -202,8 +210,8 @@ export default function RecurringInvoices() {
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
-                        <div className="w-10 h-10 bg-surface-container rounded-full flex items-center justify-center">
-                          <span className="text-xl">🔄</span>
+                        <div className="w-10 h-10 bg-surface-container rounded-full flex items-center justify-center text-on-surface">
+                          <Icon name="autorenew" size={20} />
                         </div>
                         <div>
                           <h3 className="text-lg font-bold text-on-surface">{invoice.name}</h3>
@@ -337,6 +345,16 @@ export default function RecurringInvoices() {
           }}
         />
       )}
+
+      <ConfirmDialog
+        open={!!invoiceToEnd}
+        onClose={() => setInvoiceToEnd(null)}
+        title="إنهاء الفاتورة الدورية"
+        description={<>هل أنت متأكد من إنهاء الفاتورة الدورية «<bdi>{invoiceToEnd?.name}</bdi>»؟ لا يمكن التراجع عن هذا الإجراء.</>}
+        confirmLabel="إنهاء"
+        cancelLabel="تراجع"
+        onConfirm={() => invoiceToEnd && endConfirmed(invoiceToEnd)}
+      />
     </div>
   );
 }
@@ -536,6 +554,8 @@ function CreateRecurringInvoiceModal({ onClose, onSuccess }: { onClose: () => vo
 // Schedule details: GET /merchant/recurring-invoices/:id and /:id/invoices (generated payments)
 function RecurringInvoiceDetails({ id }: { id: string }) {
   const [schedule, setSchedule] = useState<RecurringInvoice | null>(null);
+  // Breadcrumb shows the name already loaded by this page (display only)
+  useBreadcrumbLabel(schedule?.name);
   const [generated, setGenerated] = useState<RecurringGeneratedInvoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   // Schedule load failure (message; null for a real 404 → "غير موجودة") and generated-invoices failure (section-level)
@@ -592,7 +612,6 @@ function RecurringInvoiceDetails({ id }: { id: string }) {
 
   return (
     <div className="bg-surface-container-low">
-      <BackButton to="/invoices/recurring" label="الفواتير الدورية" />
       {isLoading ? (
         <div className="p-6"><SkeletonList /></div>
       ) : !schedule && scheduleError ? (
@@ -689,11 +708,12 @@ function RecurringInvoiceDetails({ id }: { id: string }) {
 }
 
 function UpgradeModal() {
+  const navigate = useNavigate();
   return (
     <div className="bg-surface-container-low flex items-center justify-center p-4">
       <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest max-w-2xl w-full p-8 text-center">
         <div className="w-20 h-20 bg-pending-container rounded-full flex items-center justify-center mx-auto mb-6">
-          <span className="text-4xl">🔒</span>
+          <Icon name="lock" size={40} className="text-on-pending-container" />
         </div>
 
         <h2 className="text-3xl font-bold text-on-surface mb-4">
@@ -709,12 +729,12 @@ function UpgradeModal() {
           <div className="border-2 border-outline-variant rounded-np-md p-6 text-start">
             <h3 className="text-lg font-bold text-on-surface mb-4">باقة POS</h3>
             <div className="space-y-2 text-sm text-on-surface-variant">
-              <p>✓ نقطة البيع</p>
-              <p>✓ 50 فاتورة/شهر</p>
-              <p>✓ روابط الدفع</p>
-              <p>✓ التقارير الأساسية</p>
-              <p className="text-on-surface-variant">✗ الفواتير الدورية</p>
-              <p className="text-on-surface-variant">✗ الموظفين والفروع</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />نقطة البيع</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />50 فاتورة/شهر</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />روابط الدفع</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />التقارير الأساسية</p>
+              <p className="flex items-center gap-2 text-on-surface-variant"><Icon name="close" size={20} className="shrink-0" />الفواتير الدورية</p>
+              <p className="flex items-center gap-2 text-on-surface-variant"><Icon name="close" size={20} className="shrink-0" />الموظفين والفروع</p>
             </div>
           </div>
 
@@ -724,13 +744,13 @@ function UpgradeModal() {
               <span className="bg-primary text-on-primary text-xs px-2 py-1 rounded-np-sm">موصى به</span>
             </div>
             <div className="space-y-2 text-sm text-on-surface">
-              <p>✓ كل ميزات POS</p>
-              <p>✓ فواتير غير محدودة</p>
-              <p>✓ الفواتير الدورية</p>
-              <p>✓ الموظفين والصلاحيات</p>
-              <p>✓ الفروع المتعددة</p>
-              <p>✓ التقارير المتقدمة</p>
-              <p>✓ API Access</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />كل ميزات POS</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />فواتير غير محدودة</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />الفواتير الدورية</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />الموظفين والصلاحيات</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />الفروع المتعددة</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />التقارير المتقدمة</p>
+              <p className="flex items-center gap-2"><Icon name="check" size={20} className="text-success shrink-0" />API Access</p>
             </div>
             <div className="mt-6 p-4 bg-surface-container-lowest rounded-np-md">
               <p className="text-2xl font-bold text-primary mb-1">500,000 ل.س/شهر</p>
@@ -740,7 +760,7 @@ function UpgradeModal() {
         </div>
 
         <div className="flex gap-4 justify-center">
-          <Button variant="outline" onClick={() => window.history.back()}>
+          <Button variant="outline" onClick={() => navigate('/invoices')}>
             العودة
           </Button>
           <Button size="lg" disabled>

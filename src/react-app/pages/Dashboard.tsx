@@ -444,7 +444,7 @@ export default function Dashboard() {
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center text-lg ${
                       isIncome ? 'bg-success-container text-success' : transaction.type === 'payment' ? 'bg-surface-container-low text-on-surface-variant' : 'bg-error-container text-error'
                     }`}>
-                      {transaction.type === 'payment' ? '↓' : '↑'}
+                      <Icon name={transaction.type === 'payment' ? 'arrow_downward' : 'arrow_upward'} size={20} />
                     </div>
                     <div>
                       <p className="font-medium text-on-surface text-sm"><bdi>{transaction.customerName || transaction.customerPhone || 'عميل'}</bdi></p>

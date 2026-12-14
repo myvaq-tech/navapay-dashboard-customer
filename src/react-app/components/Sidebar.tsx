@@ -3,6 +3,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { Icon, type IconName } from './ui/Icon';
 import CircleIconButton from './ui/CircleIconButton';
 import { cx } from './ui/cx';
+import { getSection } from '../navigation/routes';
 
 interface NavItem {
   label: string;
@@ -32,9 +33,11 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
   const storeName = user?.merchantName || 'NavaPay';
   const isEnterprise = user?.plan === 'enterprise';
 
+  // Enterprise sections (employees, branches, payroll, developers) keep «العملاء» active (B03).
+  const section = getSection(location.pathname);
   const isActive = (path: string) => {
     if (path === '/') return location.pathname === '/';
-    return location.pathname.startsWith(path);
+    return location.pathname.startsWith(path) || section === path;
   };
 
   return (
@@ -51,7 +54,9 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
       {/* Rail */}
       <aside
         className={cx(
-          'fixed inset-y-0 start-0 z-50 h-full w-[260px] lg:static',
+          // Mobile: fixed drawer. Desktop: pinned rail exactly one viewport high (h-dvh), so it never
+          // collapses to its content height or scrolls away with long pages.
+          'fixed inset-y-0 start-0 z-50 h-dvh w-[260px] lg:sticky lg:top-0 lg:bottom-auto lg:self-start lg:shrink-0',
           'bg-surface-container-lowest border-e border-outline-variant',
           'transition-transform duration-screen ease-in-out motion-reduce:transition-none',
           // Closed drawer slides off the inline-start edge; from lg up the rail is static and never translated.
@@ -60,18 +65,17 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
       >
         <div className="h-full flex flex-col">
           {/* Header: logo mark is a lime brand moment */}
-          <div className="p-5 border-b border-outline-variant">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-brand rounded-np-sm flex items-center justify-center">
-                  <span className="type-title-medium text-on-brand-accent">NP</span>
-                </div>
-                <h2 className="type-title-large text-on-surface">NavaPay</h2>
+          {/* Logo row is 64px, the same height as the Header, so their bottom edges line up. */}
+          <div className="h-16 shrink-0 px-5 flex items-center justify-between border-b border-outline-variant">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-brand rounded-np-sm flex items-center justify-center">
+                <span className="type-title-medium text-on-brand-accent">NP</span>
               </div>
-              <CircleIconButton icon="close" label="إغلاق القائمة" onClick={onClose} className="lg:hidden" />
+              <h2 className="type-title-large text-on-surface">NavaPay</h2>
             </div>
-            <div className="type-label-large text-on-surface-variant">{storeName}</div>
+            <CircleIconButton icon="close" label="إغلاق القائمة" onClick={onClose} className="lg:hidden" />
           </div>
+          <div className="px-5 py-3 type-label-large text-on-surface-variant border-b border-outline-variant">{storeName}</div>
 
           {/* Navigation */}
           <nav aria-label="القائمة الرئيسية" className="flex-1 overflow-y-auto p-3 space-y-1">

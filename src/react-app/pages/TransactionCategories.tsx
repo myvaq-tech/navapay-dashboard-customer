@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
 
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { categoriesService } from '@/react-app/services/categories.service';
@@ -11,6 +12,15 @@ import Dialog from '@/react-app/components/ui/Dialog';
 const FALLBACK_CATEGORY_COLOR = '#64748b'; // ds-allow: default for stored, user-chosen category colors (data, not theme)
 const PRESET_COLORS = ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#64748b'];
 
+// Check mark colour per swatch: dark on light swatches, light on dark ones (relative luminance of the user-chosen colour)
+const isLightSwatch = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2;
+};
+
 export default function TransactionCategories() {
   const { showToast } = useToast();
   const [categories, setCategories] = useState<Category[]>([]);
@@ -20,6 +30,8 @@ export default function TransactionCategories() {
   const [editId, setEditId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<CreateCategoryDto>({ name: '', nameAr: '', color: PRESET_COLORS[0] });
+  // Confirmed in a dialog (was window.confirm)
+  const [categoryToDelete, setCategoryToDelete] = useState<string | null>(null);
 
   const fetchCategories = useCallback(async () => {
     setLoading(true);
@@ -68,8 +80,9 @@ export default function TransactionCategories() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('هل أنت متأكد من حذف هذا التصنيف؟')) return;
+  const handleDelete = (id: string) => setCategoryToDelete(id);
+
+  const deleteConfirmed = async (id: string) => {
     try {
       await categoriesService.delete(id);
       setCategories(prev => prev.filter(c => c.id !== id));
@@ -214,7 +227,7 @@ export default function TransactionCategories() {
                         className="w-8 h-8 rounded-full border-2 transition flex items-center justify-center"
                         style={{ backgroundColor: c, borderColor: form.color === c ? 'var(--np-primary)' : 'transparent' }}
                       >
-                        {form.color === c && <Icon name="check" className="w-4 h-4 text-on-ink-surface" />}
+                        {form.color === c && <Icon name="check" className={`w-4 h-4 ${isLightSwatch(c) ? 'text-ink-surface' : 'text-on-ink-surface'}`} />}
                       </button>
                     ))}
                   </div>
@@ -223,6 +236,15 @@ export default function TransactionCategories() {
           </Dialog>
         )}
       </div>
+      <ConfirmDialog
+        open={!!categoryToDelete}
+        onClose={() => setCategoryToDelete(null)}
+        title="حذف التصنيف"
+        description="هل أنت متأكد من حذف هذا التصنيف؟"
+        confirmLabel="حذف"
+        cancelLabel="تراجع"
+        onConfirm={() => categoryToDelete && deleteConfirmed(categoryToDelete)}
+      />
     </>
   );
 }

@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
+import { useBreadcrumbLabel } from '@/react-app/navigation/BreadcrumbContext';
 import { useParams, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
@@ -27,6 +27,8 @@ export default function BranchDetails() {
   const { id } = useParams<{ id: string }>();
   const { showToast } = useToast();
   const [branch, setBranch] = useState<Branch | null>(null);
+  // Breadcrumb shows the name already loaded by this page (display only)
+  useBreadcrumbLabel(branch?.name);
   const [branchStats, setBranchStats] = useState<BranchStats | null>(null);
   const [isEditNameOpen, setIsEditNameOpen] = useState(false);
   const [editName, setEditName] = useState('');
@@ -201,7 +203,6 @@ export default function BranchDetails() {
 
   return (
     <>
-      <BackButton to="/branches" label="الفروع" />
       <div className="animate-fadeIn">
         {/* Header */}
         <div className="mb-6">
@@ -317,8 +318,8 @@ export default function BranchDetails() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={salesChartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
-                <XAxis dataKey="day" />
-                <YAxis />
+                <XAxis dataKey="day" stroke={chart.axis} tick={chart.tick} />
+                <YAxis stroke={chart.axis} tick={chart.tick} />
                 <Tooltip cursor={chart.barCursor}
                   formatter={(value) => formatCurrency(Number(value))}
                   contentStyle={chart.tooltip}
@@ -388,7 +389,7 @@ export default function BranchDetails() {
             <div className="p-6 space-y-4">
               <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-surface-container-low rounded-full flex items-center justify-center">
+                  <div className="w-10 h-10 bg-surface-container rounded-full flex items-center justify-center">
                     <Icon name="calendar_today" size={20} className="text-primary" />
                   </div>
                   <div>
@@ -401,7 +402,7 @@ export default function BranchDetails() {
 
               <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-surface-container-low rounded-full flex items-center justify-center">
+                  <div className="w-10 h-10 bg-surface-container rounded-full flex items-center justify-center">
                     <Icon name="attach_money" size={20} className="text-success" />
                   </div>
                   <div>
@@ -416,7 +417,7 @@ export default function BranchDetails() {
 
               <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 bg-surface-container-low rounded-full flex items-center justify-center">
+                  <div className="w-10 h-10 bg-surface-container rounded-full flex items-center justify-center">
                     <Icon name="trending_up" size={20} className="text-success" />
                   </div>
                   <div>
@@ -430,7 +431,7 @@ export default function BranchDetails() {
               <div className="flex items-center justify-between p-4 bg-surface-container-low rounded-np-md border border-outline-variant">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center">
-                    <Icon name="person" size={20} className="text-on-ink-surface" />
+                    <Icon name="person" size={20} className="text-on-primary" />
                   </div>
                   <div>
                     <p className="font-medium text-on-surface">موظف الشهر</p>

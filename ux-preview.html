@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NavaPay — معرض المقترحات المؤجلة (Deferred Proposals Showcase)</title>
+<!--
+  Deferred Proposals Showcase for UX_UI_AUDIT_AND_PLAN.md section 2 (items NOT in the approved scope).
+  - Not part of the app build; lives at the project root, outside src/. Nothing here is implemented.
+  - Colors / radii / spacing / motion: copied verbatim from src/react-app/styles/tokens.css.
+  - Type roles: generated from the typeScale in tailwind.config.js (design-system-web.md 3.2 / 3.3).
+  - "الحالي (بعد المرحلة 4)": the app as it is today after approved Phases 1-4.
+  - "المقترحات المؤجلة": how the deferred items would look. The (i) panel lists the item IDs per screen.
+  - Text the app still renders with raw Tailwind sizes (text-3xl, font-bold ...) is reproduced as .tw-* classes.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Same font URL as index.html (design system 3.1) -->
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Readex+Pro:wght@160..700&display=swap" rel="stylesheet">
+<style>
+/* ================= tokens.css (verbatim) ================= */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --np-primary: #2B2B2B;
+  --np-on-primary: #FFFFFF;
+  --np-primary-container: #E8E8E3;
+  --np-on-primary-container: #2B2B2B;
+  --np-secondary: #3F8C29;
+  --np-on-secondary: #FFFFFF;
+  --np-secondary-container: #D4EDC7;
+  --np-on-secondary-container: #1F3D12;
+  --np-tertiary: #78C85A;
+  --np-on-tertiary: #13240B;
+  --np-tertiary-container: #E4E1D5;
+  --np-on-tertiary-container: #3A372B;
+  --np-error: #C2372C;
+  --np-on-error: #FFFFFF;
+  --np-error-container: #FCE3E0;
+  --np-on-error-container: #C2372C;
+  --np-background: #F2F2ED;
+  --np-on-background: #2B2B2B;
+  --np-surface: #F2F2ED;
+  --np-on-surface: #2B2B2B;
+  --np-surface-variant: #EDEDE8;
+  --np-on-surface-variant: #6F6F6A;
+  --np-outline: #C4C4BF;
+  --np-outline-variant: #E6E6E1;
+  --np-scrim: #000000;
+  --np-inverse-surface: #2B2B2B;
+  --np-inverse-on-surface: #F3F3EE;
+  --np-inverse-primary: #F2F3EA;
+  --np-surface-dim: #DDDDD8;
+  --np-surface-bright: #FFFFFF;
+  --np-surface-container-lowest: #FFFFFF;
+  --np-surface-container-low: #F3F3EE;
+  --np-surface-container: #EDEDE8;
+  --np-surface-container-high: #E8E8E3;
+  --np-surface-container-highest: #DDDDD8;
+  --np-success: #3F8C29;
+  --np-on-success: #FFFFFF;
+  --np-success-container: #DDF0D2;
+  --np-on-success-container: #3F8C29;
+  --np-error-status: #C2372C;
+  --np-on-error-status: #FFFFFF;
+  --np-error-status-container: #FCE3E0;
+  --np-on-error-status-container: #C2372C;
+  --np-pending: #A26A12;
+  --np-on-pending: #FFFFFF;
+  --np-pending-container: #FBE8C8;
+  --np-on-pending-container: #A26A12;
+  --np-info: #2F64A8;
+  --np-on-info: #FFFFFF;
+  --np-info-container: #DDE9F8;
+  --np-on-info-container: #2F64A8;
+  --np-brand: #78C85A;
+  --np-on-brand-accent: #13240B;
+  --np-brand-container: #D4EDC7;
+  --np-on-brand-container: #1F3D12;
+  --np-on-brand: #FFFFFF;
+  --np-notification-dot: #E5483B;
+  --np-ink-surface: #2B2B2B;
+  --np-on-ink-surface: #F2F3EA;
+  --np-on-ink-surface-variant: #C4C4BF;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --np-primary: #F2F3EA;
+  --np-on-primary: #1C1D1F;
+  --np-primary-container: #303133;
+  --np-on-primary-container: #F2F3EA;
+  --np-secondary: #86D065;
+  --np-on-secondary: #13240B;
+  --np-secondary-container: #24401C;
+  --np-on-secondary-container: #B9E3A4;
+  --np-tertiary: #78C85A;
+  --np-on-tertiary: #13240B;
+  --np-tertiary-container: #E4E1D5;
+  --np-on-tertiary-container: #3A372B;
+  --np-error: #FF8A80;
+  --np-on-error: #111213;
+  --np-error-container: #4A1E1B;
+  --np-on-error-container: #FF8A80;
+  --np-background: #111213;
+  --np-on-background: #F3F3EE;
+  --np-surface: #111213;
+  --np-on-surface: #F3F3EE;
+  --np-surface-variant: #2A2B2D;
+  --np-on-surface-variant: #9C9C97;
+  --np-outline: #4B4C4E;
+  --np-outline-variant: #2A2B2D;
+  --np-scrim: #000000;
+  --np-inverse-surface: #F2F3EA;
+  --np-inverse-on-surface: #1C1D1F;
+  --np-inverse-primary: #2B2B2B;
+  --np-surface-dim: #0D0E0F;
+  --np-surface-bright: #303133;
+  --np-surface-container-lowest: #1C1D1F;
+  --np-surface-container-low: #0D0E0F;
+  --np-surface-container: #2A2B2D;
+  --np-surface-container-high: #303133;
+  --np-surface-container-highest: #3A3B3D;
+  --np-success: #86D065;
+  --np-on-success: #13240B;
+  --np-success-container: #1F3A1C;
+  --np-on-success-container: #86D065;
+  --np-error-status: #FF8A80;
+  --np-on-error-status: #111213;
+  --np-error-status-container: #4A1E1B;
+  --np-on-error-status-container: #FF8A80;
+  --np-pending: #F2A845;
+  --np-on-pending: #111213;
+  --np-pending-container: #4A3313;
+  --np-on-pending-container: #F2A845;
+  --np-info: #A9CBF0;
+  --np-on-info: #111213;
+  --np-info-container: #17293C;
+  --np-on-info-container: #A9CBF0;
+  --np-brand: #78C85A;
+  --np-on-brand-accent: #13240B;
+  --np-brand-container: #24401C;
+  --np-on-brand-container: #B9E3A4;
+  --np-on-brand: #FFFFFF;
+  --np-notification-dot: #E5483B;
+  --np-ink-surface: #2A2B2D;
+  --np-on-ink-surface: #F2F3EA;
+  --np-on-ink-surface-variant: #C4C4BF;
+}
+
+:root {
+  --np-avatar-lime-bg: #C6E6B6;   --np-avatar-lime-fg: #1F3D12;
+  --np-avatar-sand-bg: #E4E1D5;   --np-avatar-sand-fg: #3A372B;
+  --np-avatar-slate-bg: #D6DADA;  --np-avatar-slate-fg: #2C3434;
+  --np-avatar-ink-bg: #2B2B2B;    --np-avatar-ink-fg: #FFFFFF;
+
+  --np-font-display: "IBM Plex Sans", "Readex Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --np-font-body: "Readex Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --np-font-mono: ui-monospace, "SF Mono", "Roboto Mono", Menlo, monospace;
+
+  --np-radius-xs: 8px;
+  --np-radius-sm: 12px;
+  --np-radius-md: 18px;
+  --np-radius-lg: 24px;
+  --np-radius-xl: 32px;
+  --np-radius-pill: 9999px;
+  --np-radius-card: 24px;
+
+  --np-space-screen-x: 16px;
+  --np-space-screen-y: 16px;
+  --np-space-section: 32px;
+  --np-space-section-header: 12px;
+  --np-space-item: 12px;
+  --np-space-inline: 8px;
+  --np-icon-sm: 20px;
+  --np-icon: 24px;
+  --np-circle-button: 40px;
+  --np-avatar: 40px;
+  --np-avatar-lg: 56px;
+  --np-avatar-hero: 72px;
+  --np-min-touch: 48px;
+  --np-content-max: 700px;
+
+  --np-ease-bouncy: cubic-bezier(.34, 1.56, .64, 1);
+  --np-dur-screen: 280ms;
+  --np-dur-press: 200ms;
+  --np-press-scale: 0.97;
+  --np-pop-scale: 1.02;
+
+  /* Phase 1 / A05: new size token (design system 9.17 bar height) */
+  --np-nav-bar: 58px;
+}
+@media (min-width: 840px) {
+  :root { --np-space-screen-x: 24px; --np-space-screen-y: 20px; }
+}
+
+/* ================= Type roles (tailwind.config.js typeScale) ================= */
+.type-display-large{font:600 56px/64px var(--np-font-display);letter-spacing:0}
+.type-headline-large{font:600 30px/38px var(--np-font-display);letter-spacing:0}
+.type-headline-medium{font:600 26px/32px var(--np-font-display);letter-spacing:0}
+.type-headline-small{font:600 22px/28px var(--np-font-display);letter-spacing:0}
+.type-title-large{font:600 18px/24px var(--np-font-display);letter-spacing:0}
+.type-title-medium{font:600 16px/22px var(--np-font-display);letter-spacing:0}
+.type-title-small{font:500 14px/20px var(--np-font-display);letter-spacing:0}
+.type-body-large{font:400 16px/24px var(--np-font-body);letter-spacing:0}
+.type-body-medium{font:400 14px/20px var(--np-font-body);letter-spacing:0}
+.type-body-small{font:400 12px/18px var(--np-font-body);letter-spacing:0}
+.type-label-large{font:500 14px/20px var(--np-font-body);letter-spacing:0}
+.type-label-medium{font:500 12px/16px var(--np-font-body);letter-spacing:0}
+.type-label-small{font:500 11px/16px var(--np-font-body);letter-spacing:0}
+.font-numbers{unicode-bidi:isolate;font-family:var(--np-font-display);font-variant-numeric:tabular-nums}
+
+/* Current (unchanged) Tailwind text utilities still used by pages — C05 sweep is deferred */
+.tw-3xl{font-size:30px;line-height:36px}.tw-2xl{font-size:24px;line-height:32px}.tw-xl{font-size:20px;line-height:28px}
+.tw-lg{font-size:18px;line-height:28px}.tw-sm{font-size:14px;line-height:20px}.tw-xs{font-size:12px;line-height:16px}
+.tw-6xl{font-size:60px;line-height:1}.tw-bold{font-weight:700}.tw-medium{font-weight:500}
+
+/* ================= Base ================= */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100vh;background:var(--np-background);color:var(--np-on-background);font-family:var(--np-font-body);text-align:start;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+h1,h2,h3,p{margin:0}
+a{color:inherit;text-decoration:none}
+*:focus-visible{outline:2px solid var(--np-on-surface);outline-offset:2px}
+.muted{color:var(--np-on-surface-variant)} .ink{color:var(--np-on-surface)}
+
+/* Icons (Material Symbols, 24px grid, currentColor) */
+.ms{display:inline-block;flex-shrink:0;width:24px;height:24px;vertical-align:middle}
+.ms.s20{width:20px;height:20px}.ms.s16{width:16px;height:16px}.ms.s22{width:22px;height:22px}.ms.s28{width:28px;height:28px}.ms.s40{width:40px;height:40px}
+/* Only these mirror in RTL (Icon.tsx MIRRORED_IN_RTL) */
+[dir="rtl"] .ms.mir{transform:scaleX(-1)}
+
+.press{transition:transform var(--np-dur-press) var(--np-ease-bouncy)}
+.press:active:not(:disabled){transform:scale(var(--np-press-scale))}
+@media (prefers-reduced-motion: reduce){.press,.press:active:not(:disabled){transform:none;transition:none}.anim-up,.anim-scale{animation-name:fadeIn!important}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideUp{from{transform:translateY(10px);opacity:0}to{transform:none;opacity:1}}
+@keyframes scaleIn{from{transform:scale(.95);opacity:0}to{transform:none;opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.anim-fade{animation:fadeIn .3s ease-out}.anim-up{animation:slideUp .3s ease-out}.anim-scale{animation:scaleIn .3s ease-out}
+.spin{animation:spin 1s linear infinite}
+
+/* ================= Components (mirroring components/ui) ================= */
+.card{background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);border-radius:var(--np-radius-md);color:var(--np-on-surface)}
+.tile{background:var(--np-surface-container-low);border-radius:var(--np-radius-md)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:var(--np-radius-pill);white-space:nowrap;min-height:44px;padding:0 20px;font:600 16px/22px var(--np-font-display)}
+.btn.sm{min-height:40px;padding:0 16px}.btn.lg{min-height:52px;padding:0 24px}.btn.full{width:100%}
+.btn.primary{background:var(--np-primary);color:var(--np-on-primary)}
+.btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--np-primary) 90%,transparent)}
+.btn.tonal{background:var(--np-surface-container);color:var(--np-on-surface)}
+.btn.tonal:hover:not(:disabled){background:var(--np-surface-container-high)}
+.btn.danger{background:var(--np-error-container);color:var(--np-on-error-container)}
+.btn.ghost{background:transparent;color:var(--np-primary)}
+.btn.ghost:hover{background:var(--np-surface-container)}
+.btn:disabled{cursor:not-allowed}
+/* design system 2.5 disabled rules */
+.btn.primary:disabled{background:color-mix(in srgb,var(--np-on-surface) 12%,transparent);color:color-mix(in srgb,var(--np-on-surface) 38%,transparent)}
+.btn.tonal:disabled,.btn.danger:disabled{background:color-mix(in srgb,var(--np-surface-container) 50%,transparent);color:color-mix(in srgb,var(--np-on-surface) 38%,transparent)}
+
+.circle-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);color:var(--np-on-surface);flex-shrink:0}
+.circle-btn.selected{background:var(--np-surface-container-high)}
+.circle-btn .dot{position:absolute;top:12%;inset-inline-end:12%}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--np-notification-dot);box-shadow:0 0 0 1.5px var(--np-surface-container-lowest)}
+
+.chip{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 16px;border-radius:var(--np-radius-pill);font:500 14px/20px var(--np-font-display);white-space:nowrap;background:var(--np-surface-container);color:var(--np-on-surface)}
+.chip.sel{background:var(--np-primary);color:var(--np-on-primary)}
+
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:var(--np-radius-xs);padding:2px 8px;font:600 12px/16px var(--np-font-body);white-space:nowrap}
+.badge.success{background:var(--np-success-container);color:var(--np-on-success-container)}
+.badge.error{background:var(--np-error-status-container);color:var(--np-on-error-status-container)}
+.badge.pending{background:var(--np-pending-container);color:var(--np-on-pending-container)}
+.badge.info{background:var(--np-info-container);color:var(--np-on-info-container)}
+.badge.neutral{background:var(--np-surface-container);color:var(--np-on-surface-variant)}
+.count{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 6px;border-radius:var(--np-radius-pill);background:var(--np-brand);color:var(--np-on-brand-accent);font:600 14px/20px var(--np-font-display)}
+
+.icon-badge{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;flex-shrink:0;color:var(--np-on-surface);background:color-mix(in srgb,var(--np-on-surface) 10%,transparent)}
+.icon-badge.in{color:var(--np-secondary);background:var(--np-secondary-container)}
+.icon-badge.sm{width:40px;height:40px}
+
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;font:600 14px/20px var(--np-font-display);flex-shrink:0}
+.av-lime{background:var(--np-avatar-lime-bg);color:var(--np-avatar-lime-fg)}.av-sand{background:var(--np-avatar-sand-bg);color:var(--np-avatar-sand-fg)}
+.av-slate{background:var(--np-avatar-slate-bg);color:var(--np-avatar-slate-fg)}.av-ink{background:var(--np-avatar-ink-bg);color:var(--np-avatar-ink-fg)}
+
+.field{width:100%;min-height:48px;border-radius:var(--np-radius-md);border:2px solid transparent;background:var(--np-surface-container);padding:12px 16px;padding-inline-start:40px;font:400 16px/24px var(--np-font-body);color:var(--np-on-surface)}
+.field:focus{outline:none;border-color:var(--np-on-surface)}
+.field-wrap{position:relative}.field-wrap .ms{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--np-on-surface-variant)}
+.label{display:block;margin-bottom:8px}
+
+/* EmptyState (components/EmptyState.tsx) */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:64px 16px;text-align:center}
+.empty .sq{width:80px;height:80px;background:var(--np-surface-container);border-radius:var(--np-radius-lg);display:flex;align-items:center;justify-content:center;margin-bottom:24px;color:var(--np-on-surface)}
+.empty h3{margin-bottom:12px}.empty p{max-width:28rem;margin-bottom:24px}
+
+/* ComingSoon helper (Phase 4) */
+.cs-row{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cs-hint{display:flex;align-items:center;gap:4px;margin-top:6px;color:var(--np-on-surface-variant);font:400 12px/18px var(--np-font-body)}
+
+/* Dialog (ui/Dialog.tsx) */
+.scrim{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb,var(--np-scrim) 32%,transparent)}
+@media (min-width:640px){.scrim{align-items:center;padding:16px}}
+.dialog{position:relative;width:100%;max-height:90vh;display:flex;flex-direction:column;background:var(--np-surface-container-lowest);color:var(--np-on-surface);border-radius:var(--np-radius-lg) var(--np-radius-lg) 0 0}
+@media (min-width:640px){.dialog{max-width:24rem;border-radius:var(--np-radius-xl)}}
+.dialog .handle{display:flex;justify-content:center;padding-top:4px}.dialog .handle span{width:36px;height:5px;border-radius:9999px;background:var(--np-outline)}
+@media (min-width:640px){.dialog .handle{display:none}}
+.dialog .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:16px 16px 8px}
+.dialog .bd{padding:8px 16px 16px;overflow-y:auto}
+.dialog .ft{display:flex;gap:8px;padding:0 16px 16px}
+@media (min-width:640px){.dialog .hd{padding:24px 24px 8px}.dialog .bd{padding:8px 24px 24px}.dialog .ft{padding:0 24px 24px}}
+.dialog .ft .btn{flex:1}
+
+/* Toast (contexts/ToastContext.tsx) */
+.toasts{position:fixed;top:16px;inset-inline:16px;z-index:100;display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none}
+.toast{pointer-events:auto;width:100%;max-width:28rem;display:flex;align-items:center;gap:12px;min-height:48px;padding:12px 8px 12px 16px;padding-inline-start:16px;padding-inline-end:8px;border:1px solid var(--np-outline-variant);border-radius:var(--np-radius-md);font:500 14px/20px var(--np-font-display)}
+.toast.success{background:var(--np-success-container);color:var(--np-on-success-container)}
+.toast.error{background:var(--np-error-status-container);color:var(--np-on-error-status-container)}
+.toast.info{background:var(--np-info-container);color:var(--np-on-info-container)}
+.toast.warning{background:var(--np-pending-container);color:var(--np-on-pending-container)}
+
+/* ================= App shell ================= */
+.app{display:flex;min-height:100vh}
+.rail{width:260px;flex-shrink:0;background:var(--np-surface-container-lowest);border-inline-end:1px solid var(--np-outline-variant);z-index:50}
+.rail-inner{display:flex;flex-direction:column;height:100%}
+.rail nav{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:4px}
+.nav-item{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-radius:var(--np-radius-pill);font:500 14px/20px var(--np-font-display);color:var(--np-on-surface-variant)}
+.nav-item:hover{background:var(--np-surface-container)}
+.nav-item.active{background:var(--np-primary-container);color:var(--np-on-primary-container)}
+.logo{width:40px;height:40px;background:var(--np-brand);border-radius:var(--np-radius-sm);display:flex;align-items:center;justify-content:center;color:var(--np-on-brand-accent);font:600 16px/22px var(--np-font-display)}
+.plan-tile{padding:12px 16px;background:var(--np-surface-container-low);border-radius:var(--np-radius-md);display:flex;align-items:center;justify-content:space-between}
+
+/* BEFORE (current code): aside is `h-full lg:static` -> content height, scrolls away with the page */
+.mode-before .rail{align-self:flex-start;position:static}
+.mode-before .rail-head{padding:20px;border-bottom:1px solid var(--np-outline-variant)}
+/* AFTER (A01): lg:sticky lg:top-0 lg:h-dvh lg:self-start */
+.mode-after .rail{position:sticky;top:0;height:100vh;height:100dvh;align-self:flex-start}
+.mode-after .rail-logo{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;border-bottom:1px solid var(--np-outline-variant)}
+.mode-after .rail-store{padding:12px 20px;border-bottom:1px solid var(--np-outline-variant)}
+
+.col{flex:1;display:flex;flex-direction:column;min-width:0}
+.header{position:sticky;top:0;z-index:30;background:var(--np-background)}
+.header-row{display:flex;align-items:center;justify-content:space-between;padding:10px var(--np-space-screen-x)}
+/* A02: 64px total (63px row + 1px border that is transparent until the page scrolls), so the hairline
+   never shifts the layout and lines up with the rail's 64px logo row. */
+.mode-after .header{height:64px;border-bottom:1px solid transparent}
+.mode-after .header-row{height:100%;padding-top:0;padding-bottom:0}
+.mode-after .header.scrolled{border-bottom-color:var(--np-outline-variant)}
+.hstart,.hend{display:flex;align-items:center;gap:8px;min-width:0}
+.back-text{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:var(--np-radius-pill);color:var(--np-on-surface);font:500 14px/20px var(--np-font-display)}
+.back-text:hover{background:var(--np-surface-container)}
+.user-btn{display:flex;align-items:center;gap:12px;padding:6px;padding-inline-end:12px;border-radius:var(--np-radius-pill)}
+.user-btn:hover{background:var(--np-surface-container)}
+
+/* Breadcrumbs (B02) */
+.crumbs{display:flex;align-items:center;gap:4px;min-width:0}
+.crumbs ol{display:flex;align-items:center;gap:4px;list-style:none;margin:0;padding:0;min-width:0}
+.crumbs li{display:flex;align-items:center;gap:4px;min-width:0}
+.crumbs a{font:500 14px/20px var(--np-font-body);color:var(--np-on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 2px;border-radius:var(--np-radius-xs)}
+.crumbs a:hover{color:var(--np-on-surface)}
+.crumbs [aria-current]{font:500 14px/20px var(--np-font-display);color:var(--np-on-surface);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumbs .sep{color:var(--np-on-surface-variant)}
+.crumb-mobile{display:none;font:500 14px/20px var(--np-font-display);color:var(--np-on-surface)}
+
+/* fixed BackButton (current code, components/BackButton.tsx) */
+.fixed-back{position:fixed;top:16px;inset-inline-end:16px;z-index:50;display:flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border-radius:var(--np-radius-pill);background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);color:var(--np-on-surface);font:500 14px/20px var(--np-font-display)}
+
+main{flex:1;padding:var(--np-space-screen-y) var(--np-space-screen-x)}
+
+/* SectionTabs (B03/B04): segmented track kept from today's markup, items become 48px pills.
+   Selected = raised surface on the tonal track (design system 2.2 layering), so it reads as
+   navigation and is not confused with the filter chips (primary fill) that sit right below it. */
+.seg{display:flex;gap:4px;background:var(--np-surface-container);padding:4px;border-radius:var(--np-radius-md);overflow-x:auto}
+.seg a{padding:8px 16px;border-radius:var(--np-radius-sm);white-space:nowrap;font-size:14px;line-height:20px;font-weight:500;color:var(--np-on-surface-variant)}
+.seg a.on{background:var(--np-surface-container-lowest);color:var(--np-primary)}
+.seg.after{border-radius:var(--np-radius-pill);scrollbar-width:none}
+.seg.after a{display:inline-flex;align-items:center;min-height:48px;padding:0 16px;border-radius:var(--np-radius-pill);border:1px solid transparent;font:500 14px/20px var(--np-font-display)}
+.seg.after a:hover{color:var(--np-on-surface)}
+.seg.after a.on{background:var(--np-surface-container-lowest);color:var(--np-on-surface);border-color:var(--np-outline-variant)}
+
+table{width:100%;border-collapse:collapse}
+th{padding:16px 24px;text-align:start;font-size:12px;line-height:16px;font-weight:500;color:var(--np-on-surface-variant)}
+td{padding:16px 24px;border-top:1px solid var(--np-outline-variant)}
+tbody tr:hover{background:var(--np-surface-container-low)}
+
+.grid{display:grid;gap:12px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:768px){.md-g4{grid-template-columns:repeat(4,minmax(0,1fr))}.md-g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.settings-grid{display:grid;grid-template-columns:1fr;gap:24px}
+@media (min-width:1024px){.settings-grid{grid-template-columns:1fr 3fr}}
+.row{display:flex;align-items:center}.between{justify-content:space-between}.wrap{flex-wrap:wrap}
+.gap4{gap:4px}.gap8{gap:8px}.gap12{gap:12px}.gap16{gap:16px}.gap24{gap:24px}
+.mb4{margin-bottom:4px}.mb8{margin-bottom:8px}.mb16{margin-bottom:16px}.mb20{margin-bottom:20px}.mb24{margin-bottom:24px}.mt4{margin-top:4px}.mt16{margin-top:16px}
+.p16{padding:16px}.p24{padding:24px}
+.page-wrap{background:var(--np-surface-container-low)}  /* kept as-is (A03 rejected) */
+.page-card{margin:16px 16px 0;padding:16px}
+@media (min-width:768px){.page-card{margin:24px 24px 0;padding:24px}}
+.page-body{padding:24px}
+.stack>*+*{margin-top:16px}
+.ink-circle{width:56px;height:56px;background:var(--np-ink-surface);color:var(--np-on-ink-surface);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.divider{border-top:1px solid var(--np-outline-variant)}
+.sec-title{margin:0 0 12px}
+.callout{display:flex;align-items:center;gap:8px;padding:12px 16px;border-radius:var(--np-radius-md)}
+
+/* Floating nav bar (mobile) */
+.fnav{position:fixed;inset-inline:0;bottom:0;z-index:40;padding:0 16px calc(12px + env(safe-area-inset-bottom));pointer-events:none;display:none}
+.fnav-in{pointer-events:auto;margin:0 auto;max-width:var(--np-content-max);height:58px;display:flex;align-items:center;gap:4px;padding:5px;border-radius:var(--np-radius-pill);background:color-mix(in srgb,var(--np-surface-container-lowest) 95%,transparent);border:1px solid var(--np-outline-variant)}
+.fnav a,.fnav button{flex:1;min-width:64px;height:48px;display:flex;align-items:center;justify-content:center;border-radius:var(--np-radius-pill);color:var(--np-on-surface-variant)}
+.fnav .on{background:var(--np-surface-container-high);color:var(--np-on-surface)}
+.drawer-scrim{display:none}
+
+@media (max-width:1023.98px){
+  .rail,.mode-after .rail,.mode-before .rail{position:fixed;inset-block:0;inset-inline-start:0;height:100vh;height:100dvh;transition:transform var(--np-dur-screen) ease-in-out;transform:translateX(100%)}
+  [dir="rtl"] .rail{transform:translateX(100%)}
+  .rail.open{transform:none!important}
+  .drawer-scrim.open{display:block;position:fixed;inset:0;z-index:45;background:color-mix(in srgb,var(--np-scrim) 32%,transparent)}
+  .fnav{display:block}
+  main{padding-bottom:calc(58px + 2rem + env(safe-area-inset-bottom))}
+  .mode-after main{padding-bottom:calc(var(--np-nav-bar) + var(--np-space-item) * 2 + env(safe-area-inset-bottom))}
+  .lg-only{display:none!important}
+}
+@media (min-width:1024px){.mob-only{display:none!important}}
+@media (max-width:767.98px){.crumbs ol{display:none}.crumb-mobile{display:inline}.md-up{display:none!important}}
+@media (max-width:639.98px){.sm-up{display:none!important}}
+
+/* ================= Preview chrome (not part of the app) ================= */
+.pv{position:fixed;z-index:90;bottom:16px;inset-inline-end:16px;display:flex;flex-direction:column;gap:8px;align-items:stretch;max-width:calc(100vw - 32px)}
+@media (max-width:1023.98px){.pv{bottom:90px}}
+.pv-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px;border-radius:var(--np-radius-lg);background:color-mix(in srgb,var(--np-surface-container-lowest) 95%,transparent);border:1px solid var(--np-outline-variant)}
+.pv-bar .lbl{padding:0 8px;font:500 11px/16px var(--np-font-body);color:var(--np-on-surface-variant)}
+.pv-seg{display:flex;gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none;background:var(--np-surface-container);border-radius:var(--np-radius-pill);padding:3px}
+.pv-seg button{min-height:34px;padding:0 12px;border-radius:var(--np-radius-pill);font:500 13px/18px var(--np-font-display);color:var(--np-on-surface-variant);white-space:nowrap}
+.pv-seg button.on{background:var(--np-primary);color:var(--np-on-primary)}
+.pv-notes{max-height:50vh;overflow:auto;padding:16px;border-radius:var(--np-radius-md);background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);width:min(420px,calc(100vw - 32px))}
+.pv-notes ul{margin:8px 0 0;padding-inline-start:18px}
+.pv-notes li{margin-bottom:6px}
+.pv-tag{display:inline-block;padding:2px 8px;border-radius:var(--np-radius-xs);font:600 11px/16px var(--np-font-body);background:var(--np-info-container);color:var(--np-on-info-container)}
+.pv-tag.before{background:var(--np-pending-container);color:var(--np-on-pending-container)}
+.pv-frame{border:1px dashed var(--np-outline);border-radius:var(--np-radius-md);padding:16px}
+.pv-cap{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.pv-ba{display:grid;grid-template-columns:1fr;gap:12px}
+@media (min-width:900px){.pv-ba{grid-template-columns:1fr 1fr}}
+/* ================= Deferred Proposals Showcase (preview only) ================= */
+.cur-h{font-family:var(--np-font-body)}           /* today: font-sans = Readex Pro, bold 700 */
+.hero-ink{background:var(--np-ink-surface);color:var(--np-on-ink-surface);border-radius:var(--np-radius-md);padding:24px}
+.hero-ink .sub{color:color-mix(in srgb,var(--np-on-ink-surface) 70%,transparent)}
+.ph{display:flex;flex-direction:column;gap:12px;margin-bottom:var(--np-space-section)}
+@media (min-width:768px){.ph{flex-direction:row;align-items:center;justify-content:space-between}}
+.g-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (min-width:1024px){.g-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}}
+.stat{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px;min-width:0}
+.stat .ic{width:56px;height:56px;border-radius:var(--np-radius-md);display:flex;align-items:center;justify-content:center;flex-shrink:0;background:var(--np-surface-container);color:var(--np-on-surface)}
+.stat .lbl{color:var(--np-on-surface-variant)}
+.card.ink{background:var(--np-ink-surface);color:var(--np-on-ink-surface);border-color:transparent}
+.card.ink .ic{background:color-mix(in srgb,var(--np-on-ink-surface) 10%,transparent);color:var(--np-on-ink-surface)}
+.card.ink .lbl{color:var(--np-on-ink-surface-variant)}
+.up{color:var(--np-secondary)} .card.ink .up{color:var(--np-brand)}
+.dash-grid{display:grid;grid-template-columns:1fr;gap:16px}
+@media (min-width:1024px){.dash-grid{grid-template-columns:2fr 1fr;gap:24px}}
+.qa-cur{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px;border-radius:var(--np-radius-md);background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);transition:transform .2s}
+.qa-cur:hover{transform:translateY(-2px)}
+.qa-cur .c{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+/* DS 9.4 icon tile: compact tonal card, 24px icon, title-small, 16/8 padding */
+.qa-tile{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 8px;border-radius:var(--np-radius-md);background:var(--np-surface-container-low);color:var(--np-on-surface)}
+.qa-tile:hover{background:var(--np-surface-container)}
+.list-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--np-outline-variant)}
+.list-row:first-child{border-top:0}
+.spark{width:100%;height:180px;display:block}
+
+/* Settings */
+.subnav-ds{display:flex;flex-direction:column;gap:4px}
+.subnav-ds button{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-radius:var(--np-radius-pill);font:500 14px/20px var(--np-font-display);color:var(--np-on-surface-variant);text-align:start;width:100%}
+.subnav-ds button:hover{background:var(--np-surface-container)}
+.subnav-ds button.on{background:var(--np-primary-container);color:var(--np-on-primary-container)}
+.settings-grid>*{min-width:0}
+.chiprow{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.avatar.hero{width:72px;height:72px;font:600 26px/32px var(--np-font-display)}
+.field-wrap .ms.trail{inset-inline-start:auto;inset-inline-end:12px}
+.field.has-trail{padding-inline-end:40px}
+/* DS 9.12 disabled: bg surface-container @50%, text on-surface @38% */
+.field.locked{background:color-mix(in srgb,var(--np-surface-container) 50%,transparent);color:color-mix(in srgb,var(--np-on-surface) 38%,transparent);cursor:not-allowed}
+.field.plain{padding-inline-start:16px}
+.field.err{border-color:var(--np-error)}
+.ferr{display:flex;align-items:center;gap:4px;margin-top:6px;color:var(--np-error);font:400 12px/18px var(--np-font-body)}
+.tog-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:var(--np-surface-container-low);border-radius:var(--np-radius-md)}
+.sw{position:relative;display:inline-block;width:48px;height:24px;border-radius:var(--np-radius-pill);background:var(--np-surface-container-highest);transition:background var(--np-dur-press);flex-shrink:0}
+.sw.on{background:var(--np-primary)}
+.sw::after{content:'';position:absolute;top:2px;inset-inline-start:2px;width:20px;height:20px;border-radius:50%;background:var(--np-surface-container-lowest);transition:transform var(--np-dur-press)}
+[dir="rtl"] .sw.on::after{transform:translateX(-24px)}
+[dir="ltr"] .sw.on::after{transform:translateX(24px)}
+/* DS 9.5 grouped list */
+.sec-small{font:500 14px/20px var(--np-font-body);color:var(--np-on-surface-variant);padding-inline-start:4px;margin-bottom:8px}
+.glist{background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);border-radius:var(--np-radius-md);overflow:hidden}
+.glist .r{position:relative;display:flex;align-items:center;gap:16px;width:100%;min-height:56px;padding:10px 16px;text-align:start}
+.glist .r:hover{background:var(--np-surface-container-low)}
+.glist .r:not(:last-child)::after{content:'';position:absolute;bottom:0;inset-inline-end:0;inset-inline-start:64px;border-bottom:1px solid var(--np-outline-variant)}
+.glist .sq{width:32px;height:32px;border-radius:var(--np-radius-xs);background:var(--np-surface-container);color:var(--np-on-surface);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.glist .t{flex:1;min-width:0}
+.glist .t>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Developers / Payroll */
+.utabs{display:flex;border-bottom:1px solid var(--np-outline-variant);overflow-x:auto}
+.utabs button{display:flex;align-items:center;gap:8px;padding:16px 24px;white-space:nowrap;color:var(--np-on-surface-variant);font-weight:500;border-bottom:2px solid transparent}
+.utabs button.on{color:var(--np-primary);border-bottom-color:var(--np-primary);background:var(--np-surface-container)}
+.key-cur{border:2px solid color-mix(in srgb,var(--np-success) 30%,transparent);background:var(--np-success-container);border-radius:var(--np-radius-md);padding:24px}
+.key-cur.off{border-color:var(--np-outline-variant);background:var(--np-surface-container-low)}
+.pill-cur{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:var(--np-radius-xs);font-size:12px;line-height:16px;font-weight:500}
+.pill-cur.ok{background:var(--np-success-container);color:var(--np-success)}
+.pill-cur.off{background:var(--np-surface-container-high);color:var(--np-on-surface)}
+.pill-cur.pend{background:var(--np-pending-container);color:var(--np-pending)}
+.pill-cur.err{background:var(--np-error-container);color:var(--np-error)}
+.secret{flex:1;min-width:0;background:var(--np-surface-container);border-radius:var(--np-radius-md);padding:12px 16px;font:400 14px/20px var(--np-font-mono);word-break:break-all}
+.code-cur{display:block;background:var(--np-ink-surface);color:var(--np-on-ink-surface);padding:16px;border-radius:var(--np-radius-md);font:400 14px/22px var(--np-font-mono);white-space:pre-wrap}
+.code-ds{display:block;margin:0;background:var(--np-surface-container-low);color:var(--np-on-surface);padding:16px;border-radius:var(--np-radius-md);font:400 14px/22px var(--np-font-mono);overflow-x:auto;white-space:pre;text-align:left}
+.th-cur{font-size:12px;line-height:16px;font-weight:500;text-transform:uppercase;color:var(--np-on-surface-variant)}
+.dt th{font:500 12px/16px var(--np-font-body);color:var(--np-on-surface-variant);padding:12px 16px;background:var(--np-surface-container-low)}
+.dt td{padding:12px 16px;min-height:56px}
+.menu{position:absolute;top:calc(100% + 4px);inset-inline-end:0;z-index:20;min-width:180px;padding:4px;background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);border-radius:var(--np-radius-md)}
+.menu button{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 12px;border-radius:var(--np-radius-sm);text-align:start}
+.menu button:hover{background:var(--np-surface-container)}
+.btn.outline{background:transparent;color:var(--np-on-surface);border:1px solid var(--np-outline-variant)}
+.subswitch{display:flex;gap:4px;background:var(--np-surface-container);padding:4px;border-radius:var(--np-radius-pill);width:max-content;max-width:100%;overflow-x:auto;margin-bottom:16px}
+.subswitch button{min-height:40px;padding:0 16px;border-radius:var(--np-radius-pill);font:500 14px/20px var(--np-font-display);color:var(--np-on-surface-variant);white-space:nowrap}
+.subswitch button.on{background:var(--np-surface-container-lowest);color:var(--np-on-surface);border:1px solid var(--np-outline-variant)}
+
+/* Auth */
+.auth{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:32px 16px 140px;background:var(--np-background)}
+.logo-lg{width:56px;height:56px;border-radius:var(--np-radius-sm);background:var(--np-brand);color:var(--np-on-brand-accent);display:flex;align-items:center;justify-content:center;font:600 20px/28px var(--np-font-display);margin:0 auto 16px}
+.pin-cur{display:flex;gap:12px;justify-content:center}
+.pin-cur input{width:56px;min-height:48px;text-align:center;border-radius:var(--np-radius-md);border:2px solid transparent;background:var(--np-surface-container);font:400 16px/24px var(--np-font-body);color:var(--np-on-surface)}
+.pin-cur input:focus{outline:none;border-color:var(--np-on-surface)}
+/* DS 9.18 dot progress: 16px circles, 12px gap, primary / outline / error, colour animates */
+.dots{display:flex;gap:12px;justify-content:center;padding:16px 0;cursor:text;border-radius:var(--np-radius-md)}
+.dots span{width:16px;height:16px;border-radius:50%;background:var(--np-outline);transition:background-color var(--np-dur-press) ease}
+.dots span.f{background:var(--np-primary)}
+.dots.err span{background:var(--np-error)}
+.sr:focus-visible{outline:none}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.dots-wrap:focus-within .dots{outline:2px solid var(--np-on-surface);outline-offset:2px}
+.steps-cur{display:flex;align-items:center;justify-content:center;margin-bottom:32px}
+.steps-cur .n{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:500;background:var(--np-surface-container);color:var(--np-on-surface-variant)}
+.steps-cur .n.on{background:var(--np-primary);color:var(--np-on-primary)}
+.steps-cur .bar{width:64px;height:4px;margin:0 8px;background:var(--np-surface-container)}
+.steps-cur .bar.on{background:var(--np-primary)}
+.steps-ds{display:flex;gap:8px;list-style:none;margin:0 0 24px;padding:0}
+.steps-ds li{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.steps-ds .b{height:4px;border-radius:var(--np-radius-pill);background:var(--np-surface-container)}
+.steps-ds li.on .b,.steps-ds li.done .b{background:var(--np-primary)}
+.steps-ds .l{font:500 12px/16px var(--np-font-body);color:var(--np-on-surface-variant);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.steps-ds li[aria-current] .l{color:var(--np-on-surface)}
+.eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--np-on-surface-variant)}
+.eye:hover{background:var(--np-surface-container-high)}
+
+/* Library */
+.cmp{display:grid;grid-template-columns:1fr;gap:12px}
+@media (min-width:900px){.cmp{grid-template-columns:1fr 1fr}}
+.cmp-col{border:1px dashed var(--np-outline);border-radius:var(--np-radius-md);padding:16px;min-width:0}
+.banner-cur{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:var(--np-radius-md);background:var(--np-error-container);color:var(--np-error)}
+@media (min-width:768px){.banner-cur{flex-direction:row;align-items:center;justify-content:space-between}}
+/* Banner (DS 2.3 status family) */
+.banner{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px;border-radius:var(--np-radius-md);font:400 14px/20px var(--np-font-body)}
+.banner.error{background:var(--np-error-status-container);color:var(--np-on-error-status-container)}
+.banner.pending{background:var(--np-pending-container);color:var(--np-on-pending-container)}
+.banner.info{background:var(--np-info-container);color:var(--np-on-info-container)}
+.banner .btn.ghost{margin-inline-start:auto;color:inherit;min-height:40px;padding:0 12px}
+.sk{background:var(--np-surface-container);border-radius:var(--np-radius-sm);animation:pulse 1.5s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.5}}
+@media (prefers-reduced-motion: reduce){.sk{animation:none}}
+.lift-cur{border:2px solid color-mix(in srgb,var(--np-success) 20%,transparent);border-radius:var(--np-radius-md);padding:16px;background:var(--np-surface-container-lowest);transition:transform .2s}
+.lift-cur:hover{transform:translateY(-2px)}
+.lift-ds{border:1px solid var(--np-outline-variant);border-radius:var(--np-radius-md);padding:16px;background:var(--np-surface-container-lowest);width:100%;text-align:start}
+.lift-ds:hover{background:var(--np-surface-container)}
+.role{font:500 11px/16px var(--np-font-mono);color:var(--np-on-surface-variant)}
+.dialog.lg{max-width:32rem}
+.pv-id{display:inline-block;margin-inline-end:6px;padding:2px 8px;border-radius:var(--np-radius-xs);font:600 11px/16px var(--np-font-mono);background:var(--np-info-container);color:var(--np-on-info-container)}
+.pv-ids{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pv-notes{width:min(460px,calc(100vw - 32px))}
+.pv-notes li{margin-bottom:10px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<div id="dialog-root"></div>
+<div class="toasts" id="toasts"></div>
+
+<script>
+/* ---------------- State ---------------- */
+const S = {
+  theme: 'light',
+  mode: 'current',       // 'current' = app today (after Phases 1-4) | 'deferred' = deferred proposals
+  screen: 'dashboard',   // dashboard | settings | devpay | auth | library
+  settingsTab: 'profile',
+  devView: 'developers', // developers | payroll
+  devTab: 'keys',
+  authView: 'pin',       // pin | register
+  drawer: false,
+  notes: false,
+  exportMenu: false,
+  pin: '', pinErr: false, showPw: false,
+  notif: { email: true, sms: false, payments: true, invoices: true },
+  anim: true,            // fade only when the screen/mode/theme changes, not on every interaction
+};
+
+/* Icon paths: same @material-symbols/svg-400/outlined files the app bundles, inlined (offline). [filled, outlined] */
+const ICONS = /*__ICONS__*/{"apartment":["M120-120v-555h165v-165h390v330h165v390H533v-165H427v165H120Zm60-60h105v-105H180v105Zm0-165h105v-105H180v105Zm0-165h105v-105H180v105Zm165 165h105v-105H345v105Zm0-165h105v-105H345v105Zm0-165h105v-105H345v105Zm165 330h105v-105H510v105Zm0-165h105v-105H510v105Zm0-165h105v-105H510v105Zm165 495h105v-105H675v105Zm0-165h105v-105H675v105Z","M120-120v-555h165v-165h390v330h165v390H533v-165H427v165H120Zm60-60h105v-105H180v105Zm0-165h105v-105H180v105Zm0-165h105v-105H180v105Zm165 165h105v-105H345v105Zm0-165h105v-105H345v105Zm0-165h105v-105H345v105Zm165 330h105v-105H510v105Zm0-165h105v-105H510v105Zm0-165h105v-105H510v105Zm165 495h105v-105H675v105Zm0-165h105v-105H675v105Z"],"arrow_back":["m274-450 248 248-42 42-320-320 320-320 42 42-248 248h526v60H274Z","m274-450 248 248-42 42-320-320 320-320 42 42-248 248h526v60H274Z"],"arrow_downward":["M450-800v526L202-522l-42 42 320 320 320-320-42-42-248 248v-526h-60Z","M450-800v526L202-522l-42 42 320 320 320-320-42-42-248 248v-526h-60Z"],"arrow_forward":["M686-450H160v-60h526L438-758l42-42 320 320-320 320-42-42 248-248Z","M686-450H160v-60h526L438-758l42-42 320 320-320 320-42-42 248-248Z"],"backspace":["m448-326 112-112 112 112 43-43-113-111 111-111-43-43-110 112-112-112-43 43 113 111-113 111 43 43Zm-98 166q-14 0-27-6.5T302-184L80-480l221-296q8-11 21-17.5t27-6.5h472q25 0 42.5 17.5T881-740v520q0 25-17.5 42.5T821-160H350Z","m448-326 112-112 112 112 43-43-113-111 111-111-43-43-110 112-112-112-43 43 113 111-113 111 43 43Zm-98 166q-14.25 0-27-6.38-12.75-6.37-21-17.62L80-480l221-296q8.25-11.25 21-17.63 12.75-6.37 27-6.37h472q24.75 0 42.38 17.62Q881-764.75 881-740v520q0 24.75-17.62 42.37Q845.75-160 821-160H350ZM155-480l195 260h471v-520H350L155-480Zm431 0Z"],"bar_chart":["M660-160v-280h140v280H660Zm-250 0v-640h140v640H410Zm-250 0v-440h140v440H160Z","M660-160v-280h140v280H660Zm-250 0v-640h140v640H410Zm-250 0v-440h140v440H160Z"],"block":["M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM699-220q11-9 21.5-18.86Q731-248.73 740-260L260-740q-11.27 9-21.14 19.5Q229-710 220-699l479 479Z","M324-111.5Q251-143 197-197t-85.5-127Q80-397 80-480t31.5-156Q143-709 197-763t127-85.5Q397-880 480-880t156 31.5Q709-817 763-763t85.5 127Q880-563 880-480t-31.5 156Q817-251 763-197t-127 85.5Q563-80 480-80t-156-31.5ZM480-140q61.01 0 117.51-20.5Q654-181 699-220L220-699q-38 46-59 102.17T140-480q0 142.37 98.81 241.19Q337.63-140 480-140Zm259-121q37-45 59-101.49 22-56.5 22-117.51 0-142.38-98.81-241.19T480-820q-60.66 0-116.83 21T261-739l478 478ZM480-480Z"],"calendar_today":["M180-80q-24 0-42-18t-18-42v-620q0-24 18-42t42-18h65v-60h65v60h340v-60h65v60h65q24 0 42 18t18 42v620q0 24-18 42t-42 18H180Zm0-60h600v-430H180v430Z","M180-80q-24 0-42-18t-18-42v-620q0-24 18-42t42-18h65v-60h65v60h340v-60h65v60h65q24 0 42 18t18 42v620q0 24-18 42t-42 18H180Zm0-60h600v-430H180v430Zm0-490h600v-130H180v130Zm0 0v-130 130Z"],"call":["M795-120q-116 0-236.5-56T335-335Q232-438 176-558.5T120-795q0-19 13-32t32-13h140q14 0 24 10t14 25l27 126q2 14-.5 25.5T359-634L259-533q26 44 55 82t64 72q37 38 78 69.5t86 55.5l95-98q10-11 23-15t26-2l119 26q15 4 25 16t10 27v135q0 19-13 32t-32 13Z","M795-120q-116 0-236.5-56T335-335Q232-438 176-558.5T120-795q0-19.29 12.86-32.14Q145.71-840 165-840h140q14 0 24 10t14 25l26.93 125.64Q372-665 369.5-653.5t-10.73 19.73L259-533q26 44 55 82t64 72q37 38 78 69.5t86 55.5l95-98q10-11 23.15-15 13.15-4 25.85-2l119 26q15 4 25 16.04 10 12.05 10 26.96v135q0 19.29-12.86 32.14Q814.29-120 795-120ZM229-588l81-82-23-110H180q2 42 13.5 88.5T229-588Zm369 363q41 19 89 31t93 14v-107l-103-21-79 83ZM229-588Zm369 363Z"],"cancel":["m330-288 150-150 150 150 42-42-150-150 150-150-42-42-150 150-150-150-42 42 150 150-150 150 42 42ZM480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Z","m330-288 150-150 150 150 42-42-150-150 150-150-42-42-150 150-150-150-42 42 150 150-150 150 42 42ZM480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Zm0-60q142 0 241-99.5T820-480q0-142-99-241t-241-99q-141 0-240.5 99T140-480q0 141 99.5 240.5T480-140Zm0-340Z"],"check":["M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z","M378-246 154-470l43-43 181 181 384-384 43 43-427 427Z"],"check_circle":["m421-298 283-283-46-45-237 237-120-120-45 45 165 166Zm59 218q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Z","m421-298 283-283-46-45-237 237-120-120-45 45 165 166Zm59 218q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 31.5-156t86-127Q252-817 325-848.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 82-31.5 155T763-197.5q-54 54.5-127 86T480-80Zm0-60q142 0 241-99.5T820-480q0-142-99-241t-241-99q-141 0-240.5 99T140-480q0 141 99.5 240.5T480-140Zm0-340Z"],"close":["m249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z","m249-207-42-42 231-231-231-231 42-42 231 231 231-231 42 42-231 231 231 231-42 42-231-231-231 231Z"],"code":["M320-242 80-482l242-242 43 43-199 199 197 197-43 43Zm318 2-43-43 199-199-197-197 43-43 240 240-242 242Z","M320-242 80-482l242-242 43 43-199 199 197 197-43 43Zm318 2-43-43 199-199-197-197 43-43 240 240-242 242Z"],"content_copy":["M300-200q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h440q24 0 42 18t18 42v560q0 24-18 42t-42 18H300ZM180-80q-24 0-42-18t-18-42v-620h60v620h500v60H180Z","M300-200q-24 0-42-18t-18-42v-560q0-24 18-42t42-18h440q24 0 42 18t18 42v560q0 24-18 42t-42 18H300Zm0-60h440v-560H300v560ZM180-80q-24 0-42-18t-18-42v-620h60v620h500v60H180Zm120-180v-560 560Z"],"credit_card":["M140-160q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm0-342h680v-129H140v129Z","M880-740v520q0 24-18 42t-42 18H140q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42ZM140-631h680v-109H140v109Zm0 129v282h680v-282H140Zm0 282v-520 520Z"],"dark_mode":["M480-120q-150 0-255-105T120-480q0-150 105-255t255-105q8 0 17 .5t23 1.5q-36 32-56 79t-20 99q0 90 63 153t153 63q52 0 99-18.5t79-51.5q1 12 1.5 19.5t.5 14.5q0 150-105 255T480-120Z","M480-120q-150 0-255-105T120-480q0-150 105-255t255-105q8 0 17 .5t23 1.5q-36 32-56 79t-20 99q0 90 63 153t153 63q52 0 99-18.5t79-51.5q1 12 1.5 19.5t.5 14.5q0 150-105 255T480-120Zm0-60q109 0 190-67.5T771-406q-25 11-53.67 16.5Q688.67-384 660-384q-114.69 0-195.34-80.66Q384-545.31 384-660q0-24 5-51.5t18-62.5q-98 27-162.5 109.5T180-480q0 125 87.5 212.5T480-180Zm-4-297Z"],"dashboard":["M510-570v-270h330v270H510ZM120-450v-390h330v390H120Zm390 330v-390h330v390H510Zm-390 0v-270h330v270H120Z","M510-570v-270h330v270H510ZM120-450v-390h330v390H120Zm390 330v-390h330v390H510Zm-390 0v-270h330v270H120Zm60-390h210v-270H180v270Zm390 330h210v-270H570v270Zm0-450h210v-150H570v150ZM180-180h210v-150H180v150Zm210-330Zm180-120Zm0 180ZM390-330Z"],"data_object":["M570-160v-60h120q21 0 35.5-14.38Q740-248.75 740-270v-100q0-37 22.5-66t57.5-40v-8q-35-10-57.5-39.5T740-590v-100q0-21.25-14.37-35.63Q711.25-740 690-740H570v-60h120q46 0 78 32.08 32 32.09 32 77.92v100q0 21.25 14.38 35.62Q828.75-540 850-540h30v120h-30q-21.25 0-35.62 14.37Q800-391.25 800-370v100q0 45.83-32.08 77.92Q735.83-160 690-160H570Zm-300 0q-46 0-78-32.08-32-32.09-32-77.92v-100q0-21.25-14.37-35.63Q131.25-420 110-420H80v-120h30q21.25 0 35.63-14.38Q160-568.75 160-590v-100q0-45.83 32.08-77.92Q224.17-800 270-800h120v60H270q-21 0-35.5 14.37Q220-711.25 220-690v100q0 37-22.5 66.5T140-484v8q35 11 57.5 40t22.5 66v100q0 21.25 14.38 35.62Q248.75-220 270-220h120v60H270Z","M570-160v-60h120q21 0 35.5-14.38Q740-248.75 740-270v-100q0-37 22.5-66t57.5-40v-8q-35-10-57.5-39.5T740-590v-100q0-21.25-14.37-35.63Q711.25-740 690-740H570v-60h120q46 0 78 32.08 32 32.09 32 77.92v100q0 21.25 14.38 35.62Q828.75-540 850-540h30v120h-30q-21.25 0-35.62 14.37Q800-391.25 800-370v100q0 45.83-32.08 77.92Q735.83-160 690-160H570Zm-300 0q-46 0-78-32.08-32-32.09-32-77.92v-100q0-21.25-14.37-35.63Q131.25-420 110-420H80v-120h30q21.25 0 35.63-14.38Q160-568.75 160-590v-100q0-45.83 32.08-77.92Q224.17-800 270-800h120v60H270q-21 0-35.5 14.37Q220-711.25 220-690v100q0 37-22.5 66.5T140-484v8q35 11 57.5 40t22.5 66v100q0 21.25 14.38 35.62Q248.75-220 270-220h120v60H270Z"],"delete":["M261-120q-24 0-42-18t-18-42v-570h-41v-60h188v-30h264v30h188v60h-41v570q0 24-18 42t-42 18H261Zm106-146h60v-399h-60v399Zm166 0h60v-399h-60v399Z","M261-120q-24.75 0-42.37-17.63Q201-155.25 201-180v-570h-41v-60h188v-30h264v30h188v60h-41v570q0 24-18 42t-42 18H261Zm438-630H261v570h438v-570ZM367-266h60v-399h-60v399Zm166 0h60v-399h-60v399ZM261-750v570-570Z"],"description":["M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554h189L551-820v186Z","M319-250h322v-60H319v60Zm0-170h322v-60H319v60ZM220-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h361l219 219v521q0 24-18 42t-42 18H220Zm331-554v-186H220v680h520v-494H551ZM220-820v186-186 680-680Z"],"docs":["M499-880v146q0 47.08 32.96 80.04Q564.92-621 612-621h148v481q0 24-18 42t-42 18H260q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h239Zm60 0 201 199H612q-22.53 0-37.76-15.24Q559-711.47 559-734v-146ZM380-228h117q12.75 0 21.38-8.68 8.62-8.67 8.62-21.5 0-12.82-8.62-21.32-8.63-8.5-21.38-8.5H380q-12.75 0-21.37 8.68-8.63 8.67-8.63 21.5 0 12.82 8.63 21.32 8.62 8.5 21.37 8.5Zm0-140h200q12.75 0 21.38-8.68 8.62-8.67 8.62-21.5 0-12.82-8.62-21.32-8.63-8.5-21.38-8.5H380q-12.75 0-21.37 8.68-8.63 8.67-8.63 21.5 0 12.82 8.63 21.32 8.62 8.5 21.37 8.5Z","M260-80q-24 0-42-18t-18-42v-680q0-24 18-42t42-18h274q12.29 0 23.42 4.43Q568.55-871.13 577-863l165 164q8 8 13 19.28 5 11.28 5 23.72v516q0 24-18 42t-42 18H260Zm190-740H260v680h440v-433H563q-47.08 0-80.04-32.96Q450-638.92 450-686v-134Zm60 0v134q0 22.53 15.24 37.76Q540.47-633 563-633h137v-23L534-820h-24ZM380-228q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h117q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H380Zm0-140q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h200q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H380Z"],"download":["M480-313 287-506l43-43 120 120v-371h60v371l120-120 43 43-193 193ZM220-160q-24 0-42-18t-18-42v-143h60v143h520v-143h60v143q0 24-18 42t-42 18H220Z","M480-313 287-506l43-43 120 120v-371h60v371l120-120 43 43-193 193ZM220-160q-24 0-42-18t-18-42v-143h60v143h520v-143h60v143q0 24-18 42t-42 18H220Z"],"error":["M503.5-289.48q9.5-9.48 9.5-23.5t-9.48-23.52q-9.48-9.5-23.5-9.5t-23.52 9.48q-9.5 9.48-9.5 23.5t9.48 23.52q9.48 9.5 23.5 9.5t23.52-9.48ZM453-433h60v-253h-60v253Zm27.27 353q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Z","M503.5-289.48q9.5-9.48 9.5-23.5t-9.48-23.52q-9.48-9.5-23.5-9.5t-23.52 9.48q-9.5 9.48-9.5 23.5t9.48 23.52q9.48 9.5 23.5 9.5t23.52-9.48ZM453-433h60v-253h-60v253Zm27.27 353q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z"],"group":["M38-160v-94q0-35 18-63.5t50-42.5q73-32 131.5-46T358-420q62 0 120 14t131 46q32 14 50.5 42.5T678-254v94H38Zm700 0v-94q0-63-32-103.5T622-423q69 8 130 23.5t99 35.5q33 19 52 47t19 63v94H738ZM250-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42Zm426 0q-42 42-108 42-11 0-24.5-1.5T519-488q24-25 36.5-61.5T568-631q0-45-12.5-79.5T519-774q11-3 24.5-5t24.5-2q66 0 108 42t42 108q0 66-42 108Z","M38-160v-94q0-35 18-63.5t50-42.5q73-32 131.5-46T358-420q62 0 120 14t131 46q32 14 50.5 42.5T678-254v94H38Zm700 0v-94q0-63-32-103.5T622-423q69 8 130 23.5t99 35.5q33 19 52 47t19 63v94H738ZM250-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42Zm426 0q-42 42-108 42-11 0-24.5-1.5T519-488q24-25 36.5-61.5T568-631q0-45-12.5-79.5T519-774q11-3 24.5-5t24.5-2q66 0 108 42t42 108q0 66-42 108ZM98-220h520v-34q0-16-9.5-31T585-306q-72-32-121-43t-106-11q-57 0-106.5 11T130-306q-14 6-23 21t-9 31v34Zm324.5-346.5Q448-592 448-631t-25.5-64.5Q397-721 358-721t-64.5 25.5Q268-670 268-631t25.5 64.5Q319-541 358-541t64.5-25.5ZM358-220Zm0-411Z"],"history":["M477-120q-149 0-253-105.5T120-481h60q0 125 86 213t211 88q127 0 215-89t88-216q0-124-89-209.5T477-780q-68 0-127.5 31T246-667h105v60H142v-208h60v106q52-61 123.5-96T477-840q75 0 141 28t115.5 76.5Q783-687 811.5-622T840-482q0 75-28.5 141t-78 115Q684-177 618-148.5T477-120Zm128-197L451-469v-214h60v189l137 134-43 43Z","M477-120q-149 0-253-105.5T120-481h60q0 125 86 213t211 88q127 0 215-89t88-216q0-124-89-209.5T477-780q-68 0-127.5 31T246-667h105v60H142v-208h60v106q52-61 123.5-96T477-840q75 0 141 28t115.5 76.5Q783-687 811.5-622T840-482q0 75-28.5 141t-78 115Q684-177 618-148.5T477-120Zm128-197L451-469v-214h60v189l137 134-43 43Z"],"home":["M160-120v-480l320-240 320 240v480H560v-280H400v280H160Z","M220-180h150v-250h220v250h150v-390L480-765 220-570v390Zm-60 60v-480l320-240 320 240v480H530v-250H430v250H160Zm320-353Z"],"info":["M453-280h60v-240h-60v240Zm50.5-323.2q9.5-9.2 9.5-22.8 0-14.45-9.48-24.22-9.48-9.78-23.5-9.78t-23.52 9.78Q447-640.45 447-626q0 13.6 9.48 22.8 9.48 9.2 23.5 9.2t23.52-9.2ZM480.27-80q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Z","M453-280h60v-240h-60v240Zm50.5-323.2q9.5-9.2 9.5-22.8 0-14.45-9.48-24.22-9.48-9.78-23.5-9.78t-23.52 9.78Q447-640.45 447-626q0 13.6 9.48 22.8 9.48 9.2 23.5 9.2t23.52-9.2ZM480.27-80q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z"],"input":["M140-160q-24 0-42-18t-18-42v-169h60v169h680v-520H140v171H80v-171q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm319-143-43-43 103-103H80v-60h439L416-612l43-43 176 176-176 176Z","M140-160q-24 0-42-18t-18-42v-169h60v169h680v-520H140v171H80v-171q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm319-143-43-43 103-103H80v-60h439L416-612l43-43 176 176-176 176Z"],"key":["M371.5-388.5Q409-426 409-480t-37.5-91.5Q334-609 280-609t-91.5 37.5Q151-534 151-480t37.5 91.5Q226-351 280-351t91.5-37.5ZM280-240q-100 0-170-70T40-480q0-100 70-170t170-70q85 0 142.5 46.5T503-555h344l73 73-127 146-103-84-84 84-71-71h-32q-19 75-80.5 121T280-240Z","M232-432q-20-20-20-48t20-48q20-20 48-20t48 20q20 20 20 48t-20 48q-20 20-48 20t-48-20Zm48 192q-100 0-170-70T40-480q0-100 70-170t170-70q72 0 126 34t85 103h356l113 113-167 153-88-64-88 64-75-60h-51q-25 60-78.5 98.5T280-240Zm0-60q58 0 107-38.5t63-98.5h114l54 45 88-63 82 62 85-79-51-51H450q-12-56-60-96.5T280-660q-75 0-127.5 52.5T100-480q0 75 52.5 127.5T280-300Z"],"keyboard_arrow_down":["M480-344 240-584l43-43 197 197 197-197 43 43-240 240Z","M480-344 240-584l43-43 197 197 197-197 43 43-240 240Z"],"keyboard_arrow_right":["M530-481 332-679l43-43 241 241-241 241-43-43 198-198Z","M530-481 332-679l43-43 241 241-241 241-43-43 198-198Z"],"light":["M373.5-163.5Q330-207 330-270H180q-24 0-42-18t-18-42q0-152 93.5-258T450-705v-135h60v135q143 11 236.5 117T840-330q0 24-18 42t-42 18H630q0 63-43.5 106.5T480-120q-63 0-106.5-43.5ZM180-330h600q0-132-87.5-223.5T480-645q-125 0-212.5 91.5T180-330Z","M373.5-163.5Q330-207 330-270H180q-24 0-42-18t-18-42q0-152 93.5-258T450-705v-135h60v135q143 11 236.5 117T840-330q0 24-18 42t-42 18H630q0 63-43.5 106.5T480-120q-63 0-106.5-43.5ZM180-330h600q0-132-87.5-223.5T480-645q-125 0-212.5 91.5T180-330Zm364 124q26-26 26-64H390q0 38 26 64t64 26q38 0 64-26Zm-64-64Z"],"light_mode":["M338.5-338.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM200-450H40v-60h160v60Zm720 0H760v-60h160v60ZM450-760v-160h60v160h-60Zm0 720v-160h60v160h-60ZM262-658l-100-97 43-44 96 100-39 41Zm494 496-98-100 41-41 99 98-42 43Zm-99-537 98-99 44 42-99 98-43-41ZM162-205l99-98 42 42-98 99-43-43Z","M579-381q41-41 41-99t-41-99q-41-41-99-41t-99 41q-41 41-41 99t41 99q41 41 99 41t99-41Zm-240.5 42.5Q280-397 280-480t58.5-141.5Q397-680 480-680t141.5 58.5Q680-563 680-480t-58.5 141.5Q563-280 480-280t-141.5-58.5ZM200-450H40v-60h160v60Zm720 0H760v-60h160v60ZM450-760v-160h60v160h-60Zm0 720v-160h60v160h-60ZM262-658l-100-97 43-44 96 100-39 41Zm494 496-98-100 41-41 99 98-42 43Zm-99-537 98-99 44 42-99 98-43-41ZM162-205l99-98 42 42-98 99-43-43Zm318-275Z"],"lock":["M220-80q-24.75 0-42.37-17.63Q160-115.25 160-140v-434q0-24.75 17.63-42.38Q195.25-634 220-634h70v-96q0-78.85 55.61-134.42Q401.21-920 480.11-920q78.89 0 134.39 55.58Q670-808.85 670-730v96h70q24.75 0 42.38 17.62Q800-598.75 800-574v434q0 24.75-17.62 42.37Q764.75-80 740-80H220Zm314.5-222.03Q557-324.06 557-355q0-30-22.67-54.5t-54.5-24.5q-31.83 0-54.33 24.5t-22.5 55q0 30.5 22.67 52.5t54.5 22q31.83 0 54.33-22.03ZM350-634h260v-96q0-54.17-37.88-92.08-37.88-37.92-92-37.92T388-822.08q-38 37.91-38 92.08v96Z","M220-80q-24.75 0-42.37-17.63Q160-115.25 160-140v-434q0-24.75 17.63-42.38Q195.25-634 220-634h70v-96q0-78.85 55.61-134.42Q401.21-920 480.11-920q78.89 0 134.39 55.58Q670-808.85 670-730v96h70q24.75 0 42.38 17.62Q800-598.75 800-574v434q0 24.75-17.62 42.37Q764.75-80 740-80H220Zm0-60h520v-434H220v434Zm314.5-162.03Q557-324.06 557-355q0-30-22.67-54.5t-54.5-24.5q-31.83 0-54.33 24.5t-22.5 55q0 30.5 22.67 52.5t54.5 22q31.83 0 54.33-22.03ZM350-634h260v-96q0-54.17-37.88-92.08-37.88-37.92-92-37.92T388-822.08q-38 37.91-38 92.08v96ZM220-140v-434 434Z"],"mail":["M140-160q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm340-302 340-223v-55L480-522 140-740v55l340 223Z","M140-160q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm340-302L140-685v465h680v-465L480-462Zm0-60 336-218H145l335 218ZM140-685v-55 520-465Z"],"menu":["M120-240v-60h720v60H120Zm0-210v-60h720v60H120Zm0-210v-60h720v60H120Z","M120-240v-60h720v60H120Zm0-210v-60h720v60H120Zm0-210v-60h720v60H120Z"],"menu_book":["M560-574v-48q33-14 67.5-21t72.5-7q26 0 51 4t49 10v44q-24-9-48.5-13.5T700-610q-38 0-73 9.5T560-574Zm0 220v-49q33-13.5 67.5-20.25T700-430q26 0 51 4t49 10v44q-24-9-48.5-13.5T700-390q-38 0-73 9t-67 27Zm0-110v-48q33-14 67.5-21t72.5-7q26 0 51 4t49 10v44q-24-9-48.5-13.5T700-500q-38 0-73 9.5T560-464Zm-48 214q50-25 98-37.5T712-300q38 0 78.5 6t69.5 16v-429q-34-17-71.82-25-37.82-8-76.18-8-54 0-104.5 16.5T512-677v427Zm-30 90q-51-38-111-58.5T248-239q-36.54 0-71.77 9T106-208q-23.1 11-44.55-3Q40-225 40-251v-463q0-15 7-27.5T68-761q42-20 87.5-29.5T248-800q63 0 122.5 17T482-731q51-35 109.5-52T712-800q47.18 0 92.09 9.5Q849-781 891-761q14 7 21.5 19.5T920-714v463q0 27.89-22.5 42.45Q875-194 853-208q-34-14-69.23-22.5Q748.54-239 712-239q-63 0-121 21t-109 58Z","M560-574v-48q33-14 67.5-21t72.5-7q26 0 51 4t49 10v44q-24-9-48.5-13.5T700-610q-38 0-73 9.5T560-574Zm0 220v-49q33-13.5 67.5-20.25T700-430q26 0 51 4t49 10v44q-24-9-48.5-13.5T700-390q-38 0-73 9t-67 27Zm0-110v-48q33-14 67.5-21t72.5-7q26 0 51 4t49 10v44q-24-9-48.5-13.5T700-500q-38 0-73 9.5T560-464ZM248-300q53.57 0 104.28 12.5Q403-275 452-250v-427q-45-30-97.62-46.5Q301.76-740 248-740q-38 0-74.5 9.5T100-707v434q31-14 70.5-20.5T248-300Zm264 50q50-25 98-37.5T712-300q38 0 78.5 6t69.5 16v-429q-34-17-71.82-25-37.82-8-76.18-8-54 0-104.5 16.5T512-677v427Zm-30 90q-51-38-111-58.5T248-239q-36.54 0-71.77 9T106-208q-23.1 11-44.55-3Q40-225 40-251v-463q0-15 7-27.5T68-761q42-20 87.39-29.5 45.4-9.5 92.61-9.5 63 0 122.5 17T482-731q51-35 109.5-52T712-800q46.87 0 91.93 9.5Q849-781 891-761q14 7 21.5 19.5T920-714v463q0 27.89-22.5 42.45Q875-194 853-208q-34-14-69.23-22.5Q748.54-239 712-239q-63 0-121 21t-109 58ZM276-489Z"],"more_horiz":["M207.86-432Q188-432 174-446.14t-14-34Q160-500 174.14-514t34-14Q228-528 242-513.86t14 34Q256-460 241.86-446t-34 14Zm272 0Q460-432 446-446.14t-14-34Q432-500 446.14-514t34-14Q500-528 514-513.86t14 34Q528-460 513.86-446t-34 14Zm272 0Q732-432 718-446.14t-14-34Q704-500 718.14-514t34-14Q772-528 786-513.86t14 34Q800-460 785.86-446t-34 14Z","M207.86-432Q188-432 174-446.14t-14-34Q160-500 174.14-514t34-14Q228-528 242-513.86t14 34Q256-460 241.86-446t-34 14Zm272 0Q460-432 446-446.14t-14-34Q432-500 446.14-514t34-14Q500-528 514-513.86t14 34Q528-460 513.86-446t-34 14Zm272 0Q732-432 718-446.14t-14-34Q704-500 718.14-514t34-14Q772-528 786-513.86t14 34Q800-460 785.86-446t-34 14Z"],"notes":["M120-240v-60h480v60H120Zm0-210v-60h720v60H120Zm0-210v-60h720v60H120Z","M120-240v-60h480v60H120Zm0-210v-60h720v60H120Zm0-210v-60h720v60H120Z"],"notifications":["M160-200v-60h80v-304q0-84 49.5-150.5T420-798v-22q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v22q81 17 130.5 83.5T720-564v304h80v60H160ZM480-80q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80Z","M160-200v-60h80v-304q0-84 49.5-150.5T420-798v-22q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v22q81 17 130.5 83.5T720-564v304h80v60H160Zm320-302Zm0 422q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM300-260h360v-304q0-75-52.5-127.5T480-744q-75 0-127.5 52.5T300-564v304Z"],"notifications_active":["M160-200v-60h80v-304q0-84 49.5-150.5T420-798v-22q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v22q81 17 130.5 83.5T720-564v304h80v60H160ZM480-80q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM120-566q0-90 40-165t107-125l36 48q-56 42-89.5 104.5T180-566h-60Zm660 0q0-75-33.5-137.5T657-808l36-48q67 50 107 125t40 165h-60Z","M120-566q0-90 40-165t107-125l36 48q-56 42-89.5 104.5T180-566h-60Zm660 0q0-75-33.5-137.5T657-808l36-48q67 50 107 125t40 165h-60ZM160-200v-60h80v-304q0-84 49.5-150.5T420-798v-22q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v22q81 17 130.5 83.5T720-564v304h80v60H160Zm320-302Zm0 422q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM300-260h360v-304q0-75-52.5-127.5T480-744q-75 0-127.5 52.5T300-564v304Z"],"open_in_new":["M180-120q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h279v60H180v600h600v-279h60v279q0 24-18 42t-42 18H180Zm202-219-42-43 398-398H519v-60h321v321h-60v-218L382-339Z","M180-120q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h279v60H180v600h600v-279h60v279q0 24-18 42t-42 18H180Zm202-219-42-43 398-398H519v-60h321v321h-60v-218L382-339Z"],"password":["M80-200v-61h800v61H80Zm38-254-40-22 40-68H40v-45h78l-40-68 40-22 38 67 38-67 40 22-40 68h78v45h-78l40 68-40 22-38-67-38 67Zm324 0-40-24 40-68h-78v-45h78l-40-68 40-22 38 67 38-67 40 22-40 68h78v45h-78l40 68-40 24-38-67-38 67Zm324 0-40-24 40-68h-78v-45h78l-40-68 40-22 38 67 38-67 40 22-40 68h78v45h-78l40 68-40 24-38-67-38 67Z","M80-200v-61h800v61H80Zm38-254-40-22 40-68H40v-45h78l-40-68 40-22 38 67 38-67 40 22-40 68h78v45h-78l40 68-40 22-38-67-38 67Zm324 0-40-24 40-68h-78v-45h78l-40-68 40-22 38 67 38-67 40 22-40 68h78v45h-78l40 68-40 24-38-67-38 67Zm324 0-40-24 40-68h-78v-45h78l-40-68 40-22 38 67 38-67 40 22-40 68h78v45h-78l40 68-40 24-38-67-38 67Z"],"payments":["M100-160q-24.75 0-42.37-17.63Q40-195.25 40-220v-460h60v460h700v60H100Zm120-120q-24.75 0-42.37-17.63Q160-315.25 160-340v-400q0-24.75 17.63-42.38Q195.25-800 220-800h640q24.75 0 42.38 17.62Q920-764.75 920-740v400q0 24.75-17.62 42.37Q884.75-280 860-280H220Zm100-60q0-42-29-71t-71-29v100h100Zm440 0h100v-100q-42 0-71 29t-29 71Zm-220-80q50 0 85-35t35-85q0-50-35-85t-85-35q-50 0-85 35t-35 85q0 50 35 85t85 35ZM220-640q42 0 71-29t29-71H220v100Zm640 0v-100H760q0 42 29 71t71 29Z","M540-420q-50 0-85-35t-35-85q0-50 35-85t85-35q50 0 85 35t35 85q0 50-35 85t-85 35ZM220-280q-24.75 0-42.37-17.63Q160-315.25 160-340v-400q0-24.75 17.63-42.38Q195.25-800 220-800h640q24.75 0 42.38 17.62Q920-764.75 920-740v400q0 24.75-17.62 42.37Q884.75-280 860-280H220Zm100-60h440q0-42 29-71t71-29v-200q-42 0-71-29t-29-71H320q0 42-29 71t-71 29v200q42 0 71 29t29 71Zm480 180H100q-24.75 0-42.37-17.63Q40-195.25 40-220v-460h60v460h700v60ZM220-340v-400 400Z"],"pending":["M301.5-444.62q14.5-14.62 14.5-35.5 0-20.88-14.62-35.38-14.62-14.5-35.5-14.5-20.88 0-35.38 14.62-14.5 14.62-14.5 35.5 0 20.88 14.62 35.38 14.62 14.5 35.5 14.5 20.88 0 35.38-14.62Zm214 0q14.5-14.62 14.5-35.5 0-20.88-14.62-35.38-14.62-14.5-35.5-14.5-20.88 0-35.38 14.62-14.5 14.62-14.5 35.5 0 20.88 14.62 35.38 14.62 14.5 35.5 14.5 20.88 0 35.38-14.62Zm213 0q14.5-14.62 14.5-35.5 0-20.88-14.62-35.38-14.62-14.5-35.5-14.5-20.88 0-35.38 14.62-14.5 14.62-14.5 35.5 0 20.88 14.62 35.38 14.62 14.5 35.5 14.5 20.88 0 35.38-14.62ZM480.27-80q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Z","M301.5-444.62q14.5-14.62 14.5-35.5 0-20.88-14.62-35.38-14.62-14.5-35.5-14.5-20.88 0-35.38 14.62-14.5 14.62-14.5 35.5 0 20.88 14.62 35.38 14.62 14.5 35.5 14.5 20.88 0 35.38-14.62Zm214 0q14.5-14.62 14.5-35.5 0-20.88-14.62-35.38-14.62-14.5-35.5-14.5-20.88 0-35.38 14.62-14.5 14.62-14.5 35.5 0 20.88 14.62 35.38 14.62 14.5 35.5 14.5 20.88 0 35.38-14.62Zm213 0q14.5-14.62 14.5-35.5 0-20.88-14.62-35.38-14.62-14.5-35.5-14.5-20.88 0-35.38 14.62-14.5 14.62-14.5 35.5 0 20.88 14.62 35.38 14.62 14.5 35.5 14.5 20.88 0 35.38-14.62ZM480.27-80q-82.74 0-155.5-31.5Q252-143 197.5-197.5t-86-127.34Q80-397.68 80-480.5t31.5-155.66Q143-709 197.5-763t127.34-85.5Q397.68-880 480.5-880t155.66 31.5Q709-817 763-763t85.5 127Q880-563 880-480.27q0 82.74-31.5 155.5Q817-252 763-197.68q-54 54.31-127 86Q563-80 480.27-80Zm.23-60Q622-140 721-239.5t99-241Q820-622 721.19-721T480-820q-141 0-240.5 98.81T140-480q0 141 99.5 240.5t241 99.5Zm-.5-340Z"],"person":["M372-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM160-160v-94q0-38 19-65t49-41q67-30 128.5-45T480-420q62 0 123 15.5T731-360q31 14 50 41t19 65v94H160Z","M372-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM160-160v-94q0-38 19-65t49-41q67-30 128.5-45T480-420q62 0 123 15.5T731-360q31 14 50 41t19 65v94H160Zm60-60h520v-34q0-16-9.5-30.5T707-306q-64-31-117-42.5T480-360q-57 0-111 11.5T252-306q-14 7-23 21.5t-9 30.5v34Zm324.5-346.5Q570-592 570-631t-25.5-64.5Q519-721 480-721t-64.5 25.5Q390-670 390-631t25.5 64.5Q441-541 480-541t64.5-25.5ZM480-631Zm0 411Z"],"person_add":["M730-400v-130H600v-60h130v-130h60v130h130v60H790v130h-60ZM252-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM40-160v-94q0-35 17.5-63.5T108-360q75-33 133.5-46.5T360-420q60 0 118 13.5T611-360q33 15 51 43t18 63v94H40Z","M730-400v-130H600v-60h130v-130h60v130h130v60H790v130h-60ZM252-523q-42-42-42-108t42-108q42-42 108-42t108 42q42 42 42 108t-42 108q-42 42-108 42t-108-42ZM40-160v-94q0-35 17.5-63.5T108-360q75-33 133.5-46.5T360-420q60 0 118 13.5T611-360q33 15 51 43t18 63v94H40Zm60-60h520v-34q0-16-9-30.5T587-306q-71-33-120-43.5T360-360q-58 0-107.5 10.5T132-306q-15 7-23.5 21.5T100-254v34Zm324.5-346.5Q450-592 450-631t-25.5-64.5Q399-721 360-721t-64.5 25.5Q270-670 270-631t25.5 64.5Q321-541 360-541t64.5-25.5ZM360-631Zm0 411Z"],"photo_camera":["M480-267q72 0 121-49t49-121q0-73-49-121.5T480-607q-73 0-121.5 48.5T310-437q0 72 48.5 121T480-267Zm0-60q-48 0-79-31.5T370-437q0-48 31-79t79-31q47 0 78.5 31t31.5 79q0 47-31.5 78.5T480-327ZM140-120q-24 0-42-18t-18-42v-513q0-23 18-41.5t42-18.5h147l73-87h240l73 87h147q23 0 41.5 18.5T880-693v513q0 24-18.5 42T820-120H140Z","M479.5-267q72.5 0 121.5-49t49-121.5q0-72.5-49-121T479.5-607q-72.5 0-121 48.5t-48.5 121q0 72.5 48.5 121.5t121 49Zm0-60q-47.5 0-78.5-31.5t-31-79q0-47.5 31-78.5t78.5-31q47.5 0 79 31t31.5 78.5q0 47.5-31.5 79t-79 31.5ZM140-120q-24 0-42-18t-18-42v-513q0-23 18-41.5t42-18.5h147l73-87h240l73 87h147q23 0 41.5 18.5T880-693v513q0 24-18.5 42T820-120H140Zm0-60h680v-513H645l-73-87H388l-73 87H140v513Zm340-257Z"],"pin":["M140-160q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm107-194h42v-252h-32l-73 49 21 33 42-28v198Zm133 0h163v-38H434v-2q14-12 30.5-26.5T494-448q21-20 33-38.5t12-44.5q0-32-22-53.5T460-606q-30 0-50.5 14T379-555l38 18q5-11 17-19t26-8q18 0 28 10t10 24q0 20-10 33.5T461-468q-23 21-40.5 37T380-393v39Zm314 0q36 0 59.5-17.5T777-426q0-25-13-41t-34-18v-1q19-6 28.5-19.5T768-541q0-30-21.5-47.5T693-606q-22 0-42 12t-33 35l34 18q8-11 18.5-17.5T693-565q15 0 24.5 8.5T727-533q0 17-11.5 23t-30.5 6h-14v39h15q19 0 34.5 10t15.5 29q0 18-11.5 27.5T694-389q-15 0-29-10t-20-27l-35 13q8 27 28.5 43t55.5 16Z","M140-160q-24 0-42-18t-18-42v-520q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H140Zm107-194h42v-252h-32l-73 49 21 33 42-28v198Zm133 0h163v-38H434v-2q14-12 30.5-26.5T494-448q21-20 33-38.5t12-44.5q0-32-22-53.5T460-606q-30 0-50.5 14T379-555l38 18q5-11 17-19t26-8q18 0 28 10t10 24q0 20-10 33.5T461-468q-23 21-40.5 37T380-393v39Zm314 0q36 0 59.5-17.5T777-426q0-25-13-41t-34-18v-1q19-6 28.5-19.5T768-541q0-30-21.5-47.5T693-606q-22 0-42 12t-33 35l34 18q8-11 18.5-17.5T693-565q15 0 24.5 8.5T727-533q0 17-11.5 23t-30.5 6h-14v39h15q19 0 34.5 10t15.5 29q0 18-11.5 27.5T694-389q-15 0-29-10t-20-27l-35 13q8 27 28.5 43t55.5 16ZM140-220h680v-520H140v520Zm0 0v-520 520Z"],"progress_activity":["M323-111q-73-31-127-85t-85-127q-31-73-31-157t31-157q31-73 85-127t127-85q73-31 157-31 12 0 21 9t9 21q0 12-9 21t-21 9q-141 0-240.5 99.5T140-480q0 141 99.5 240.5T480-140q141 0 240.5-99.5T820-480q0-12 9-21t21-9q12 0 21 9t9 21q0 84-31 157t-85 127q-54 54-127 85T480-80q-84 0-157-31Z","M323-111q-73-31-127-85t-85-127q-31-73-31-157t31-157q31-73 85-127t127-85q73-31 157-31 12 0 21 9t9 21q0 12-9 21t-21 9q-141 0-240.5 99.5T140-480q0 141 99.5 240.5T480-140q141 0 240.5-99.5T820-480q0-12 9-21t21-9q12 0 21 9t9 21q0 84-31 157t-85 127q-54 54-127 85T480-80q-84 0-157-31Z"],"receipt":["M120-81v-798l60 60 60-60 60 60 60-60 60 60 60-60 60 60 60-60 60 60 60-60 60 60 60-60v798l-60-60-60 60-60-60-60 60-60-60-60 60-60-59.85L360-81l-60-59.85L240-81l-60-59.85L120-81Zm117-215h490v-60H237v60Zm0-154h490v-60H237v60Zm0-155h490v-60H237v60Z","M120-81v-798l60 60 60-60 60 60 60-60 60 60 60-60 60 60 60-60 60 60 60-60 60 60 60-60v798l-60-60-60 60-60-60-60 60-60-60-60 60-60-59.85L360-81l-60-59.85L240-81l-60-59.85L120-81Zm117-215h490v-60H237v60Zm0-154h490v-60H237v60Zm0-155h490v-60H237v60Zm-57 423h600v-596H180v596Zm0-596v596-596Z"],"refresh":["M480-160q-133 0-226.5-93.5T160-480q0-133 93.5-226.5T480-800q85 0 149 34.5T740-671v-129h60v254H546v-60h168q-38-60-97-97t-137-37q-109 0-184.5 75.5T220-480q0 109 75.5 184.5T480-220q83 0 152-47.5T728-393h62q-29 105-115 169t-195 64Z","M480-160q-133 0-226.5-93.5T160-480q0-133 93.5-226.5T480-800q85 0 149 34.5T740-671v-129h60v254H546v-60h168q-38-60-97-97t-137-37q-109 0-184.5 75.5T220-480q0 109 75.5 184.5T480-220q83 0 152-47.5T728-393h62q-29 105-115 169t-195 64Z"],"report":["M480-281q14 0 24.5-10.5T515-316q0-14-10.5-24.5T480-351q-14 0-24.5 10.5T445-316q0 14 10.5 24.5T480-281Zm-30-144h60v-263h-60v263ZM330-120 120-330v-300l210-210h300l210 210v300L630-120H330Z","M480-281q14 0 24.5-10.5T515-316q0-14-10.5-24.5T480-351q-14 0-24.5 10.5T445-316q0 14 10.5 24.5T480-281Zm-30-144h60v-263h-60v263ZM330-120 120-330v-300l210-210h300l210 210v300L630-120H330Zm25-60h250l175-175v-250L605-780H355L180-605v250l175 175Zm125-300Z"],"save":["M840-683v503q0 24-18 42t-42 18H180q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h503l157 157ZM553.5-275.5Q584-306 584-349t-30.5-73.5Q523-453 480-453t-73.5 30.5Q376-392 376-349t30.5 73.5Q437-245 480-245t73.5-30.5ZM233-584h358v-143H233v143Z","M840-683v503q0 24-18 42t-42 18H180q-24 0-42-18t-18-42v-600q0-24 18-42t42-18h503l157 157Zm-60 27L656-780H180v600h600v-476ZM553.5-275.26q30.5-30.27 30.5-73.5 0-43.24-30.26-73.74-30.27-30.5-73.5-30.5-43.24 0-73.74 30.26-30.5 30.27-30.5 73.5 0 43.24 30.26 73.74 30.27 30.5 73.5 30.5 43.24 0 73.74-30.26ZM233-584h358v-143H233v143Zm-53-72v476-600 124Z"],"schedule":["m627-287 45-45-159-160v-201h-60v225l174 181ZM480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-82 31.5-155t86-127.5Q252-817 325-848.5T480-880q82 0 155 31.5t127.5 86Q817-708 848.5-635T880-480q0 82-31.5 155t-86 127.5Q708-143 635-111.5T480-80Z","m627-287 45-45-159-160v-201h-60v225l174 181ZM480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-82 31.5-155t86-127.5Q252-817 325-848.5T480-880q82 0 155 31.5t127.5 86Q817-708 848.5-635T880-480q0 82-31.5 155t-86 127.5Q708-143 635-111.5T480-80Zm0-400Zm0 340q140 0 240-100t100-240q0-140-100-240T480-820q-140 0-240 100T140-480q0 140 100 240t240 100Z"],"security":["M480-80q-140-35-230-162.5T160-522v-238l320-120 320 120v238q0 152-90 279.5T480-80Zm0-62q106-35 175.5-128.5T737-480H480v-335l-260 97v196q0 12 .5 20.5T223-480h257v338Z","M480-80q-140-35-230-162.5T160-522v-238l320-120 320 120v238q0 152-90 279.5T480-80Zm0-62q106-35 175.5-128.5T737-480H480v-335l-260 97v196q0 12 .5 20.5T223-480h257v338Z"],"sell":["M863-404 557-97q-9 8.5-20.25 12.75T514.25-80Q503-80 492-84.5T472-97L98-472q-8-8-13-18.96-5-10.95-5-23.04v-306q0-24.75 17.63-42.38Q115.25-880 140-880h307q12.07 0 23.39 4.87Q481.7-870.25 490-862l373 373q9.39 9 13.7 20.25 4.3 11.25 4.3 22.5t-4.5 22.75Q872-412 863-404ZM245-664q21 0 36.5-15.5T297-716q0-21-15.5-36.5T245-768q-21 0-36.5 15.5T193-716q0 21 15.5 36.5T245-664Z","M863-404 557-97q-9 8.5-20.25 12.75T514.25-80Q503-80 492-84.5T472-97L98-472q-8-8-13-18.96-5-10.95-5-23.04v-306q0-24.75 17.63-42.38Q115.25-880 140-880h307q12.07 0 23.39 4.87Q481.7-870.25 490-862l373 373q9.39 9 13.7 20.25 4.3 11.25 4.3 22.5t-4.5 22.75Q872-412 863-404ZM516-138l306-307-375-375H140v304l376 378ZM245-664q21 0 36.5-15.5T297-716q0-21-15.5-36.5T245-768q-21 0-36.5 15.5T193-716q0 21 15.5 36.5T245-664Zm236 185Z"],"send":["M120-160v-245l302-75-302-77v-243l760 320-760 320Z","M120-160v-640l760 320-760 320Zm60-93 544-227-544-230v168l242 62-242 60v167Zm0 0v-457 457Z"],"settings":["m388-80-20-126q-19-7-40-19t-37-25l-118 54-93-164 108-79q-2-9-2.5-20.5T185-480q0-9 .5-20.5T188-521L80-600l93-164 118 54q16-13 37-25t40-18l20-127h184l20 126q19 7 40.5 18.5T669-710l118-54 93 164-108 77q2 10 2.5 21.5t.5 21.5q0 10-.5 21t-2.5 21l108 78-93 164-118-54q-16 13-36.5 25.5T592-206L572-80H388Zm92-270q54 0 92-38t38-92q0-54-38-92t-92-38q-54 0-92 38t-38 92q0 54 38 92t92 38Z","m388-80-20-126q-19-7-40-19t-37-25l-118 54-93-164 108-79q-2-9-2.5-20.5T185-480q0-9 .5-20.5T188-521L80-600l93-164 118 54q16-13 37-25t40-18l20-127h184l20 126q19 7 40.5 18.5T669-710l118-54 93 164-108 77q2 10 2.5 21.5t.5 21.5q0 10-.5 21t-2.5 21l108 78-93 164-118-54q-16 13-36.5 25.5T592-206L572-80H388Zm48-60h88l14-112q33-8 62.5-25t53.5-41l106 46 40-72-94-69q4-17 6.5-33.5T715-480q0-17-2-33.5t-7-33.5l94-69-40-72-106 46q-23-26-52-43.5T538-708l-14-112h-88l-14 112q-34 7-63.5 24T306-642l-106-46-40 72 94 69q-4 17-6.5 33.5T245-480q0 17 2.5 33.5T254-413l-94 69 40 72 106-46q24 24 53.5 41t62.5 25l14 112Zm44-210q54 0 92-38t38-92q0-54-38-92t-92-38q-54 0-92 38t-38 92q0 54 38 92t92 38Zm0-130Z"],"shield":["M480-81q-140-35-230-162.5T160-523v-238l320-120 320 120v238q0 152-90 279.5T480-81Z","M480-81q-140-35-230-162.5T160-523v-238l320-120 320 120v238q0 152-90 279.5T480-81Zm0-62q115-38 187.5-143.5T740-523v-196l-260-98-260 98v196q0 131 72.5 236.5T480-143Zm0-337Z"],"sms":["M80-80v-740q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H240L80-80Zm254.5-454.5Q346-546 346-563t-11.5-28.5Q323-603 306-603t-28.5 11.5Q266-580 266-563t11.5 28.5Q289-523 306-523t28.5-11.5Zm177 0Q523-546 523-563t-11.5-28.5Q500-603 483-603t-28.5 11.5Q443-580 443-563t11.5 28.5Q466-523 483-523t28.5-11.5Zm170 0Q693-546 693-563t-11.5-28.5Q670-603 653-603t-28.5 11.5Q613-580 613-563t11.5 28.5Q636-523 653-523t28.5-11.5Z","M334.5-534.5Q346-546 346-563t-11.5-28.5Q323-603 306-603t-28.5 11.5Q266-580 266-563t11.5 28.5Q289-523 306-523t28.5-11.5Zm177 0Q523-546 523-563t-11.5-28.5Q500-603 483-603t-28.5 11.5Q443-580 443-563t11.5 28.5Q466-523 483-523t28.5-11.5Zm170 0Q693-546 693-563t-11.5-28.5Q670-603 653-603t-28.5 11.5Q613-580 613-563t11.5 28.5Q636-523 653-523t28.5-11.5ZM80-80v-740q0-24 18-42t42-18h680q24 0 42 18t18 42v520q0 24-18 42t-42 18H240L80-80Zm134-220h606v-520H140v600l74-80Zm-74 0v-520 520Z"],"store":["M165-733v-60h632v60H165Zm5 567v-245h-49v-60l44-202h631l44 202v60h-49v245h-60v-245H552v245H170Zm60-60h262v-185H230v185Z","M160-740v-60h642v60H160Zm5 580v-258h-49v-60l44-202h641l44 202v60h-49v258h-60v-258H547v258H165Zm60-60h262v-198H225v198Zm-50-258h611-611Zm0 0h611l-31-142H206l-31 142Z"],"swap_horiz":["M273-160 80-353l193-193 42 42-121 121h316v60H194l121 121-42 42Zm414-254-42-42 121-121H450v-60h316L645-758l42-42 193 193-193 193Z","M273-160 80-353l193-193 42 42-121 121h316v60H194l121 121-42 42Zm414-254-42-42 121-121H450v-60h316L645-758l42-42 193 193-193 193Z"],"trending_up":["m123-240-43-43 292-291 167 167 241-241H653v-60h227v227h-59v-123L538-321 371-488 123-240Z","m123-240-43-43 292-291 167 167 241-241H653v-60h227v227h-59v-123L538-321 371-488 123-240Z"],"upload":["M450-313v-371L330-564l-43-43 193-193 193 193-43 43-120-120v371h-60ZM220-160q-24 0-42-18t-18-42v-143h60v143h520v-143h60v143q0 24-18 42t-42 18H220Z","M450-313v-371L330-564l-43-43 193-193 193 193-43 43-120-120v371h-60ZM220-160q-24 0-42-18t-18-42v-143h60v143h520v-143h60v143q0 24-18 42t-42 18H220Z"],"visibility":["M600.5-379.5Q650-429 650-500t-49.5-120.5Q551-670 480-670t-120.5 49.5Q310-571 310-500t49.5 120.5Q409-330 480-330t120.5-49.5Zm-200-41Q368-453 368-500t32.5-79.5Q433-612 480-612t79.5 32.5Q592-547 592-500t-32.5 79.5Q527-388 480-388t-79.5-32.5ZM216-283Q98-366 40-500q58-134 176-217t264-83q146 0 264 83t176 217q-58 134-176 217t-264 83q-146 0-264-83Z","M600.5-379.5Q650-429 650-500t-49.5-120.5Q551-670 480-670t-120.5 49.5Q310-571 310-500t49.5 120.5Q409-330 480-330t120.5-49.5Zm-200-41Q368-453 368-500t32.5-79.5Q433-612 480-612t79.5 32.5Q592-547 592-500t-32.5 79.5Q527-388 480-388t-79.5-32.5ZM216-283Q98-366 40-500q58-134 176-217t264-83q146 0 264 83t176 217q-58 134-176 217t-264 83q-146 0-264-83Zm264-217Zm222.5 174.5Q804-391 857-500q-53-109-154.5-174.5T480-740q-121 0-222.5 65.5T102-500q54 109 155.5 174.5T480-260q121 0 222.5-65.5Z"],"visibility_off":["M816-64 648-229q-35 14-79 21.5t-89 7.5q-146 0-265-81.5T40-500q20-52 55.5-101.5T182-696L56-822l42-43 757 757-39 44ZM480-330q14 0 30-2.5t27-7.5L320-557q-5 12-7.5 27t-2.5 30q0 72 50 121t120 49Zm278 40L629-419q10-16 15.5-37.5T650-500q0-71-49.5-120.5T480-670q-22 0-43 5t-38 16L289-760q35-16 89.5-28T485-800q143 0 261.5 81.5T920-500q-26 64-67 117t-95 93ZM585-463 443-605q29-11 60-4.5t54 28.5q23 23 32 51.5t-4 66.5Z","m629-419-44-44q26-71-27-118t-115-24l-44-44q17-11 38-16t43-5q71 0 120.5 49.5T650-500q0 22-5.5 43.5T629-419Zm129 129-40-40q49-36 85.5-80.5T857-500q-50-111-150-175.5T490-740q-42 0-86 8t-69 19l-46-47q35-16 89.5-28T485-800q143 0 261.5 81.5T920-500q-26 64-67 117t-95 93Zm58 226L648-229q-35 14-79 21.5t-89 7.5q-146 0-265-81.5T40-500q20-52 55.5-101.5T182-696L56-822l42-43 757 757-39 44ZM223-654q-37 27-71.5 71T102-500q51 111 153.5 175.5T488-260q33 0 65-4t48-12l-64-64q-11 5-27 7.5t-30 2.5q-70 0-120-49t-50-121q0-15 2.5-30t7.5-27l-97-97Zm305 142Zm-116 58Z"],"wallet":["M240-160q-66 0-113-47T80-320v-320q0-66 47-113t113-47h480q66 0 113 47t47 113v320q0 66-47 113t-113 47H240Zm0-470h480q29 0 54.5 9t45.5 26v-45q0-42-29-71t-71-29H240q-42 0-71 29t-29 71v45q20-17 45.5-26t54.5-9Zm-97 136 477 115q7 2 14.5.5T647-385l160-134q-13-23-36-37t-51-14H240q-35 0-62 21.5T143-494Z","M240-160q-66 0-113-47T80-320v-320q0-66 47-113t113-47h480q66 0 113 47t47 113v320q0 66-47 113t-113 47H240Zm0-470h480q29 0 54.5 9t45.5 26v-45q0-42-29-71t-71-29H240q-42 0-71 29t-29 71v45q20-17 45.5-26t54.5-9Zm-97 136 477 115q7 2 14.5.5T647-385l160-134q-13-23-36-37t-51-14H240q-35 0-62 21.5T143-494Z"],"warning":["m40-120 440-760 440 760H40Zm465.5-125.68q8.5-8.67 8.5-21.5 0-12.82-8.68-21.32-8.67-8.5-21.5-8.5-12.82 0-21.32 8.68-8.5 8.67-8.5 21.5 0 12.82 8.68 21.32 8.67 8.5 21.5 8.5 12.82 0 21.32-8.68ZM454-348h60v-224h-60v224Z","m40-120 440-760 440 760H40Zm104-60h672L480-760 144-180Zm361.5-65.68q8.5-8.67 8.5-21.5 0-12.82-8.68-21.32-8.67-8.5-21.5-8.5-12.82 0-21.32 8.68-8.5 8.67-8.5 21.5 0 12.82 8.68 21.32 8.67 8.5 21.5 8.5 12.82 0 21.32-8.68ZM454-348h60v-224h-60v224Zm26-122Z"],"webhook":["M270-120q-78 0-134-56T80-310q0-67 39-117t101-66v63q-35 14-57.5 46.5T140-310q0 54 38 92t92 38q54 0 92-38t38-92v-30h249q8-9 19-14.5t22-5.5q21 0 35.5 14.5T740-310q0 20-14.5 35T690-260q-11 0-22-5.5T649-280H458q-14 69-66.5 114.5T270-120Zm420 0q-48 0-88.5-22T535-200h86q15 10 32.5 15t36.5 5q54 0 92-38t38-92q0-54-38-92t-92-38q-19 0-35 4.5T624-422L495-640q-20-4-32.5-17.5T450-690q0-21 15-35.5t35-14.5q21 0 35.5 14.5T550-690q0 4-.5 7.5T547-672l103 176q11-2 21.5-3t18.5-1q79 0 134.5 55.5T880-310q0 78-55.5 134T690-120ZM270-260q-20 0-35-15t-15-35q0-18 12.5-31.5T264-360l111-187q-30-29-47.5-65.5T310-690q0-79 56-134.5T500-880q76 0 131 52.5T690-700h-60q-3-51-40.5-85.5T500-820q-54 0-92 38t-38 92q0 42 24.5 75.5T457-567L316-329q2 6 3 10.5t1 8.5q0 20-14.5 35T270-260Z","M270-120q-78 0-134-56T80-310q0-67 39-117t101-66v63q-35 14-57.5 46.5T140-310q0 54 38 92t92 38q54 0 92-38t38-92v-30h249q8-9 19-14.5t22-5.5q21 0 35.5 14.5T740-310q0 20-14.5 35T690-260q-11 0-22-5.5T649-280H458q-14 69-66.5 114.5T270-120Zm420 0q-48 0-88.5-22T535-200h86q15 10 32.5 15t36.5 5q54 0 92-38t38-92q0-54-38-92t-92-38q-19 0-35 4.5T624-422L495-640q-20-4-32.5-17.5T450-690q0-21 15-35.5t35-14.5q21 0 35.5 14.5T550-690q0 4-.5 7.5T547-672l103 176q11-2 21.5-3t18.5-1q79 0 134.5 55.5T880-310q0 78-55.5 134T690-120ZM270-260q-20 0-35-15t-15-35q0-18 12.5-31.5T264-360l111-187q-30-29-47.5-65.5T310-690q0-79 56-134.5T500-880q76 0 131 52.5T690-700h-60q-3-51-40.5-85.5T500-820q-54 0-92 38t-38 92q0 42 24.5 75.5T457-567L316-329q2 6 3 10.5t1 8.5q0 20-14.5 35T270-260Z"]};
+const ic = (name, cls = '') => {
+  const p = ICONS[name];
+  if (!p) return '';
+  const outlined = /(^|\s)o(\s|$)/.test(cls);
+  return `<svg class="ms ${cls}" viewBox="0 -960 960 960" fill="currentColor" aria-hidden="true" focusable="false"><path d="${outlined ? p[1] : p[0]}"/></svg>`;
+};
+const MIRROR = new Set(['arrow_back','arrow_forward','backspace','keyboard_arrow_right','swap_horiz','send']);
+const I = (name, cls = '') => ic(name, (MIRROR.has(name) ? 'mir ' : '') + cls);
+const D = () => S.mode === 'deferred';
+
+/* ---------------- Navigation (real labels: Sidebar.tsx / MainLayout.tsx) ---------------- */
+const NAV = [
+  ['الرئيسية','home','/'],['نقطة البيع','credit_card','/pos'],['المحفظة','wallet','/wallet'],
+  ['العمليات','swap_horiz','/transactions'],['الفواتير','description','/invoices'],['التقارير','bar_chart','/reports'],
+  ['العملاء','group','/customers'],['التذكيرات','notifications_active','/reminders'],['التصنيفات','sell','/categories'],
+  ['سجل النشاط','history','/activity'],['الإعدادات','settings','/settings'],
+];
+const BOTTOM = [['الرئيسية','home','/'],['POS','credit_card','/pos'],['المحفظة','wallet','/wallet'],['الفواتير','description','/invoices']];
+const CUST_TABS = [['customers','العملاء'],['employees','الموظفين'],['branches','الفروع'],['payroll','الرواتب'],['developers','المطورين']];
+
+function currentPath(){
+  return { dashboard: '/', settings: '/settings', devpay: S.devView === 'payroll' ? '/payroll/b_17' : '/developers', library: '/__library' }[S.screen];
+}
+function crumbs(){
+  if (S.screen === 'dashboard') return { back: null, trail: ['الرئيسية'] };
+  if (S.screen === 'settings') return { back: null, trail: ['الإعدادات'] };
+  if (S.screen === 'devpay') return S.devView === 'payroll'
+    ? { back: 'الرواتب', trail: ['العملاء','الرواتب','دفعة رواتب كانون الثاني'] }
+    : { back: 'العملاء', trail: ['العملاء','المطورين'] };
+  return { back: null, trail: ['مكتبة المكونات'] };
+}
+function railActive(path){
+  const p = currentPath();
+  if (path === '/') return p === '/';
+  if (path === '/customers' && /^\/(employees|branches|payroll|developers)/.test(p)) return true;  // B03 (done)
+  return p.startsWith(path);
+}
+
+/* ---------------- Shell: exactly as after Phases 1-4 (A01, A02, B01, B02, B06) ---------------- */
+function rail(){
+  const items = NAV.map(([l, icn, p]) => {
+    const a = railActive(p);
+    return `<a href="#" class="nav-item press ${a ? 'active' : ''}" ${a ? 'aria-current="page"' : ''} data-nav="${p}">${ic(icn, (a ? '' : 'o') + ' s20' + (MIRROR.has(icn) ? ' mir' : ''))}<span>${l}</span></a>`;
+  }).join('');
+  return `<aside class="rail ${S.drawer ? 'open' : ''}" aria-label="القائمة الجانبية"><div class="rail-inner">
+    <div class="rail-logo"><div class="row gap12"><div class="logo">NP</div><h2 class="type-title-large ink">NavaPay</h2></div>
+      <button class="circle-btn press mob-only" data-act="drawer-close" aria-label="إغلاق القائمة">${I('close')}</button></div>
+    <div class="rail-store type-label-large muted">متجر نافا</div>
+    <nav aria-label="القائمة الرئيسية">${items}</nav>
+    <div style="padding:12px;border-top:1px solid var(--np-outline-variant)"><div class="plan-tile"><span class="type-title-small ink">Enterprise</span></div></div>
+  </div></aside>`;
+}
+function header(){
+  const c = crumbs();
+  let start = '';
+  if (c.back) start += `<button class="circle-btn press" data-act="crumb-back" aria-label="رجوع إلى ${c.back}">${I('arrow_back')}</button><span class="crumb-mobile">${c.back}</span>`;
+  const lis = c.trail.map((t, i) => {
+    const last = i === c.trail.length - 1;
+    return `<li>${i ? I('keyboard_arrow_right', 's20 sep') : ''}${last ? `<span aria-current="page"><bdi>${t}</bdi></span>` : `<a href="#" data-act="crumb-back">${t}</a>`}</li>`;
+  }).join('');
+  start += `<nav class="crumbs" aria-label="مسار التنقل"><ol>${lis}</ol></nav>`;
+  start += `<button class="circle-btn press mob-only" data-act="drawer-open" aria-label="القائمة">${I('menu')}</button>`;
+  const end = `
+    <button class="circle-btn press" data-act="theme" aria-label="تبديل المظهر">${I(S.theme === 'dark' ? 'light_mode' : 'dark_mode')}</button>
+    <button class="circle-btn press" aria-label="الإشعارات">${I('notifications')}<span class="dot"></span></button>
+    <button class="user-btn press" aria-label="أحمد محمد"><span class="avatar av-sand">أم</span>
+      <span class="md-up" style="text-align:start"><span class="type-title-small ink" style="display:block">أحمد محمد</span><span class="type-body-small muted" style="display:block">متجر نافا</span></span>
+      ${I('keyboard_arrow_down', 's20 muted')}</button>`;
+  return `<header class="header" id="hdr"><div class="header-row"><div class="hstart">${start}</div><div class="hend">${end}</div></div></header>`;
+}
+function fnav(){
+  const p = currentPath();
+  const items = BOTTOM.map(([l, icn, path]) => {
+    const on = path === '/' ? p === '/' : p.startsWith(path);
+    return `<a href="#" class="press ${on ? 'on' : ''}" aria-label="${l}" ${on ? 'aria-current="page"' : ''} data-nav="${path}">${ic(icn, on ? '' : 'o')}</a>`;
+  }).join('');
+  return `<nav class="fnav" aria-label="التنقل الرئيسي"><div class="fnav-in">${items}<button class="press" data-act="drawer-open" aria-label="المزيد">${ic('more_horiz')}</button></div></nav>`;
+}
+const spinner = () => ic('progress_activity', 's20 spin');
+
+/* ============ Screen 1: Dashboard (A03, D10, D11, C05) ============ */
+function statCard({ title, value, icon, change, ink }){
+  const trend = change === undefined ? '' :
+    `<div class="row gap4 mt4 type-label-large up">${ic('trending_up','s20')}<bdi class="font-numbers">${change}%</bdi></div>`;
+  return `<div class="card stat press ${ink ? 'ink' : ''}" role="button" tabindex="0"><div style="min-width:0">
+      <p class="type-label-large lbl mb4">${title}</p><p class="type-headline-large font-numbers"><bdi>${value}</bdi></p>${trend}</div>
+    <div class="ic">${ic(icon)}</div></div>`;
+}
+function dashboardScreen(){
+  const d = D();
+  const top = d
+    ? `<div class="ph"><div><h1 class="type-headline-large ink">مساء الخير، أحمد محمد</h1>
+         <p class="type-body-medium muted mt4">الجمعة، 12 كانون الأول 2026 · آخر تحديث <bdi class="font-numbers">10:42</bdi></p></div></div>`
+    : `<div class="hero-ink mb24"><h1 class="tw-2xl tw-bold cur-h mb4">مساء الخير، أحمد محمد</h1>
+         <p class="tw-sm sub">الجمعة، 12 كانون الأول 2026</p></div>`;
+  const stats = `<div class="g-stats mb24">
+    ${statCard({ title: 'رصيد المحفظة', value: '85,000 ل.س', icon: 'wallet', ink: true })}
+    ${statCard({ title: 'مبيعات اليوم', value: '12,500 ل.س', icon: 'trending_up', change: 12 })}
+    ${statCard({ title: 'عمليات اليوم', value: '38', icon: 'receipt', change: 4 })}
+    ${statCard({ title: 'فواتير معلقة', value: '7', icon: 'report' })}</div>`;
+  const cardTitle = (t) => d ? `<h2 class="type-title-large ink">${t}</h2>` : `<h2 class="tw-lg tw-bold ink cur-h">${t}</h2>`;
+  const QA = [['POS جديد','credit_card','background:var(--np-surface-container-low);color:var(--np-primary)'],
+    ['فاتورة','description','background:var(--np-success-container);color:var(--np-success)'],
+    ['تحويل','send','background:var(--np-surface-container);color:var(--np-on-surface-variant)'],
+    ['عميل','person_add','background:var(--np-surface-container);color:var(--np-on-surface-variant)']];
+  const qa = QA.map(([l, icn, col]) => d
+    ? `<button class="qa-tile press">${I(icn)}<span class="type-title-small">${l}</span></button>`
+    : `<button class="qa-cur"><span class="c" style="${col}">${I(icn, 's22')}</span><span class="tw-sm tw-medium ink">${l}</span></button>`).join('');
+  const chart = `<svg class="spark" viewBox="0 0 400 180" preserveAspectRatio="none" aria-hidden="true">
+      <polyline points="0,150 50,120 100,130 150,90 200,100 250,60 300,75 350,40 400,55" fill="none" style="stroke:var(--np-primary)" stroke-width="3" stroke-linejoin="round"/>
+      <line x1="0" y1="179" x2="400" y2="179" style="stroke:var(--np-outline-variant)"/></svg>`;
+  const recent = [['لينا حداد','125,000'],['عمر ناصر','48,000'],['سارة خوري','230,000']].map(([n, a]) =>
+    `<div class="list-row"><span class="icon-badge in">${ic('arrow_downward','s22')}</span><div style="flex:1;min-width:0"><p class="${d ? 'type-title-medium' : 'tw-medium'} ink">${n}</p><p class="type-body-small muted">دفع عبر POS</p></div><bdi class="font-numbers ${d ? 'type-title-medium' : 'tw-bold'} ink">+${a} ل.س</bdi></div>`).join('');
+  return `<div class="${S.anim ? 'anim-fade' : ''}">${top}${stats}
+    <div class="dash-grid mb24">
+      <div class="card p24">${cardTitle('المبيعات خلال الأسبوع')}<div class="mt16">${chart}</div></div>
+      <div class="card p24">${cardTitle('إجراءات سريعة')}<div class="grid g2 mt16">${qa}</div></div>
+    </div>
+    <div class="card p24">${cardTitle('آخر العمليات')}<div class="mt16">${recent}</div></div></div>`;
+}
+
+/* ============ Screen 2: Settings (A03, D70, D71, C05, C06) ============ */
+const SET_TABS = [['profile','الملف الشخصي','person'],['store','بيانات المتجر','store'],['security','الأمان','shield'],['notifications','الإشعارات','notifications'],['billing','الفواتير والباقة','credit_card'],['receipt','تخصيص الإيصال','receipt']];
+function settingsScreen(){
+  const d = D();
+  const head = d
+    ? `<div class="ph"><div><h1 class="type-headline-large ink">الإعدادات</h1><p class="type-body-medium muted mt4">إدارة حسابك ومعلومات المتجر</p></div></div>`
+    : `<div class="card p24 mb24"><div class="row gap16"><div class="ink-circle">${ic('settings','s28')}</div>
+        <div><h1 class="tw-3xl tw-bold ink cur-h">الإعدادات</h1><p class="muted">إدارة حسابك ومعلومات المتجر</p></div></div></div>`;
+  let nav;
+  if (d) {
+    const rows = SET_TABS.map(([id, l, icn]) => { const on = S.settingsTab === id;
+      return `<button class="press ${on ? 'on' : ''}" data-stab="${id}" ${on ? 'aria-current="page"' : ''}>${ic(icn, (on ? '' : 'o') + ' s20')}<span>${l}</span></button>`; }).join('');
+    const chips = SET_TABS.map(([id, l]) => `<button class="chip press ${S.settingsTab === id ? 'sel' : ''}" data-stab="${id}" ${S.settingsTab === id ? 'aria-current="page"' : ''}>${l}</button>`).join('');
+    nav = `<div class="lg-only"><div class="card p16 subnav-ds">${rows}</div></div><nav class="chiprow mob-only" aria-label="أقسام الإعدادات">${chips}</nav>`;
+  } else {
+    nav = `<div class="card p16" style="display:flex;flex-direction:column;gap:4px">${SET_TABS.map(([id, l, icn]) => { const on = S.settingsTab === id;
+      return `<button class="press" data-stab="${id}" style="width:100%;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:9999px;${on ? 'background:var(--np-primary);color:var(--np-on-primary)' : 'color:var(--np-on-surface-variant)'}">${ic(icn, 's20')}<span class="tw-medium">${l}</span></button>`; }).join('')}</div>`;
+  }
+  let panel;
+  if (S.settingsTab === 'profile') panel = settingsProfile(d);
+  else if (S.settingsTab === 'notifications') panel = settingsNotifs(d);
+  else panel = `<div class="card p24"><p class="muted type-body-medium">افتح «الملف الشخصي» أو «الإشعارات» لمقارنة المقترحات D70/D71. محتوى هذا القسم لا يتغير في المعاينة.</p></div>`;
+  return `<div class="${S.anim ? 'anim-fade' : ''}">${head}<div class="settings-grid"><div>${nav}</div><div>${panel}</div></div></div>`;
+}
+function panelHead(d, t, s){
+  return `<div class="p24" style="border-bottom:1px solid var(--np-outline-variant)">${d
+    ? `<h2 class="type-title-large ink">${t}</h2><p class="type-body-medium muted mt4">${s}</p>`
+    : `<h2 class="tw-xl tw-bold ink cur-h">${t}</h2><p class="tw-sm muted">${s}</p>`}</div>`;
+}
+function settingsProfile(d){
+  const avatar = d
+    ? `<div style="position:relative"><span class="avatar hero av-sand">أم</span>
+        <button disabled aria-label="تغيير الصورة (قريباً)" style="position:absolute;bottom:-2px;inset-inline-start:-2px;width:32px;height:32px;background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);border-radius:50%;display:flex;align-items:center;justify-content:center;opacity:.38;cursor:not-allowed">${ic('photo_camera','s16 muted')}</button></div>`
+    : `<div style="position:relative"><div style="width:96px;height:96px;background:var(--np-ink-surface);border-radius:50%;display:flex;align-items:center;justify-content:center"><span style="color:var(--np-on-ink-surface);font-weight:700;font-size:36px">أ</span></div>
+        <button disabled aria-label="تغيير الصورة (قريباً)" style="position:absolute;bottom:0;inset-inline-start:0;width:32px;height:32px;background:var(--np-surface-container-lowest);border:1px solid var(--np-outline-variant);border-radius:50%;display:flex;align-items:center;justify-content:center;opacity:.38;cursor:not-allowed">${ic('photo_camera','s16 muted')}</button></div>`;
+  const lbl = (t, f) => d ? `<label class="label type-body-small ink" for="${f}">${t}</label>` : `<label class="label tw-sm tw-medium ink">${t}</label>`;
+  const phone = d
+    ? `<div class="field-wrap">${ic('call','s20')}<input id="f-phone" class="field locked has-trail font-numbers" value="0944 123 456" disabled aria-describedby="h-phone">${ic('lock','s20 trail')}</div>
+       <p id="h-phone" class="cs-hint">${ic('info','s16')}رقم الجوال مرتبط بتسجيل الدخول ولا يمكن تعديله</p>`
+    : `<div class="field-wrap">${ic('call','s20')}<input class="field font-numbers" value="0944 123 456" readonly style="cursor:not-allowed"></div>
+       <p class="tw-xs muted mt4">رقم الجوال مرتبط بتسجيل الدخول ولا يمكن تعديله</p>`;
+  return `<div class="card">${panelHead(d, 'الملف الشخصي', 'قم بتحديث معلوماتك الشخصية')}
+    <div class="p24 stack">
+      <div class="row gap24 wrap">${avatar}
+        <div><h3 class="${d ? 'type-title-medium' : 'tw-bold'} ink mb4">أحمد محمد</h3><p class="${d ? 'type-body-medium' : 'tw-sm'} muted mb8">مالك</p>
+          <div class="cs-row"><button class="btn tonal sm" disabled>${ic('upload','s20')}تغيير الصورة (قريباً)</button></div></div></div>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">
+        <div>${lbl('الاسم الكامل','f-name')}<div class="field-wrap">${ic('person','s20')}<input id="f-name" class="field" value="أحمد محمد"></div></div>
+        <div>${lbl('البريد الإلكتروني','f-mail')}<div class="field-wrap">${ic('mail','s20')}<input id="f-mail" class="field" value="ahmad@example.com" dir="ltr" style="text-align:end"></div></div>
+        <div>${lbl('رقم الجوال','f-phone')}${phone}</div>
+      </div>
+      <div class="row" style="justify-content:flex-end;padding-top:16px;border-top:1px solid var(--np-outline-variant)">
+        <button class="btn primary press" data-toast="success">${ic('save','s20')}حفظ التغييرات</button></div>
+    </div></div>`;
+}
+const NOTIF_ROWS = [['email','إشعارات البريد الإلكتروني','استلام التنبيهات عبر البريد','mail'],['sms','الرسائل النصية','رسائل SMS للعمليات المهمة','sms'],
+  ['payments','المدفوعات الواردة','عند استلام أي دفعة','payments'],['invoices','الفواتير','عند دفع فاتورة أو تأخرها','description']];
+function settingsNotifs(d){
+  if (!d) return `<div class="card">${panelHead(d, 'الإشعارات', 'تحكم في الإشعارات التي تصلك')}<div class="p24 stack">
+      ${NOTIF_ROWS.map(([k, t, s]) => `<div class="tog-row"><div style="flex:1"><p class="tw-medium ink">${t}</p><p class="tw-sm muted">${s}</p></div>
+        <button class="sw ${S.notif[k] ? 'on' : ''}" data-notif="${k}" aria-label="${t}"></button></div>`).join('')}
+      <div class="row" style="justify-content:flex-end"><button class="btn primary press" data-toast="success">${ic('save','s20')}حفظ</button></div></div></div>`;
+  return `<div class="card">${panelHead(d, 'الإشعارات', 'تحكم في الإشعارات التي تصلك')}<div class="p24">
+      <p class="sec-small">القنوات والأحداث</p>
+      <div class="glist">${NOTIF_ROWS.map(([k, t, s, icn]) => `<button class="r" role="switch" aria-checked="${S.notif[k]}" data-notif="${k}">
+          <span class="sq">${ic(icn,'s20')}</span><span class="t"><span class="type-body-large ink">${t}</span><span class="type-body-medium muted">${s}</span></span>
+          <span class="sw ${S.notif[k] ? 'on' : ''}" aria-hidden="true"></span></button>`).join('')}</div>
+      <div class="row mt16" style="justify-content:flex-end"><button class="btn primary press" data-toast="success">${ic('save','s20')}حفظ</button></div></div></div>`;
+}
+
+/* ============ Screen 3: Developers & Payroll (D63, D65, C06, C08) ============ */
+function custTabsCard(title, sub, icon, active){
+  // Existing header card + SectionTabs (Phase 2). Kept in both modes.
+  const tabs = CUST_TABS.map(([id, l]) => `<a href="#" class="${id === active ? 'on' : ''}" ${id === active ? 'aria-current="page"' : ''} data-cust="${id}">${l}</a>`).join('');
+  return `<div class="card p24 mb24"><div class="row gap16 mb16"><div class="ink-circle">${ic(icon,'s28')}</div>
+    <div><h1 class="tw-3xl tw-bold ink cur-h">${title}</h1><p class="muted">${sub}</p></div></div><nav class="seg after" aria-label="أقسام العملاء">${tabs}</nav></div>`;
+}
+function devpayScreen(){
+  const sw = `<div class="subswitch" role="group" aria-label="الصفحة المعروضة">
+    <button class="${S.devView === 'developers' ? 'on' : ''}" data-dev="developers">المطورين</button>
+    <button class="${S.devView === 'payroll' ? 'on' : ''}" data-dev="payroll">تفاصيل دفعة رواتب</button></div>`;
+  return `<div class="${S.anim ? 'anim-fade' : ''}">${sw}${S.devView === 'developers' ? developersView() : payrollView()}</div>`;
+}
+const DEV_TABS = [['keys','مفاتيح API','key'],['webhooks','Webhooks','webhook'],['logs','السجلات','history'],['docs','التوثيق','menu_book']];
+const KEYS = [['مفتاح الإنتاج','np_live_8f2c••••••••••••a91f', true],['مفتاح الاختبار','np_test_31d0••••••••••••77b2', false]];
+const SNIPPET = `curl -X POST https://api.navapay.sy/v1/payments \\
+  -H "X-API-Key: np_live_8f2c...a91f" \\
+  -H "Content-Type: application/json" \\
+  -d '{"amount": 125000, "currency": "SYP"}'`;
+function developersView(){
+  const d = D();
+  const tabs = d
+    ? `<nav class="chiprow p16" aria-label="أقسام المطورين" style="border-bottom:1px solid var(--np-outline-variant)">${DEV_TABS.map(([id, l, icn]) =>
+        `<button class="chip press ${S.devTab === id ? 'sel' : ''}" data-devtab="${id}" ${S.devTab === id ? 'aria-current="page"' : ''}>${ic(icn,'s20')}<span style="margin-inline-start:8px">${l}</span></button>`).join('')}</nav>`
+    : `<div class="utabs">${DEV_TABS.map(([id, l, icn]) => `<button class="${S.devTab === id ? 'on' : ''}" data-devtab="${id}">${ic(icn,'s20')}${l}</button>`).join('')}</div>`;
+  let body;
+  if (S.devTab === 'keys') body = KEYS.map(([n, k, on]) => d
+    ? `<div class="card p24"><div class="row gap12 mb8 wrap"><h3 class="type-title-medium">${n}</h3><span class="badge ${on ? 'success' : 'neutral'}">${on ? 'نشط' : 'معطل'}</span></div>
+        <p class="type-body-medium muted mb16">تم الإنشاء في <bdi class="font-numbers">2026-11-02 14:20</bdi></p>
+        <div class="row gap12"><bdi dir="ltr" class="secret">${k}</bdi><button class="circle-btn press" aria-label="نسخ المفتاح" data-toast="info">${ic('content_copy','s20')}</button></div>
+        ${on ? `<div class="row mt16" style="justify-content:flex-end"><button class="btn danger sm press">${ic('block','s20')}إلغاء المفتاح</button></div>` : ''}</div>`
+    : `<div class="key-cur ${on ? '' : 'off'}"><div class="row gap12 mb8 wrap"><h3 class="tw-lg tw-bold ink cur-h">${n}</h3><span class="pill-cur ${on ? 'ok' : 'off'}">${ic(on ? 'check_circle' : 'block','s16')}${on ? 'نشط' : 'معطل'}</span></div>
+        <p class="tw-sm muted mb8">تم الإنشاء في <bdi class="font-numbers">2026-11-02 14:20</bdi></p>
+        <div class="row gap12"><span class="secret">${k}</span><button class="btn tonal sm" data-toast="info">${ic('content_copy','s20')}</button></div>
+        ${on ? `<div class="row mt16" style="justify-content:flex-end"><button class="btn danger sm">${ic('block','s20')}إلغاء المفتاح</button></div>` : ''}</div>`).join('<div style="height:16px"></div>');
+  else if (S.devTab === 'docs') body = d
+    ? `<h2 class="type-headline-medium ink mb8">توثيق NavaPay API</h2><p class="type-body-medium muted mb16">استخدم مفتاح API في رأس X-API-Key:</p><pre class="code-ds" dir="ltr">${SNIPPET}</pre>`
+    : `<h2 class="tw-2xl tw-bold ink cur-h mb8">توثيق NavaPay API</h2><p class="ink mb16">استخدم مفتاح API في رأس X-API-Key:</p><code class="code-cur">${SNIPPET}</code>`;
+  else body = `<p class="type-body-medium muted">افتح «مفاتيح API» أو «التوثيق» للمقارنة. هذا التبويب لا يتغير في المعاينة.</p>`;
+  return `${custTabsCard('المطورين', 'مفاتيح API و Webhooks والتوثيق', 'code', 'developers')}
+    <div class="card" style="overflow:hidden">${tabs}<div class="p24">${body}</div></div>`;
+}
+const RECIP = [['لينا حداد','0944 111 222','350,000','pending'],['عمر ناصر','0933 222 333','420,000','pending'],['سارة خوري','0955 333 444','380,000','failed']];
+function payrollView(){
+  const d = D();
+  const actions = d
+    ? `<div class="row gap8 wrap">
+        <button class="btn primary press" data-toast="success">${ic('check_circle','s20')}اعتماد</button>
+        <div style="position:relative"><button class="btn tonal press" data-act="export-menu" aria-haspopup="menu" aria-expanded="${S.exportMenu}">${ic('download','s20')}تصدير${ic('keyboard_arrow_down','s20')}</button>
+          ${S.exportMenu ? `<div class="menu anim-fade" role="menu"><button role="menuitem" data-export="CSV">${ic('description','s20')}تصدير CSV</button><button role="menuitem" data-export="JSON">${ic('data_object','s20')}تصدير JSON</button></div>` : ''}</div>
+        <button class="btn danger press">${ic('delete','s20')}حذف</button></div>`
+    : `<div class="row gap8 wrap" style="justify-content:flex-end">
+        <button class="btn primary">${ic('check_circle','s20')}اعتماد</button>
+        <button class="btn outline">${ic('download','s20')}تصدير CSV</button>
+        <button class="btn outline">${ic('download','s20')}تصدير JSON</button>
+        <button class="btn danger">${ic('delete','s20')}حذف</button></div>`;
+  const head = `<div class="card p24 mb24"><div class="row between wrap gap16">
+      <div><h1 class="${d ? 'type-headline-large' : 'tw-2xl tw-bold cur-h'} ink mb8">دفعة رواتب كانون الثاني</h1>
+        <div class="row gap16 wrap type-body-small muted"><span class="row gap4">${ic('calendar_today','s16')}2026-12-01</span><span class="row gap4">${ic('person','s16')}بواسطة أحمد محمد</span></div></div>
+      ${d ? `<span class="badge pending">${ic('schedule','s16')}قيد الانتظار</span>` : `<span class="pill-cur pend" style="padding:6px 16px;border-radius:9999px;font-size:14px">${ic('schedule','s16')}قيد الانتظار</span>`}
+    </div><div class="mt16">${actions}</div></div>`;
+  const st = (s) => s === 'failed' ? (d ? '<span class="badge error">فشل</span>' : '<span class="pill-cur err">فشل</span>') : (d ? '<span class="badge pending">قيد الانتظار</span>' : '<span class="pill-cur pend">قيد الانتظار</span>');
+  const thc = d ? '' : 'th-cur';
+  const table = `<div style="overflow-x:auto"><table class="${d ? 'dt' : ''}"><thead><tr>${['#','الاسم','رقم الجوال','المبلغ','الحالة'].map(h => `<th class="${thc}">${h}</th>`).join('')}</tr></thead>
+    <tbody>${RECIP.map(([n, p, a, s], i) => `<tr><td class="font-numbers muted">${i + 1}</td><td class="${d ? 'type-title-small' : 'tw-medium'} ink">${n}</td><td><bdi class="font-numbers">${p}</bdi></td><td><bdi class="font-numbers ${d ? 'type-title-small' : 'tw-bold'}">${a} ل.س</bdi></td><td>${st(s)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `${head}<div class="card" style="overflow:hidden"><div class="p24" style="border-bottom:1px solid var(--np-outline-variant)">
+    <h2 class="${d ? 'type-title-large' : 'tw-xl tw-bold cur-h'} ink">قائمة المستلمين</h2><p class="${d ? 'type-body-medium' : 'tw-sm'} muted">عرض <span class="font-numbers">3</span> مستلم</p></div>${table}</div>`;
+}
+
+/* ============ Screen 4: Auth (D80, D81) — layout-less pages ============ */
+function authScreen(){
+  const sw = `<div class="subswitch" role="group" aria-label="الصفحة المعروضة" style="margin-inline:auto">
+    <button class="${S.authView === 'pin' ? 'on' : ''}" data-auth="pin">دخول الموظف (PIN)</button>
+    <button class="${S.authView === 'register' ? 'on' : ''}" data-auth="register">إنشاء حساب تاجر</button></div>`;
+  return `<div class="auth">${sw}${S.authView === 'pin' ? pinView() : registerView()}</div>`;
+}
+function pinView(){
+  const d = D();
+  const pinField = d
+    ? `<div class="dots-wrap" style="position:relative"><label class="label type-body-small ink" for="pin-in">رمز PIN</label>
+        <input id="pin-in" class="sr" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="4" value="${S.pin}" aria-invalid="${S.pinErr}" aria-describedby="pin-msg">
+        <div class="dots ${S.pinErr ? 'err' : ''}" dir="ltr" data-act="pin-focus" aria-hidden="true">${[0,1,2,3].map(i => `<span class="${i < S.pin.length ? 'f' : ''}"></span>`).join('')}</div>
+        <p id="pin-msg" class="type-body-small ${S.pinErr ? '' : 'muted'}" style="text-align:center;${S.pinErr ? 'color:var(--np-error)' : ''}" role="${S.pinErr ? 'alert' : 'note'}">${S.pinErr ? 'رمز PIN غير صحيح، حاول مجدداً' : 'اكتب 4 أرقام — جرّب 1234 (صحيح) أو أي رمز آخر (خطأ)'}</p></div>`
+    : `<div><label class="label tw-sm tw-medium ink">رمز PIN<span style="color:var(--np-error);margin-inline-start:4px">*</span></label>
+        <div class="pin-cur" dir="ltr">${[0,1,2,3].map(() => `<input type="text" inputmode="numeric" maxlength="1" class="pin-box">`).join('')}</div>
+        <p class="type-body-small muted mt4" style="text-align:center">الأرقام تظهر بوضوح أثناء الكتابة</p></div>`;
+  return `<div style="width:100%;max-width:28rem">
+    <div style="text-align:center;margin-bottom:24px"><div class="logo-lg">NP</div>
+      <h1 class="${d ? 'type-headline-large' : 'tw-3xl tw-bold cur-h'} ink mb8">دخول الموظف</h1><p class="muted ${d ? 'type-body-medium' : ''}">أدخل رمز المتجر ورمز PIN الخاص بك</p></div>
+    <div class="card" style="padding:32px"><div class="stack">
+      <div><label class="label ${d ? 'type-body-small' : 'tw-sm tw-medium'} ink">رمز المتجر</label><div class="field-wrap">${ic('store','s20')}<input class="field" placeholder="STORE-ABC123"></div></div>
+      <div><label class="label ${d ? 'type-body-small' : 'tw-sm tw-medium'} ink">رقم الجوال</label><div class="field-wrap">${ic('call','s20')}<input class="field font-numbers" placeholder="0912345678"></div></div>
+      ${pinField}
+      <button class="btn primary lg full press" data-act="pin-submit">دخول</button>
+      <button class="btn ghost full press">${I('arrow_back','s20')}العودة لتسجيل الدخول</button></div></div></div>`;
+}
+function registerView(){
+  const d = D();
+  const pw = d
+    ? `<div><label class="label type-body-small ink" for="r-pw">كلمة المرور</label><div class="field-wrap">${ic('lock','s20')}
+        <input id="r-pw" class="field has-trail" type="${S.showPw ? 'text' : 'password'}" value="Nava2026!" autocomplete="new-password">
+        <button class="eye press" data-act="toggle-pw" aria-label="${S.showPw ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}" aria-pressed="${S.showPw}">${ic(S.showPw ? 'visibility_off' : 'visibility','s20')}</button></div></div>`
+    : `<div><label class="label tw-sm tw-medium ink">كلمة المرور</label><div class="field-wrap">${ic('lock','s20')}<input class="field" type="password" value="Nava2026!"></div></div>`;
+  const steps = d
+    ? `<ol class="steps-ds" aria-label="خطوات التسجيل">${[['المعلومات الشخصية','on'],['معلومات المتجر',''],['التحقق من الجوال','']].map(([l, c], i) =>
+        `<li class="${c}" ${c === 'on' ? 'aria-current="step"' : ''}><span class="b"></span><span class="l"><span class="font-numbers">${i + 1}.</span> ${l}</span></li>`).join('')}</ol>`
+    : `<div class="steps-cur" aria-hidden="true"><span class="n on">1</span><span class="bar"></span><span class="n">2</span><span class="bar"></span><span class="n">3</span></div>`;
+  const rules = [['8 أحرف على الأقل', true],['حرف كبير واحد على الأقل', true],['رقم واحد على الأقل', true]].map(([r, ok]) =>
+    `<li class="row gap8 type-body-small" style="color:var(--np-success)">${ic('check','s16')}${r}</li>`).join('');
+  return `<div style="width:100%;max-width:${d ? '28rem' : '42rem'}">
+    <div style="text-align:center;margin-bottom:24px"><div class="logo-lg">NP</div>
+      <h1 class="${d ? 'type-headline-large' : 'tw-3xl tw-bold cur-h'} ink mb8">إنشاء حساب تاجر</h1><p class="muted ${d ? 'type-body-medium' : ''}">ابدأ بقبول المدفوعات خلال دقائق</p></div>
+    <div class="card" style="padding:32px">${steps}
+      <h2 class="${d ? 'type-title-large' : 'tw-xl tw-bold cur-h'} ink mb16">المعلومات الشخصية</h2>
+      <div class="stack">
+        <div><label class="label ${d ? 'type-body-small' : 'tw-sm tw-medium'} ink">الاسم الكامل</label><div class="field-wrap">${ic('person','s20')}<input class="field" placeholder="أحمد محمد"></div></div>
+        <div><label class="label ${d ? 'type-body-small' : 'tw-sm tw-medium'} ink">رقم الجوال</label><div class="field-wrap">${ic('call','s20')}<input class="field font-numbers" placeholder="0912345678"></div></div>
+        ${pw}<ul style="list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px">${rules}</ul>
+        <button class="btn primary lg full press">التالي</button></div></div></div>`;
+}
+
+/* ============ Screen 5: Type, components & states (C05, C06, C08, D01, D04) ============ */
+function cmp(id, title, cur, def){
+  return `<section class="card p24 mb24"><div class="row gap8 wrap mb16"><span class="pv-id">${id}</span><h2 class="type-title-large ink">${title}</h2></div>
+    <div class="cmp"><div class="cmp-col"><div class="pv-cap"><span class="pv-tag before">الحالي</span></div>${cur}</div>
+    <div class="cmp-col"><div class="pv-cap"><span class="pv-tag">المقترح المؤجل</span></div>${def}</div></div></section>`;
+}
+function libraryScreen(){
+  const type = cmp('C05', 'سلم الخطوط', `
+    <h1 class="tw-3xl tw-bold ink cur-h">عنوان الصفحة</h1><p class="role mb8">text-3xl font-bold · Readex Pro 700</p>
+    <h2 class="tw-xl tw-bold ink cur-h">عنوان بطاقة</h2><p class="role mb8">text-xl font-bold · Readex Pro 700</p>
+    <p class="tw-sm tw-medium ink">تسمية حقل</p><p class="role mb8">text-sm font-medium</p>
+    <p class="ink">نص عادي داخل البطاقة</p><p class="role mb8">text-base</p>
+    <p class="th-cur">عنوان عمود</p><p class="role">text-xs uppercase</p>`, `
+    <h1 class="type-headline-large ink">عنوان الصفحة</h1><p class="role mb8">type-headline-large · IBM Plex Sans 600 · 30/38</p>
+    <h2 class="type-title-large ink">عنوان بطاقة</h2><p class="role mb8">type-title-large · IBM Plex Sans 600 · 18/24</p>
+    <p class="type-body-small ink">تسمية حقل</p><p class="role mb8">type-body-small · Readex Pro 400 · 12/18</p>
+    <p class="type-body-medium ink">نص عادي داخل البطاقة</p><p class="role mb8">type-body-medium · Readex Pro 400 · 14/20</p>
+    <p class="type-label-medium muted">عنوان عمود</p><p class="role">type-label-medium · 500 · 12/16</p>`);
+  const banner = cmp('C06 · D01', 'تنبيه خطأ داخل الصفحة (Banner)', `
+    <div class="banner-cur"><div class="row gap12" style="align-items:flex-start">${ic('error')}<div class="tw-sm"><p class="tw-bold mb4">تعذّر تحميل: الفواتير المعلقة</p><p>انتهت مهلة الاتصال بالخادم</p></div></div>
+      <button class="btn outline sm" style="color:inherit">${ic('refresh','s20')}إعادة المحاولة</button></div>`, `
+    <div class="banner error" role="alert">${ic('error')}<p style="flex:1;min-width:160px">تعذّر تحميل الفواتير المعلقة. انتهت مهلة الاتصال.</p><button class="btn ghost sm press">إعادة المحاولة</button></div>
+    <div class="banner pending mt16">${ic('warning')}<p style="flex:1">تستحق هذه الفاتورة خلال يومين</p></div>
+    <div class="banner info mt16">${ic('info')}<p style="flex:1">يتم تحديث البيانات تلقائياً كل دقيقة</p></div>`);
+  const loading = cmp('D01', 'حالة التحميل', `
+    <div style="display:flex;align-items:center;justify-content:center;padding:48px 0;color:var(--np-primary)">${ic('progress_activity','s40 spin')}</div>
+    <p class="role" style="text-align:center">LoadingSpinner في منتصف الصفحة (الفروع، التذكيرات، التصنيفات، سجل النشاط)</p>`, `
+    ${[0,1,2].map(() => `<div class="row gap12 mb16"><div class="sk" style="width:44px;height:44px;border-radius:50%"></div><div style="flex:1"><div class="sk mb8" style="height:14px;width:60%"></div><div class="sk" style="height:12px;width:35%"></div></div><div class="sk" style="height:14px;width:64px"></div></div>`).join('')}
+    <p class="role">SkeletonList بشكل المحتوى نفسه — لا قفزة في التخطيط عند انتهاء التحميل</p>`);
+  const badges = cmp('C06', 'شارات الحالة', `
+    <div class="row gap8 wrap"><span class="pill-cur ok" style="border-radius:var(--np-radius-sm);padding:4px 12px">مدفوعة</span><span class="pill-cur pend" style="border-radius:var(--np-radius-sm);padding:4px 12px">معلقة</span><span class="pill-cur err" style="border-radius:var(--np-radius-sm);padding:4px 12px">متأخرة</span><span class="pill-cur err" style="border-radius:var(--np-radius-sm);padding:4px 12px">مدير</span><span class="pill-cur off" style="border-radius:var(--np-radius-sm);padding:4px 12px">مسودة</span></div>
+    <p class="role mt8">نص text-success على حاوية النجاح؛ دور «مدير» بالأحمر</p>`, `
+    <div class="row gap8 wrap"><span class="badge success">مدفوعة</span><span class="badge pending">معلقة</span><span class="badge error">متأخرة</span><span class="badge info">مدير</span><span class="badge neutral">مسودة</span></div>
+    <p class="role mt8">StatusBadge (DS 9.8): on-{status}-container · label-medium 600 · radius 8 · «مدير» = info</p>`);
+  const input = cmp('C06', 'حقل نصي مع التحقق', `
+    <label class="label tw-sm tw-medium ink">اسم المتجر</label><div class="field-wrap">${ic('store','s20')}<input class="field" value=""></div>
+    <button class="btn primary sm mt16 press" data-act="cur-validate">حفظ</button>
+    <p class="role mt8">التسمية غير مرتبطة بالحقل (بدون htmlFor)، والخطأ يظهر كإشعار منبثق فقط</p>`, `
+    <label class="label type-body-small ink" for="lib-store">اسم المتجر</label><div class="field-wrap">${ic('store','s20')}<input id="lib-store" class="field err" value="" aria-invalid="true" aria-describedby="lib-store-e"></div>
+    <p id="lib-store-e" class="ferr">${ic('error','s16')}اسم المتجر مطلوب</p>
+    <button class="btn primary sm mt16 press">حفظ</button>
+    <p class="role mt8">Input/Field (DS 9.12): تسمية مرتبطة، حد error، aria-invalid، رسالة تحت الحقل</p>`);
+  const cards = cmp('C08', 'بطاقة قابلة للنقر', `
+    <div class="lift-cur" role="button" tabindex="0"><div class="row gap12">${ic('apartment')}<div><p class="tw-bold ink">فرع المزة</p><p class="tw-sm muted">12 موظفاً</p></div></div></div>
+    <p class="role mt8">border-2 بلون ملوّن + رفع عند التمرير (hover:-translate-y-0.5)</p>`, `
+    <button class="lift-ds press"><div class="row gap12">${ic('apartment')}<div style="flex:1"><p class="type-title-medium ink">فرع المزة</p><p class="type-body-medium muted">12 موظفاً</p></div>${I('keyboard_arrow_right','s20 muted')}</div></button>
+    <p class="role mt8">حد 1px outline-variant + press (0.97) + خلفية surface-container عند التمرير</p>`);
+  const modal = cmp('D04', 'حوار بنموذج طويل', `
+    <button class="btn tonal press" data-act="modal-cur">${ic('open_in_new','s20')}افتح الحوار الحالي</button>
+    <p class="role mt8">الأزرار داخل منطقة التمرير (تختفي أسفل النموذج)، والترتيب [حفظ] [إلغاء]</p>`, `
+    <button class="btn tonal press" data-act="modal-ds">${ic('open_in_new','s20')}افتح الحوار المقترح</button>
+    <p class="role mt8">footer مثبت دائماً، الترتيب [إلغاء] [حفظ]، لا يُغلق أثناء الحفظ</p>`);
+  return `<div class="${S.anim ? 'anim-fade' : ''}"><div class="ph"><div><h1 class="type-headline-large ink">الخطوط والمكونات والحالات</h1>
+    <p class="type-body-medium muted mt4">مقارنة جنباً إلى جنب: العمود الأول كما في التطبيق اليوم، والثاني المقترح المؤجل.</p></div></div>
+    ${type}${banner}${loading}${badges}${input}${cards}${modal}</div>`;
+}
+function openFormModal(ds){
+  const fields = ['اسم الفرع','المدينة','العنوان','رقم الهاتف','اسم المدير','ملاحظات'].map((l, i) =>
+    `<div><label class="label ${ds ? 'type-body-small' : 'tw-sm tw-medium'} ink" for="m${i}">${l}</label><input id="m${i}" class="field plain"></div>`).join('');
+  const btns = ds
+    ? `<button class="btn tonal press" data-act="dlg-close">إلغاء</button><button class="btn primary press" id="dlg-ok">حفظ</button>`
+    : `<button class="btn primary press" id="dlg-ok">حفظ</button><button class="btn tonal press" data-act="dlg-close">إلغاء</button>`;
+  const root = document.getElementById('dialog-root');
+  root.innerHTML = `<div class="scrim anim-fade" data-act="dlg-close"><div class="dialog lg anim-up" role="dialog" aria-modal="true" aria-labelledby="dlg-t" data-stop style="max-height:70vh">
+    <div class="handle" aria-hidden="true"><span></span></div>
+    <div class="hd"><h2 id="dlg-t" class="type-headline-small ink">إضافة فرع</h2><button class="circle-btn press" data-act="dlg-close" aria-label="إغلاق">${ic('close')}</button></div>
+    <div class="bd"><div class="stack">${fields}</div>${ds ? '' : `<div class="row gap8 mt16" style="padding-top:16px">${btns}</div>`}</div>
+    ${ds ? `<div class="ft" style="padding-top:16px;border-top:1px solid var(--np-outline-variant)">${btns}</div>` : ''}</div></div>`;
+  root.querySelector('[data-stop]').addEventListener('click', e => { if (!e.target.closest('[data-act="dlg-close"]')) e.stopPropagation(); });
+  root.querySelector('#dlg-ok').addEventListener('click', e => {
+    const b = e.currentTarget; b.disabled = true; b.innerHTML = spinner() + 'حفظ';
+    setTimeout(() => { closeDialog(); toast('success', 'تمت إضافة الفرع'); }, 900);
+  });
+}
+
+/* ---------------- Notes: cherry-pick reference (item IDs) ---------------- */
+const NOTES = {
+  dashboard: {
+    items: [
+      ['A03','إزالة بطاقة/غلاف الترويسة: العنوان يجلس مباشرة على خلفية الصفحة بمسافة 32px قبل المحتوى.'],
+      ['D10','بطاقة الترحيب الداكنة ← PageHeader على الخلفية (التحية + التاريخ + آخر تحديث)؛ تبقى بطاقة «رصيد المحفظة» السطح الداكن الوحيد.'],
+      ['D11','الإجراءات السريعة ← بلاطات أيقونات أحادية اللون (DS 9.4: tonal، أيقونة 24px، title-small، press) بدل الدوائر الملونة والرفع عند التمرير.'],
+      ['C05','العناوين بخط IBM Plex Sans 600 (type-headline-large / type-title-large / type-title-medium) بدل Readex Pro 700.'],
+    ],
+    kept: 'نص التحية والتاريخ، البطاقات الأربع وترتيبها، الرسم البياني، الإجراءات الأربعة بنفس التسميات، آخر العمليات.',
+  },
+  settings: {
+    items: [
+      ['A03','ترويسة «الإعدادات» على الخلفية بدل البطاقة البيضاء مع دائرة الأيقونة.'],
+      ['D70','القائمة الداخلية: على الشاشات الكبيرة بنمط الشريط الجانبي (primary-container، ارتفاع 48px، أيقونة ممتلئة، aria-current)؛ على الجوال صف شرائح أفقي قابل للتمرير. جرّب عرضاً أقل من 1024px.'],
+      ['D71','صورة رمزية Avatar بحجم 72px؛ رقم الجوال بمظهر الحقل المعطل (DS 9.12) + أيقونة قفل + التلميح الموجود؛ مفاتيح الإشعارات داخل GroupedList بدور switch (افتح «الإشعارات»).'],
+      ['C05','عناوين اللوحات type-title-large، التسميات type-body-small.'],
+      ['C06','مكونات Input/Field و Avatar و GroupedList المشتركة بدل العناصر المكتوبة يدوياً، والتسميات مرتبطة بالحقول.'],
+    ],
+    kept: 'التبويبات الستة وترتيبها ومحتواها، كل الحقول والأزرار، «تغيير الصورة (قريباً)»، نص التلميح.',
+  },
+  devpay: {
+    items: [
+      ['D65','المطورين: شرائح تبويب (DS 9.7) بدل الخط السفلي؛ بطاقات المفاتيح مرفوعة بحد 1px مع StatusBadge بدل التعبئة الخضراء؛ كتلة الكود dir="ltr" على surface-container-low (افتح «التوثيق»).'],
+      ['D63','تفاصيل الدفعة: إجراء رئيسي واحد + «تصدير» قائمة منسدلة تضم CSV و JSON (كلاهما باقٍ) + «حذف» أخيراً، والصف يلتف على الجوال. بدّل إلى «تفاصيل دفعة رواتب».'],
+      ['C06','DataTable و StatusBadge بدل الجدول والشارات اليدوية؛ رؤوس الأعمدة بدون uppercase.'],
+      ['C08','إزالة border-2 والحدود الملونة (border-success/30).'],
+    ],
+    kept: 'بطاقة الترويسة وشريط الأقسام (المرحلة 2)، كل المفاتيح وأزرار النسخ والإلغاء، تبويبات المطورين الأربعة، كل أزرار الدفعة (اعتماد، تصدير CSV، تصدير JSON، حذف).',
+  },
+  auth: {
+    items: [
+      ['D80','إدخال PIN: صف نقاط 16px بفاصل 12px (DS 9.18) مع حقل مخفي، الأرقام لا تظهر؛ كل النقاط تتلون بالأحمر عند رمز خاطئ (انتقال لون 200ms). اكتب 1234 أو أي رمز آخر.'],
+      ['D81','حقل كلمة المرور مع زر إظهار/إخفاء (visibility)؛ بطاقة التسجيل بعرض max-w-md؛ مؤشر خطوات بأسماء الخطوات و aria-current="step"؛ العناوين بخط IBM Plex Sans.'],
+    ],
+    kept: 'كل الخطوات والحقول، زر «دخول»، رابط «العودة لتسجيل الدخول»، منطق الإرسال والتحقق.',
+  },
+  library: {
+    items: [
+      ['C05','سلم الخطوط: Readex Pro العريض ← أدوار type-* (IBM Plex Sans للعناوين، Readex Pro للنص).'],
+      ['C06','مكونات مشتركة: StatusBadge و Input/Field بدل النسخ اليدوية.'],
+      ['D01','حالات موحدة: Banner للأخطاء الجزئية، Skeleton بدل الدوّار، EmptyState (مُنفّذ جزئياً في المرحلة 4).'],
+      ['C08','حد 1px + press بدل border-2 والرفع عند التمرير.'],
+      ['D04','الحوارات: footer مثبت، ترتيب [إلغاء] [حفظ]، منع الإغلاق أثناء الحفظ.'],
+    ],
+    kept: 'لا شيء يُحذف: كل نص وحقل وزر يبقى؛ التغيير شكلي فقط.',
+  },
+};
+function notesPanel(){
+  if (!S.notes) return '';
+  const n = NOTES[S.screen];
+  const ids = n.items.map(([id]) => `<span class="pv-id">${id}</span>`).join('');
+  return `<div class="pv-notes anim-up"><div class="row between gap8"><strong class="type-title-medium ink">بنود هذه الشاشة</strong><button class="circle-btn press" data-act="notes" aria-label="إخفاء الملاحظات">${ic('close','s20')}</button></div>
+    <p class="type-body-small muted mt4">${S.screen === 'library' ? 'مقارنة جنباً إلى جنب.' : D() ? 'تعرض الآن: المقترحات المؤجلة (غير منفذة).' : 'تعرض الآن: التطبيق كما هو بعد المرحلة 4.'} لاختيار بند لاحقاً اذكر رقمه.</p>
+    <div class="pv-ids">${ids}</div>
+    <ul class="type-body-medium mt16">${n.items.map(([id, t]) => `<li><span class="pv-id">${id}</span>${t}</li>`).join('')}</ul>
+    <p class="type-label-large ink mt16">يبقى كما هو في الحالتين</p><p class="type-body-medium muted mt4">${n.kept}</p></div>`;
+}
+function switcher(){
+  const seg = (key, opts) => `<div class="pv-seg" role="group">${opts.map(([v, l]) => `<button class="${S[key] === v ? 'on' : ''}" data-set="${key}" data-val="${v}" aria-pressed="${S[key] === v}">${l}</button>`).join('')}</div>`;
+  return `<div class="pv" aria-label="أداة المعاينة">${notesPanel()}<div class="pv-bar"><span class="lbl">المقترحات المؤجلة</span>
+    ${seg('screen', [['dashboard','الرئيسية'],['settings','الإعدادات'],['devpay','المطورين والرواتب'],['auth','الدخول و PIN'],['library','الخطوط والمكونات']])}
+    ${S.screen === 'library' ? '<span class="lbl">جنباً إلى جنب</span>' : seg('mode', [['current','الحالي (بعد المرحلة 4)'],['deferred','المقترحات المؤجلة']])}
+    ${seg('theme', [['light','فاتح'],['dark','داكن']])}
+    ${S.notes ? '' : `<button class="circle-btn press" data-act="notes" aria-label="بنود هذه الشاشة">${ic('info','s20')}</button>`}</div></div>`;
+}
+
+/* ---------------- Dialog / toast ---------------- */
+function closeDialog(){ document.getElementById('dialog-root').innerHTML = ''; }
+function toast(type, msg){
+  const map = { success: 'check_circle', error: 'cancel', warning: 'warning', info: 'info' };
+  const el = document.createElement('div');
+  el.className = `toast ${type} anim-up`; el.setAttribute('role', 'status');
+  el.innerHTML = `${ic(map[type])}<p style="flex:1">${msg}</p><button class="press" aria-label="إغلاق" style="width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center">${ic('close','s20')}</button>`;
+  el.querySelector('button').onclick = () => el.remove();
+  document.getElementById('toasts').appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+/* ---------------- Render ---------------- */
+function render(){
+  document.documentElement.setAttribute('data-theme', S.theme);
+  const screens = { dashboard: dashboardScreen, settings: settingsScreen, devpay: devpayScreen, library: libraryScreen };
+  const focusPin = document.activeElement && document.activeElement.id === 'pin-in';
+  document.getElementById('root').innerHTML = S.screen === 'auth'
+    ? `${authScreen()}${switcher()}`
+    : `<div class="app mode-after">
+        <div class="drawer-scrim ${S.drawer ? 'open' : ''}" data-act="drawer-close"></div>
+        ${rail()}<div class="col">${header()}<main>${screens[S.screen]()}</main></div>${fnav()}
+      </div>${switcher()}`;
+  const pin = document.getElementById('pin-in');
+  if (pin) { pin.addEventListener('input', onPin); if (focusPin) { pin.focus(); pin.setSelectionRange(S.pin.length, S.pin.length); } }
+  document.querySelectorAll('.pin-box').forEach((b, i, all) => b.addEventListener('input', () => { if (b.value && all[i + 1]) all[i + 1].focus(); }));
+  onScroll();
+  S.anim = false;
+}
+function onPin(e){
+  S.pin = e.target.value.replace(/\D/g, '').slice(0, 4); S.pinErr = false;
+  render();
+  if (S.pin.length === 4) setTimeout(checkPin, 150);
+}
+function checkPin(){
+  if (S.pin === '1234') { toast('success', 'تم تسجيل الدخول'); S.pin = ''; return render(); }
+  S.pinErr = true; render();
+  setTimeout(() => { S.pin = ''; S.pinErr = false; render(); const p = document.getElementById('pin-in'); if (p) p.focus(); }, 1100);
+}
+function onScroll(){ const h = document.getElementById('hdr'); if (h) h.classList.toggle('scrolled', window.scrollY > 0); }
+window.addEventListener('scroll', onScroll, { passive: true });
+
+document.addEventListener('click', e => {
+  if (S.exportMenu && !e.target.closest('[data-act="export-menu"],[data-export]')) { S.exportMenu = false; render(); }
+  const t = e.target.closest('[data-set],[data-act],[data-stab],[data-toast],[data-nav],[data-notif],[data-dev],[data-devtab],[data-auth],[data-export],[data-cust]');
+  if (!t) return;
+  if (t.tagName === 'A') e.preventDefault();
+  if (t.dataset.set) { S.anim = true; S[t.dataset.set] = t.dataset.val; S.drawer = false; if (t.dataset.set === 'screen') window.scrollTo(0, 0); return render(); }
+  if (t.dataset.stab) { S.settingsTab = t.dataset.stab; return render(); }
+  if (t.dataset.notif) { S.notif[t.dataset.notif] = !S.notif[t.dataset.notif]; return render(); }
+  if (t.dataset.dev) { S.devView = t.dataset.dev; S.exportMenu = false; return render(); }
+  if (t.dataset.devtab) { S.devTab = t.dataset.devtab; return render(); }
+  if (t.dataset.auth) { S.authView = t.dataset.auth; S.pin = ''; S.pinErr = false; return render(); }
+  if (t.dataset.cust) { if (t.dataset.cust === 'developers') S.devView = 'developers'; else if (t.dataset.cust === 'payroll') S.devView = 'payroll'; else toast('info', 'هذا القسم خارج نطاق المعاينة'); return render(); }
+  if (t.dataset.export) { S.exportMenu = false; render(); return toast('success', `تم تصدير الدفعة بصيغة ${t.dataset.export}`); }
+  if (t.dataset.toast) return toast(t.dataset.toast, t.dataset.toast === 'info' ? 'تم النسخ' : 'تم حفظ التغييرات');
+  if (t.dataset.nav) {
+    const p = t.dataset.nav; S.drawer = false;
+    if (p === '/') S.screen = 'dashboard'; else if (p === '/settings') S.screen = 'settings'; else if (p === '/customers') S.screen = 'devpay';
+    else toast('info', 'هذه الصفحة خارج نطاق المعاينة');
+    return render();
+  }
+  switch (t.dataset.act) {
+    case 'theme': S.theme = S.theme === 'dark' ? 'light' : 'dark'; return render();
+    case 'drawer-open': S.drawer = true; return render();
+    case 'drawer-close': S.drawer = false; return render();
+    case 'notes': S.notes = !S.notes; return render();
+    case 'crumb-back': if (S.screen === 'devpay' && S.devView === 'payroll') S.devView = 'developers'; return render();
+    case 'export-menu': S.exportMenu = !S.exportMenu; return render();
+    case 'pin-focus': { const p = document.getElementById('pin-in'); if (p) p.focus(); return; }
+    case 'pin-submit': if (D() && S.pin.length === 4) return checkPin(); return toast('info', D() ? 'أكمل رمز PIN أولاً' : 'سيتم إرسال النموذج (بدون تغيير)');
+    case 'toggle-pw': S.showPw = !S.showPw; return render();
+    case 'cur-validate': return toast('error', 'يرجى إدخال اسم المتجر');
+    case 'modal-cur': return openFormModal(false);
+    case 'modal-ds': return openFormModal(true);
+    case 'dlg-close': return closeDialog();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeDialog(); if (S.drawer || S.exportMenu) { S.drawer = false; S.exportMenu = false; render(); } }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role="button"][tabindex]')) { e.preventDefault(); e.target.click(); }
+});
+
+render();
+</script>
+</body>
+</html>

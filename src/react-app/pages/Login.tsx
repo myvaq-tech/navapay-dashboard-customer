@@ -191,8 +191,11 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center px-4 py-8 relative overflow-hidden">
 
-      <BackButton />
       <div className="w-full max-w-md relative z-10">
+        {/* Inline at the top of the card column so it never overlaps content */}
+        <div className="mb-6">
+          <BackButton />
+        </div>
         {/* Logo and Header */}
         <div className="text-center mb-8 animate-fadeIn">
           <div className="inline-flex items-center justify-center w-20 h-20 bg-brand rounded-full mb-4">

@@ -294,7 +294,7 @@ export default function Reports() {
                 return (
                   <div
                     key={report.path}
-                    className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-5 opacity-50 cursor-not-allowed"
+                    className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-5 opacity-38 cursor-not-allowed"
                   >
                     <div className="w-12 h-12 bg-surface-container-high rounded-full flex items-center justify-center mb-4">
                       <Icon name={report.icon} size={22} className="text-on-surface-variant" />
@@ -310,8 +310,8 @@ export default function Reports() {
                   to={report.path}
                   className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-5 hover:-translate-y-0.5 transition-all duration-200 group"
                 >
-                  <div className={`w-12 h-12 bg-surface-container-low ${report.color} rounded-full flex items-center justify-center mb-4 group-hover:scale-105 transition-transform `}>
-                    <Icon name={report.icon} size={22} className="text-on-ink-surface" />
+                  <div className={`w-12 h-12 bg-on-surface/10 ${report.color} rounded-full flex items-center justify-center mb-4 group-hover:scale-105 transition-transform `}>
+                    <Icon name={report.icon} size={22} className="text-on-surface" />
                   </div>
                   <h3 className="font-bold text-on-surface mb-1">{report.title}</h3>
                   <p className="text-sm text-on-surface-variant">{report.description}</p>
@@ -339,7 +339,7 @@ export default function Reports() {
                   return (
                     <div
                       key={report.path}
-                      className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-5 opacity-50 cursor-not-allowed"
+                      className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-5 opacity-38 cursor-not-allowed"
                     >
                       <div className={`w-12 h-12 bg-surface-container-high rounded-full flex items-center justify-center mb-4`}>
                         <Icon name={report.icon} size={22} className="text-on-surface-variant" />
@@ -356,8 +356,8 @@ export default function Reports() {
                     to={report.path}
                     className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-5 hover:-translate-y-0.5 transition-all duration-200 group"
                   >
-                    <div className={`w-12 h-12 bg-surface-container-low ${report.color} rounded-full flex items-center justify-center mb-4 group-hover:scale-105 transition-transform `}>
-                      <Icon name={report.icon} size={22} className="text-on-ink-surface" />
+                    <div className={`w-12 h-12 bg-on-surface/10 ${report.color} rounded-full flex items-center justify-center mb-4 group-hover:scale-105 transition-transform `}>
+                      <Icon name={report.icon} size={22} className="text-on-surface" />
                     </div>
                     <h3 className="font-bold text-on-surface mb-1">{report.title}</h3>
                     <p className="text-sm text-on-surface-variant">{report.description}</p>

@@ -1,11 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
 import { useParams, useNavigate } from 'react-router';
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { transactionsService, branchesService, getErrorMessage, Transaction, TransactionStats } from '../services';
-import { Icon } from '@/react-app/components/ui/Icon';
+import { Icon, type IconName } from '@/react-app/components/ui/Icon';
 import { fieldClasses } from '@/react-app/components/ui/field-styles';
 import Dialog from '@/react-app/components/ui/Dialog';
 import { LRM } from '@/react-app/components/ui/bidi';
@@ -198,10 +199,11 @@ export default function Transactions() {
     return badges[status];
   };
 
-  const getTypeIcon = (type: Transaction['type']) => {
-    if (type === 'payment') return '↓';
-    if (type === 'refund') return '↩';
-    return '→';
+  // Material Symbols instead of text arrows (swap_horiz mirrors in RTL)
+  const getTypeIcon = (type: Transaction['type']): IconName => {
+    if (type === 'payment') return 'arrow_downward';
+    if (type === 'refund') return 'undo';
+    return 'swap_horiz';
   };
 
   const getMethodText = (method: Transaction['method']) => {
@@ -381,7 +383,7 @@ export default function Transactions() {
                             <div className="flex items-center gap-2">
                               <span className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
                                 transaction.type === 'payment' ? 'bg-success-container text-success' : 'bg-error-container text-error'
-                              }`}>{getTypeIcon(transaction.type)}</span>
+                              }`}><Icon name={getTypeIcon(transaction.type)} size={20} /></span>
                               <span className="text-sm text-on-surface">
                                 {transaction.type === 'payment' ? 'دفع' :
                                  transaction.type === 'refund' ? 'استرجاع' : 'تحويل'}
@@ -474,6 +476,8 @@ export default function Transactions() {
 function TransactionDetailsModal({ transaction, onClose, onRefunded }: { transaction: Transaction; onClose: () => void; onRefunded?: () => void }) {
   const { showToast } = useToast();
   const [isRefunding, setIsRefunding] = useState(false);
+  // Refund is irreversible: ask first, then run the unchanged handleRefund
+  const [confirmRefund, setConfirmRefund] = useState(false);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
@@ -607,10 +611,10 @@ function TransactionDetailsModal({ transaction, onClose, onRefunded }: { transac
 
           {/* Actions */}
           <div className="flex flex-col md:flex-row gap-3 pt-4 border-t border-outline-variant">
-            <Button variant="outline" fullWidth leftIcon={<Icon name="download" size={20} />} onClick={handlePrintReceipt}>
+            <Button variant="outline" fullWidth leftIcon={<Icon name="print" size={20} />} onClick={handlePrintReceipt}>
               طباعة إيصال
             </Button>
-            <Button variant="outline" fullWidth leftIcon={<Icon name="download" size={20} />} onClick={handleShare}>
+            <Button variant="outline" fullWidth leftIcon={<Icon name="share" size={20} />} onClick={handleShare}>
               مشاركة
             </Button>
             {transaction.type === 'payment' && transaction.status === 'completed' && (
@@ -618,7 +622,7 @@ function TransactionDetailsModal({ transaction, onClose, onRefunded }: { transac
                 variant="danger"
                 fullWidth
                 leftIcon={isRefunding ? <Icon name="progress_activity" size={20} className="animate-spin" /> : <Icon name="restart_alt" size={20} />}
-                onClick={handleRefund}
+                onClick={() => setConfirmRefund(true)}
                 disabled={isRefunding}
               >
                 {isRefunding ? 'جاري الاسترجاع...' : 'استرجاع'}
@@ -626,6 +630,14 @@ function TransactionDetailsModal({ transaction, onClose, onRefunded }: { transac
             )}
           </div>
         </div>
+      <ConfirmDialog
+        open={confirmRefund}
+        onClose={() => setConfirmRefund(false)}
+        title="تأكيد الاسترجاع"
+        description={<>استرجاع <bdi>{formatCurrency(transaction.amount)}</bdi>{transaction.customerName ? <> لـ <bdi>{transaction.customerName}</bdi></> : null}؟ لا يمكن التراجع عن هذا الإجراء.</>}
+        confirmLabel="استرجاع"
+        onConfirm={handleRefund}
+      />
     </Dialog>
   );
 }

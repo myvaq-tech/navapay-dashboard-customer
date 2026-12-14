@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { invoiceSectionTabs } from '@/react-app/navigation/sectionTabs';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
@@ -11,21 +13,21 @@ import Chip from '@/react-app/components/ui/Chip';
 import Dialog from '@/react-app/components/ui/Dialog';
 import { isolate } from '@/react-app/components/ui/bidi';
 
-type InvoiceStatus = 'all' | 'draft' | 'pending' | 'paid' | 'overdue' | 'cancelled';
-
-const subTabs = [
-  { label: 'كل الفواتير', path: '/invoices' },
-  { label: 'الدورية', path: '/invoices/recurring' },
-  { label: 'روابط الدفع', path: '/invoices/payment-links' },
-];
+const INVOICE_STATUSES = ['all', 'draft', 'pending', 'paid', 'overdue', 'cancelled'] as const;
+type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
 export default function Invoices() {
   const { showToast } = useToast();
-  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<InvoiceStatus>('all');
+  // Deep links such as /invoices?status=pending (Dashboard) preselect the matching status chip.
+  // Same request as clicking that chip; the URL is only read once on mount.
+  const [activeTab, setActiveTab] = useState<InvoiceStatus>(() => {
+    const status = searchParams.get('status');
+    return status && (INVOICE_STATUSES as readonly string[]).includes(status) ? (status as InvoiceStatus) : 'all';
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [showActionsMenu, setShowActionsMenu] = useState<string | null>(null);
   const [invoiceToCancel, setInvoiceToCancel] = useState<Invoice | null>(null);
@@ -218,21 +220,7 @@ export default function Invoices() {
         </div>
 
         {/* Sub-navigation tabs */}
-        <div className="flex gap-1 mb-5 bg-surface-container p-1 rounded-np-md overflow-x-auto">
-          {subTabs.map(tab => (
-            <Link
-              key={tab.path}
-              to={tab.path}
-              className={`px-4 py-2 rounded-np-sm font-medium whitespace-nowrap transition-all text-sm ${
-                location.pathname === tab.path
-                  ? 'bg-surface-container-lowest text-primary '
-                  : 'text-on-surface-variant hover:text-on-surface'
-              }`}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </div>
+        <SectionTabs tabs={invoiceSectionTabs} label="أقسام الفواتير" className="mb-5" />
 
         {/* Status Tabs */}
         <div className="flex gap-2 mb-4 overflow-x-auto pb-1">
@@ -388,16 +376,17 @@ export default function Invoices() {
                               <button
                                 onClick={() => handleCopyPaymentLink(invoice)}
                                 disabled={!invoice.paymentLink}
-                                className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                                className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm disabled:opacity-38 disabled:cursor-not-allowed disabled:hover:bg-transparent"
                               >
                                 <Icon name="content_copy" size={16} />
                                 نسخ رابط الدفع
                               </button>
                               <button
-                                onClick={() => window.print()}
+                                // Prints this invoice (its details page) instead of the whole list page
+                                onClick={() => navigate(`/invoices/${invoice.id}?print=1`)}
                                 className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm"
                               >
-                                <Icon name="download" size={16} />
+                                <Icon name="print" size={16} />
                                 طباعة
                               </button>
                               <button

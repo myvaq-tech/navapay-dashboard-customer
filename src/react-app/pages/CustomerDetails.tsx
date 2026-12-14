@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
+import IconBadge from '@/react-app/components/ui/IconBadge';
+import { useBreadcrumbLabel } from '@/react-app/navigation/BreadcrumbContext';
 import { useParams, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { ApiError } from '@/react-app/services/api';
@@ -15,6 +16,8 @@ export default function CustomerDetails() {
   const { id } = useParams<{ id: string }>();
 
   const [customer, setCustomer] = useState<Customer | null>(null);
+  // Breadcrumb shows the name already loaded by this page (display only)
+  useBreadcrumbLabel(customer?.name);
   const [customerTransactions, setCustomerTransactions] = useState<CustomerTransaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingTransactions, setIsLoadingTransactions] = useState(false);
@@ -181,10 +184,11 @@ export default function CustomerDetails() {
     return badges[status] || badges['pending'];
   };
 
+  // Incoming money uses the incoming tone (DS 9.9); refunds and transfers stay neutral
   const getTypeIcon = (type: CustomerTransaction['type']) => {
-    if (type === 'payment') return '💰';
-    if (type === 'refund') return '↩️';
-    return '💸';
+    if (type === 'payment') return <IconBadge icon="arrow_downward" tone="incoming" size={32} />;
+    if (type === 'refund') return <IconBadge icon="undo" size={32} />;
+    return <IconBadge icon="swap_horiz" size={32} />;
   };
 
   const getMethodText = (method: CustomerTransaction['method']) => {
@@ -209,7 +213,6 @@ export default function CustomerDetails() {
 
   return (
     <>
-      <BackButton to="/customers" label="العملاء" />
       <div className="animate-fadeIn">
         {/* Header */}
         <div className="mb-6">
@@ -378,11 +381,7 @@ export default function CustomerDetails() {
               onAction={() => setReloadKey((k) => k + 1)}
             />
           ) : filteredTransactions.length === 0 ? (
-            <div className="text-center py-16">
-              <Icon name="shopping_bag" size={64} className="mx-auto text-outline mb-4" />
-              <h3 className="text-xl font-bold text-on-surface mb-2">لا توجد عمليات</h3>
-              <p className="text-on-surface-variant">لم يقم هذا العميل بأي عمليات بعد</p>
-            </div>
+            <EmptyState icon="shopping_bag" title="لا توجد عمليات" description="لم يقم هذا العميل بأي عمليات بعد" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
@@ -409,7 +408,7 @@ export default function CustomerDetails() {
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
-                            <span className="text-xl">{getTypeIcon(transaction.type)}</span>
+                            {getTypeIcon(transaction.type)}
                             <span className="text-sm text-on-surface">
                               {transaction.type === 'payment' ? 'دفع' :
                                transaction.type === 'refund' ? 'استرجاع' : 'تحويل'}
@@ -565,7 +564,7 @@ function TransactionDetailsModal({ transaction, customer, onClose }: { transacti
 
           {/* Actions */}
           <div className="flex gap-3 pt-4 border-t border-outline-variant">
-            <Button variant="outline" fullWidth leftIcon={<Icon name="download" size={20} />} onClick={() => window.print()}>
+            <Button variant="outline" fullWidth leftIcon={<Icon name="print" size={20} />} onClick={() => window.print()}>
               طباعة إيصال
             </Button>
             <Button variant="outline" fullWidth onClick={onClose}>

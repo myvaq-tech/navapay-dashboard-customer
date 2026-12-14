@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useToast } from '@/react-app/contexts/ToastContext';
 import { Link, useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
 import Input from '@/react-app/components/Input';
@@ -22,6 +23,7 @@ interface Step2Form {
 }
 
 export default function Register() {
+  const { showToast } = useToast();
   const [currentStep, setCurrentStep] = useState(1);
   const [step1Data, setStep1Data] = useState<Step1Form | null>(null);
   const [step2Data, setStep2Data] = useState<Step2Form | null>(null);
@@ -40,7 +42,7 @@ export default function Register() {
         setCurrentStep(3);
       } catch (error) {
         console.error('OTP request failed:', error);
-        alert(error instanceof Error ? error.message : 'فشل في إرسال رمز التحقق');
+        showToast('error', error instanceof Error ? error.message : 'فشل في إرسال رمز التحقق');
       }
     }
   };
@@ -72,8 +74,11 @@ export default function Register() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center px-4 py-8 relative overflow-hidden">
 
-      <BackButton />
       <div className="w-full max-w-2xl relative z-10">
+        {/* Inline at the top of the card column so it never overlaps content */}
+        <div className="mb-6">
+          <BackButton />
+        </div>
         {/* Logo and Header */}
         <div className="text-center mb-8 animate-fadeIn">
           <div className="inline-flex items-center justify-center w-20 h-20 bg-brand rounded-full mb-4">
@@ -183,20 +188,20 @@ function Step1({ onComplete }: { onComplete: (data: Step1Form) => void }) {
         {password && (
           <div className="mt-2 space-y-1">
             <div className="flex items-center text-sm">
-              <span className={strength.length ? 'text-success' : 'text-on-surface-variant'}>
-                {strength.length ? '✓' : '✗'}
+              <span className={`inline-flex ${strength.length ? 'text-success' : 'text-on-surface-variant'}`}>
+                <Icon name={strength.length ? 'check' : 'close'} size={20} />
               </span>
               <span className="ms-2">8 أحرف على الأقل</span>
             </div>
             <div className="flex items-center text-sm">
-              <span className={strength.uppercase ? 'text-success' : 'text-on-surface-variant'}>
-                {strength.uppercase ? '✓' : '✗'}
+              <span className={`inline-flex ${strength.uppercase ? 'text-success' : 'text-on-surface-variant'}`}>
+                <Icon name={strength.uppercase ? 'check' : 'close'} size={20} />
               </span>
               <span className="ms-2">حرف كبير واحد على الأقل</span>
             </div>
             <div className="flex items-center text-sm">
-              <span className={strength.number ? 'text-success' : 'text-on-surface-variant'}>
-                {strength.number ? '✓' : '✗'}
+              <span className={`inline-flex ${strength.number ? 'text-success' : 'text-on-surface-variant'}`}>
+                <Icon name={strength.number ? 'check' : 'close'} size={20} />
               </span>
               <span className="ms-2">رقم واحد على الأقل</span>
             </div>
@@ -448,10 +453,12 @@ function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Da
         السابق
       </Button>
 
-      {/* Help Text */}
-      <div className="mt-4 text-center text-sm text-on-surface-variant bg-surface-container-low rounded-np-md p-3">
-        <p>للاختبار، استخدم الرمز: <span className="font-mono font-bold">123456</span></p>
-      </div>
+      {/* Help Text: test OTP hint, development builds only */}
+      {import.meta.env.DEV && (
+        <div className="mt-4 text-center text-sm text-on-surface-variant bg-surface-container-low rounded-np-md p-3">
+          <p>للاختبار، استخدم الرمز: <span className="font-mono font-bold">123456</span></p>
+        </div>
+      )}
     </div>
   );
 }

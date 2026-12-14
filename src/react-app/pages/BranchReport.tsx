@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
 
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
@@ -18,6 +19,7 @@ interface BranchPerformance {
 }
 
 export default function BranchReport() {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -119,7 +121,7 @@ export default function BranchReport() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-start">
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-success text-sm">✓</span>
+                    <Icon name="check" size={16} className="text-success" />
                   </div>
                   <div>
                     <p className="font-bold text-on-surface">تقارير أداء الفروع</p>
@@ -128,7 +130,7 @@ export default function BranchReport() {
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-success text-sm">✓</span>
+                    <Icon name="check" size={16} className="text-success" />
                   </div>
                   <div>
                     <p className="font-bold text-on-surface">إدارة عدة فروع</p>
@@ -137,7 +139,7 @@ export default function BranchReport() {
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-success text-sm">✓</span>
+                    <Icon name="check" size={16} className="text-success" />
                   </div>
                   <div>
                     <p className="font-bold text-on-surface">تحليلات متقدمة</p>
@@ -146,7 +148,7 @@ export default function BranchReport() {
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-success text-sm">✓</span>
+                    <Icon name="check" size={16} className="text-success" />
                   </div>
                   <div>
                     <p className="font-bold text-on-surface">تعيين المديرين</p>
@@ -155,7 +157,7 @@ export default function BranchReport() {
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-success text-sm">✓</span>
+                    <Icon name="check" size={16} className="text-success" />
                   </div>
                   <div>
                     <p className="font-bold text-on-surface">تقارير الموظفين</p>
@@ -164,7 +166,7 @@ export default function BranchReport() {
                 </div>
                 <div className="flex items-start gap-3">
                   <div className="w-6 h-6 rounded-full bg-success-container flex items-center justify-center flex-shrink-0 mt-0.5">
-                    <span className="text-success text-sm">✓</span>
+                    <Icon name="check" size={16} className="text-success" />
                   </div>
                   <div>
                     <p className="font-bold text-on-surface">إدارة الرواتب</p>
@@ -177,7 +179,7 @@ export default function BranchReport() {
             <div className="flex gap-4 justify-center">
               <Button
                 variant="outline"
-                onClick={() => window.history.back()}
+                onClick={() => navigate('/reports')}
               >
                 العودة
               </Button>

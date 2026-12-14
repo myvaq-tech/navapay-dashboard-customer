@@ -137,8 +137,11 @@ export default function ForgotPassword() {
   return (
     <div className="min-h-screen bg-background flex items-center justify-center px-4 py-8 relative overflow-hidden">
 
-      <BackButton to="/login" label="تسجيل الدخول" />
       <div className="w-full max-w-md relative z-10">
+        {/* Inline at the top of the card column so it never overlaps content */}
+        <div className="mb-6">
+          <BackButton to="/login" label="تسجيل الدخول" />
+        </div>
         {/* Logo and Header */}
         <div className="text-center mb-8 animate-fadeIn">
           <div className="inline-flex items-center justify-center w-20 h-20 bg-brand rounded-full mb-4">
@@ -251,9 +254,12 @@ export default function ForgotPassword() {
                 تغيير رقم الجوال
               </Button>
 
-              <div className="mt-4 text-center text-sm text-on-surface-variant bg-surface-container-low rounded-np-md p-3">
-                <p>للاختبار، استخدم الرمز: <span className="font-mono font-bold">123456</span></p>
-              </div>
+              {/* Test OTP hint, development builds only */}
+              {import.meta.env.DEV && (
+                <div className="mt-4 text-center text-sm text-on-surface-variant bg-surface-container-low rounded-np-md p-3">
+                  <p>للاختبار، استخدم الرمز: <span className="font-mono font-bold">123456</span></p>
+                </div>
+              )}
             </div>
           )}
 

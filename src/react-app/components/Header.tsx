@@ -8,6 +8,9 @@ import ThemeToggle from './ui/ThemeToggle';
 import Avatar from './ui/Avatar';
 import { CountBadge } from './ui/Badge';
 import { cx } from './ui/cx';
+import Breadcrumbs, { type Crumb } from './Breadcrumbs';
+import { getTrail } from '../navigation/routes';
+import { useEntityLabel } from '../navigation/BreadcrumbContext';
 
 /** Status dot color for a notification type (meaning-bearing colors only). */
 function notificationDotClass(type: string): string {
@@ -39,6 +42,15 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
+
+  // Show a 1px outline-variant edge once content scrolls under the bar (DS 6: tone + hairline, no shadow).
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 0);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const fetchNotifications = async () => {
@@ -76,40 +88,50 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
     navigate('/notifications');
   };
 
-  const topLevelPaths = new Set([
-    '/', '/pos', '/wallet', '/invoices', '/transactions', '/reports',
-    '/customers', '/reminders', '/categories', '/activity', '/settings',
-    '/notifications', '/employees', '/branches', '/payroll', '/developers',
-  ]);
-  const showBackButton = !topLevelPaths.has(location.pathname);
-
-  const handleBack = () => {
-    const parts = location.pathname.split('/').filter(Boolean);
-    if (parts.length <= 1) {
-      navigate('/');
-    } else {
-      navigate('/' + parts.slice(0, -1).join('/'));
-    }
-  };
+  // One back control per screen: the parent route from the route map (B01) plus the breadcrumb trail (B02).
+  const trail = getTrail(location.pathname);
+  const entityLabel = useEntityLabel();
+  const crumbs: Crumb[] = trail.map((item, i) => ({
+    href: item.href,
+    label:
+      item.meta.entity && entityLabel?.path === location.pathname && trail.slice(i + 1).every((t) => !t.meta.entity)
+        ? entityLabel.label
+        : item.meta.label,
+  }));
+  const parentCrumb = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
+  const onNotifications = location.pathname === '/notifications';
 
   const displayName = user?.name || 'المستخدم';
 
   return (
     // Transparent top bar: same tone as the canvas so scrolling content does not show through.
-    <header className="bg-background sticky top-0 z-30">
-      <div className="px-[var(--np-space-screen-x)] py-2.5 flex items-center justify-between">
+    // Fixed 64px including the 1px bottom border, which is transparent until the page scrolls.
+    <header
+      className={cx(
+        'h-16 bg-background sticky top-0 z-30 border-b transition-colors',
+        scrolled ? 'border-outline-variant' : 'border-transparent',
+      )}
+    >
+      <div className="h-full px-[var(--np-space-screen-x)] flex items-center justify-between">
         {/* Start section */}
-        <div className="flex items-center gap-2">
-          {showBackButton && (
-            <button
-              onClick={handleBack}
-              className="press flex items-center gap-2 min-h-btn-sm px-3 rounded-np-pill text-on-surface hover:bg-surface-container type-title-small"
-            >
-              <Icon name="arrow_back" />
-              <span className="hidden sm:inline">رجوع</span>
-            </button>
-          )}
+        <div className="flex items-center gap-2 min-w-0">
           <CircleIconButton icon="menu" label="القائمة" onClick={onMenuClick} className="lg:hidden" />
+          {parentCrumb && (
+            <>
+              <CircleIconButton
+                icon="arrow_back"
+                label={`رجوع إلى ${parentCrumb.label}`}
+                onClick={() => navigate(parentCrumb.href)}
+              />
+              {/* Below md only the parent name; the full trail from md up */}
+              <span className="md:hidden min-w-0 truncate type-title-small text-on-surface">
+                <bdi>{parentCrumb.label}</bdi>
+              </span>
+              <div className="hidden md:block min-w-0">
+                <Breadcrumbs items={crumbs} />
+              </div>
+            </>
+          )}
         </div>
 
         {/* End section */}
@@ -123,6 +145,9 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
               label="الإشعارات"
               dot={unreadCount > 0}
               onClick={() => setShowNotifications(!showNotifications)}
+              // Selected look while on the notifications page (it has no sidebar item)
+              aria-current={onNotifications ? 'page' : undefined}
+              className={onNotifications ? '!bg-surface-container-high' : undefined}
             />
 
             {/* Notifications Dropdown */}

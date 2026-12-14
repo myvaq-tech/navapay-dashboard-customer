@@ -218,6 +218,7 @@ export default function Wallet() {
               onClick={() => setShowWithdrawModal(true)}
               disabled
               title="غير متاح حالياً: لا يوجد سحب لمحفظة التاجر في النواة بعد"
+              aria-describedby="wallet-coming-soon"
             >
               سحب (قريباً)
             </Button>
@@ -228,10 +229,15 @@ export default function Wallet() {
               onClick={() => setShowDepositModal(true)}
               disabled
               title="غير متاح حالياً: لا يوجد إيداع لمحفظة التاجر في النواة بعد"
+              aria-describedby="wallet-coming-soon"
             >
               إيداع (قريباً)
             </Button>
           </div>
+          {/* Visible reason (the title tooltip is invisible on touch) */}
+          <p id="wallet-coming-soon" className="mt-2 type-body-small text-on-ink-surface-variant">
+            السحب والإيداع غير متاحين حالياً لمحفظة التاجر
+          </p>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
@@ -239,8 +245,9 @@ export default function Wallet() {
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 md:p-6 animate-slideUp">
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-bold text-on-surface">آخر الحركات</h3>
-              <Link to="/wallet/history" className="text-sm text-primary hover:text-primary font-medium">
-                عرض الكل ←
+              <Link to="/wallet/history" className="inline-flex items-center gap-1 text-sm text-primary hover:text-primary font-medium">
+                عرض الكل
+                <Icon name="keyboard_arrow_right" size={20} />
               </Link>
             </div>
 
@@ -326,7 +333,7 @@ export default function Wallet() {
                   <div key={account.id} className="p-4 bg-surface-container-low border border-outline-variant rounded-np-md hover:border-outline-variant transition-colors">
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 bg-surface-container-low rounded-full flex items-center justify-center">
+                        <div className="w-12 h-12 bg-surface-container rounded-full flex items-center justify-center">
                           <Icon name="credit_card" size={24} className="text-primary" />
                         </div>
                         <div>

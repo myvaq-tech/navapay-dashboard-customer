@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { ComingSoonBadge } from '@/react-app/components/ui/ComingSoon';
 
 import { useSearchParams } from 'react-router';
 import Button from '@/react-app/components/Button';
@@ -10,14 +11,18 @@ import { ApiError, authService, getErrorMessage } from '../services';
 import type { CurrentSessionInfo, UserDevice, UserSession } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 
-type Tab = 'profile' | 'store' | 'security' | 'notifications' | 'billing' | 'receipt';
+const TAB_IDS = ['profile', 'store', 'security', 'notifications', 'billing', 'receipt'] as const;
+type Tab = (typeof TAB_IDS)[number];
 
 export default function Settings() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as Tab) || 'profile';
+  // Unknown ?tab= values fall back to the profile tab instead of rendering an empty panel
+  const requestedTab = searchParams.get('tab');
+  const activeTab: Tab = (TAB_IDS as readonly string[]).includes(requestedTab ?? '') ? (requestedTab as Tab) : 'profile';
 
+  // replace: switching tabs does not add browser-history steps (one back press leaves Settings)
   const setActiveTab = (tab: Tab) => {
-    setSearchParams({ tab });
+    setSearchParams({ tab }, { replace: true });
   };
 
   const tabs = [
@@ -148,7 +153,7 @@ function ProfileSettings() {
               </span>
             </div>
             {/* Backend has no user avatar yet (no field and no upload endpoint) */}
-            <button disabled className="absolute bottom-0 start-0 w-8 h-8 bg-surface-container-lowest border border-outline-variant rounded-full flex items-center justify-center opacity-50 cursor-not-allowed">
+            <button disabled className="absolute bottom-0 start-0 w-8 h-8 bg-surface-container-lowest border border-outline-variant rounded-full flex items-center justify-center opacity-38 cursor-not-allowed">
               <Icon name="photo_camera" size={16} className="text-on-surface-variant" />
             </button>
           </div>
@@ -616,7 +621,7 @@ function ChangePinDialog({ open, onClose }: { open: boolean; onClose: () => void
                   type="button"
                   onClick={requestOtp}
                   disabled={isBusy}
-                  className="type-body-small text-on-surface underline disabled:opacity-50"
+                  className="type-body-small text-on-surface underline disabled:opacity-38"
                 >
                   إعادة إرسال رمز التحقق
                 </button>
@@ -628,7 +633,7 @@ function ChangePinDialog({ open, onClose }: { open: boolean; onClose: () => void
                     setNotice(null);
                   }}
                   disabled={isBusy}
-                  className="type-body-small text-on-surface-variant underline disabled:opacity-50"
+                  className="type-body-small text-on-surface-variant underline disabled:opacity-38"
                 >
                   رجوع
                 </button>
@@ -1190,9 +1195,12 @@ function BillingSettings() {
                 <p className="text-sm text-on-surface-variant mb-2">
                   تاريخ التجديد التالي: <span className="font-bold text-on-surface-variant">غير متاح حالياً</span>
                 </p>
-                <Button variant="outline" size="sm" disabled>
-                  إلغاء الاشتراك
-                </Button>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" disabled>
+                    إلغاء الاشتراك
+                  </Button>
+                  <ComingSoonBadge />
+                </div>
               </div>
             )}
           </div>
@@ -1217,9 +1225,12 @@ function BillingSettings() {
                   <p className="text-sm text-on-surface-variant">تاريخ الانتهاء: —</p>
                 </div>
               </div>
-              <Button variant="outline" size="sm" disabled>
-                تعديل
-              </Button>
+              <div className="flex items-center gap-2">
+                <ComingSoonBadge />
+                <Button variant="outline" size="sm" disabled>
+                  تعديل
+                </Button>
+              </div>
             </div>
           </div>
 

@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { getCustomerSectionTabs } from '@/react-app/navigation/sectionTabs';
 
 import Button from '@/react-app/components/Button';
 import CreateBulkTransferModal from '@/react-app/components/CreateBulkTransferModal';
@@ -133,19 +135,19 @@ export default function Payroll() {
             <h3 className="font-bold text-on-surface mb-4">ما الذي ستحصل عليه؟</h3>
             <ul className="text-start space-y-3 text-on-surface">
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>إرسال رواتب الموظفين دفعة واحدة</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>دفع الموردين والمقاولين بسهولة</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>معالجة استرجاعات متعددة في آن واحد</span>
               </li>
               <li className="flex items-start gap-3">
-                <span className="text-success text-xl">✓</span>
+                <Icon name="check" size={24} className="text-success shrink-0" />
                 <span>تتبع حالة كل دفعة وتقارير مفصلة</span>
               </li>
             </ul>
@@ -190,7 +192,7 @@ export default function Payroll() {
     const badges = {
       draft: { text: 'مسودة', class: 'bg-surface-container text-on-surface', icon: null },
       // الموافقة تنقل الدفعة إلى pending بانتظار التنفيذ
-      pending: { text: 'بانتظار التنفيذ', class: 'bg-pending-container text-pending', icon: <Icon name="error" size={14} /> },
+      pending: { text: 'بانتظار التنفيذ', class: 'bg-pending-container text-pending', icon: <Icon name="schedule" size={14} /> },
       processing: { text: 'قيد المعالجة', class: 'bg-surface-container text-primary', icon: null },
       completed: { text: 'مكتملة', class: 'bg-success-container text-success', icon: <Icon name="check_circle" size={14} /> },
       partially_failed: { text: 'مكتملة جزئياً', class: 'bg-error-container text-error', icon: <Icon name="error" size={14} /> },
@@ -218,6 +220,8 @@ export default function Payroll() {
               دفعة جديدة
             </Button>
           </div>
+
+          <SectionTabs tabs={getCustomerSectionTabs(isEnterprise)} label="أقسام العملاء" className="mb-6" />
 
           {/* Stats Cards */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
@@ -317,20 +321,14 @@ export default function Payroll() {
               onAction={fetchBulkTransfers}
             />
           ) : filteredTransfers.length === 0 ? (
-            <div className="text-center py-16">
-              <Icon name="group" size={64} className="mx-auto text-outline mb-4" />
-              <h3 className="text-xl font-bold text-on-surface mb-2">
-                {searchQuery ? 'لا توجد نتائج' : 'لا توجد دفعات جماعية بعد'}
-              </h3>
-              <p className="text-on-surface-variant mb-6">
-                {searchQuery ? 'جرب البحث بكلمات مختلفة' : 'ابدأ بإنشاء دفعتك الأولى'}
-              </p>
-              {!searchQuery && (
-                <Button leftIcon={<Icon name="add" size={20} />} onClick={() => setIsCreateModalOpen(true)}>
-                  دفعة جديدة
-                </Button>
-              )}
-            </div>
+<EmptyState
+                icon={searchQuery ? 'search' : 'group'}
+                title={searchQuery ? 'لا توجد نتائج' : 'لا توجد دفعات جماعية بعد'}
+                description={searchQuery ? 'جرب البحث بكلمات مختلفة' : 'ابدأ بإنشاء دفعتك الأولى'}
+                actionLabel={searchQuery ? undefined : 'دفعة جديدة'}
+                actionIcon="add"
+                onAction={() => setIsCreateModalOpen(true)}
+              />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">

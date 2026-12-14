@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { getCustomerSectionTabs } from '@/react-app/navigation/sectionTabs';
 
 import Button from '@/react-app/components/Button';
 import AddCustomerModal from '@/react-app/components/AddCustomerModal';
@@ -7,28 +9,12 @@ import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { useAuth } from '@/react-app/contexts/AuthContext';
 import { customersService, Customer, CreateCustomerDto, getErrorMessage } from '@/react-app/services';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { Icon } from '@/react-app/components/ui/Icon';
-
-const getSubTabs = (isEnterprise: boolean) => {
-  const tabs = [
-    { label: 'العملاء', path: '/customers' },
-  ];
-  if (isEnterprise) {
-    tabs.push(
-      { label: 'الموظفين', path: '/employees' },
-      { label: 'الفروع', path: '/branches' },
-      { label: 'الرواتب', path: '/payroll' },
-      { label: 'المطورين', path: '/developers' },
-    );
-  }
-  return tabs;
-};
 
 export default function Customers() {
   const { showToast } = useToast();
   const { isEnterprise } = useAuth();
-  const location = useLocation();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -41,7 +27,7 @@ export default function Customers() {
   // Failed list request (message): shown as an error state with retry instead of an empty list
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const subTabs = getSubTabs(isEnterprise);
+  const subTabs = getCustomerSectionTabs(isEnterprise);
 
   const fetchCustomers = useCallback(async () => {
     setIsLoading(true);
@@ -175,21 +161,7 @@ export default function Customers() {
 
           {/* Sub-navigation tabs */}
           {subTabs.length > 1 && (
-            <div className="flex gap-1 mb-5 bg-surface-container p-1 rounded-np-md overflow-x-auto">
-              {subTabs.map(tab => (
-                <Link
-                  key={tab.path}
-                  to={tab.path}
-                  className={`px-4 py-2 rounded-np-sm font-medium whitespace-nowrap transition-all text-sm ${
-                    location.pathname === tab.path
-                      ? 'bg-surface-container-lowest text-primary '
-                      : 'text-on-surface-variant hover:text-on-surface'
-                  }`}
-                >
-                  {tab.label}
-                </Link>
-              ))}
-            </div>
+            <SectionTabs tabs={subTabs} label="أقسام العملاء" className="mb-5" />
           )}
 
           {/* Stats Cards */}

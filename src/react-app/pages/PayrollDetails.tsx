@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
+import { useBreadcrumbLabel } from '@/react-app/navigation/BreadcrumbContext';
 import { useParams, useNavigate, Link } from 'react-router';
 
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import { ApiError } from '@/react-app/services/api';
@@ -22,6 +22,8 @@ export default function PayrollDetails() {
   const navigate = useNavigate();
   const { showToast } = useToast();
   const [transfer, setTransfer] = useState<BulkTransferDetails | null>(null);
+  // Breadcrumb shows the name already loaded by this page (display only)
+  useBreadcrumbLabel(transfer?.name);
   const [isLoading, setIsLoading] = useState(true);
   // فشل التحميل الأولي (null عند 404 حقيقي) + زر إعادة المحاولة
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -260,7 +262,7 @@ export default function PayrollDetails() {
     const badges = {
       draft: { text: 'مسودة', class: 'bg-surface-container text-on-surface', icon: null },
       // الموافقة تنقل الدفعة إلى pending بانتظار التنفيذ
-      pending: { text: 'بانتظار التنفيذ', class: 'bg-pending-container text-pending', icon: <Icon name="error" size={16} /> },
+      pending: { text: 'بانتظار التنفيذ', class: 'bg-pending-container text-pending', icon: <Icon name="schedule" size={16} /> },
       processing: { text: 'قيد المعالجة', class: 'bg-surface-container text-primary', icon: null },
       completed: { text: 'مكتملة', class: 'bg-success-container text-success', icon: <Icon name="check_circle" size={16} /> },
       partially_failed: { text: 'مكتملة جزئياً', class: 'bg-error-container text-error', icon: <Icon name="error" size={16} /> },
@@ -272,7 +274,7 @@ export default function PayrollDetails() {
   const getRecipientStatusBadge = (status: BulkTransferRecipient['status']) => {
     const badges = {
       completed: { text: 'مكتملة', class: 'bg-success-container text-success', icon: <Icon name="check_circle" size={14} /> },
-      pending: { text: 'قيد الانتظار', class: 'bg-pending-container text-pending', icon: <Icon name="error" size={14} /> },
+      pending: { text: 'قيد الانتظار', class: 'bg-pending-container text-pending', icon: <Icon name="schedule" size={14} /> },
       failed: { text: 'فاشلة', class: 'bg-error-container text-error', icon: <Icon name="cancel" size={14} /> }
     };
     return badges[status];
@@ -297,7 +299,6 @@ export default function PayrollDetails() {
 
   return (
     <>
-      <BackButton to="/payroll" label="الدفعات الجماعية" />
       <div className="animate-fadeIn">
         {/* Header */}
         <div className="mb-6">
@@ -404,7 +405,7 @@ export default function PayrollDetails() {
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {pendingCount > 0 && (
                 <div className="flex items-center gap-3 p-4 bg-pending-container rounded-np-md border border-pending/30">
-                  <Icon name="error" size={24} className="text-pending flex-shrink-0" />
+                  <Icon name="schedule" size={24} className="text-pending flex-shrink-0" />
                   <div>
                     <p className="font-bold text-on-surface font-numbers">{pendingCount} دفعة</p>
                     <p className="text-sm text-on-surface-variant">قيد الانتظار</p>
@@ -443,11 +444,7 @@ export default function PayrollDetails() {
           </div>
 
           {recipients.length === 0 ? (
-            <div className="text-center py-16">
-              <Icon name="group" size={64} className="mx-auto text-outline mb-4" />
-              <h3 className="text-xl font-bold text-on-surface mb-2">لا يوجد مستلمين</h3>
-              <p className="text-on-surface-variant">لم يتم إضافة أي مستلمين لهذه الدفعة</p>
-            </div>
+            <EmptyState icon="group" title="لا يوجد مستلمين" description="لم يتم إضافة أي مستلمين لهذه الدفعة" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">

@@ -1,13 +1,20 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { QRCodeSVG } from 'qrcode.react';
 import Button from '@/react-app/components/Button';
-import BackButton from '@/react-app/components/BackButton';
 import { posService, POSPaymentSession, RecentCustomer, getErrorMessage } from '../services';
 import { useToast } from '../contexts/ToastContext';
 import { Icon } from '@/react-app/components/ui/Icon';
 
 type PaymentMethod = 'unified' | 'qr-scan' | 'phone' | null;
+
+// History guard (B07): each payment step owns one history entry (/pos?step=...), so the browser back button
+// runs the same action as that screen's own back / cancel button instead of leaving POS mid-payment.
+const stepDepth = (method: PaymentMethod) => (method === null ? 0 : method === 'unified' ? 1 : 2);
+const readStep = (search: string): PaymentMethod => {
+  const step = new URLSearchParams(search).get('step');
+  return step === 'unified' || step === 'qr-scan' || step === 'phone' ? step : null;
+};
 
 // النواة تقبل مبلغاً يرسله الدافع بدل مبلغ رمز QR، لذلك لا نعتبر الدفعة ناجحة إلا إذا طابق المبلغ المطلوب
 const isPaidAmountMatching = (paidAmount: number, requestedAmount: string) =>
@@ -54,6 +61,56 @@ export default function POS() {
   const navigate = useNavigate();
   const [amount, setAmount] = useState('0');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(null);
+  const location = useLocation();
+  const paymentMethodRef = useRef<PaymentMethod>(null);
+  paymentMethodRef.current = paymentMethod;
+  // Entries this page pushed (so a step-back never leaves the app), and a flag set while the browser already popped
+  const pushedSteps = useRef(0);
+  const poppedByBrowser = useRef(false);
+  // The unified screen registers its existing cancel handler (cancels the session) here
+  const unifiedBackRef = useRef<(() => void) | null>(null);
+
+  const goToStep = (next: PaymentMethod) => {
+    const from = paymentMethodRef.current;
+    setPaymentMethod(next);
+    if (stepDepth(next) > stepDepth(from)) {
+      navigate(`/pos?step=${next}`);
+      pushedSteps.current += 1;
+    } else if (stepDepth(next) < stepDepth(from)) {
+      if (poppedByBrowser.current) {
+        poppedByBrowser.current = false;
+      } else if (pushedSteps.current > 0) {
+        pushedSteps.current -= 1;
+        navigate(-1);
+      } else {
+        navigate(next ? `/pos?step=${next}` : '/pos', { replace: true });
+      }
+    }
+  };
+
+  // A step in the URL without its screen (reload, or back from /pos/success) → plain keypad
+  useEffect(() => {
+    if (readStep(location.search) !== null && paymentMethodRef.current === null) {
+      navigate('/pos', { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Browser back while on a payment step → run that screen's own back action
+  useEffect(() => {
+    const urlStep = readStep(location.search);
+    const current = paymentMethodRef.current;
+    if (stepDepth(urlStep) >= stepDepth(current)) return;
+    poppedByBrowser.current = true;
+    pushedSteps.current = Math.max(0, pushedSteps.current - 1);
+    if (current === 'unified') {
+      if (unifiedBackRef.current) unifiedBackRef.current();
+      else goToStep(null);
+    } else {
+      goToStep('unified');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.search]);
 
   const goToSuccess = (data: POSSuccessData) => {
     navigate('/pos/success', { state: { ...data, timestamp: new Date().toISOString() } });
@@ -95,7 +152,7 @@ export default function POS() {
 
   const handleCollect = () => {
     if (amount === '0') return;
-    setPaymentMethod('unified');
+    goToStep('unified');
   };
 
   // Unified payment → NFC + QR (default)
@@ -103,27 +160,27 @@ export default function POS() {
     return (
       <UnifiedPayment
         amount={amount}
-        onBack={() => setPaymentMethod(null)}
+        onBack={() => goToStep(null)}
         onSuccess={goToSuccess}
-        onSwitchMethod={(method: 'qr-scan' | 'phone') => setPaymentMethod(method)}
+        onSwitchMethod={(method: 'qr-scan' | 'phone') => goToStep(method)}
         onOpenCustomerDisplay={openCustomerDisplay}
+        backRef={unifiedBackRef}
       />
     );
   }
 
   // QR Scan → camera to scan customer's QR
   if (paymentMethod === 'qr-scan') {
-    return <QRScanPayment amount={amount} onBack={() => setPaymentMethod('unified')} onSuccess={goToSuccess} />;
+    return <QRScanPayment amount={amount} onBack={() => goToStep('unified')} onSuccess={goToSuccess} />;
   }
 
   // Phone → enter customer phone number
   if (paymentMethod === 'phone') {
-    return <PhonePayment amount={amount} onBack={() => setPaymentMethod('unified')} onSuccess={goToSuccess} />;
+    return <PhonePayment amount={amount} onBack={() => goToStep('unified')} onSuccess={goToSuccess} />;
   }
 
   return (
     <div className="bg-surface-container-low p-4">
-      <BackButton to="/" label="الرئيسية" />
       {/* Header */}
       <div className="max-w-2xl mx-auto mb-6">
         <div className="flex items-center justify-between">
@@ -216,18 +273,24 @@ export default function POS() {
               {[
                 { icon: 'restart_alt' as const, label: 'استرجاع', color: 'bg-surface-container text-on-surface-variant', path: '/transactions' },
                 { icon: 'description' as const, label: 'فاتورة', color: 'bg-success-container text-success', path: '/invoices/create' },
-                { icon: 'qr_code' as const, label: 'QR ثابت', color: 'bg-surface-container text-on-surface-variant', path: '/pos/qr' },
+                // No /pos/qr route exists yet: shown as coming soon instead of opening a blank page (B08)
+                { icon: 'qr_code' as const, label: 'QR ثابت', color: 'bg-surface-container text-on-surface-variant', path: '/pos/qr', comingSoon: true },
                 { icon: 'history' as const, label: 'آخر عملية', color: 'bg-surface-container-low text-primary', path: '/transactions' },
               ].map((action) => (
                 <button
                   key={action.label}
                   onClick={() => navigate(action.path)}
-                  className="flex flex-col items-center gap-2 p-3 rounded-np-md transition-all duration-200 hover:-translate-y-0.5 bg-surface-container-lowest/60 border border-outline-variant"
+                  disabled={'comingSoon' in action}
+                  title={'comingSoon' in action ? 'قريباً' : undefined}
+                  className="flex flex-col items-center gap-2 p-3 rounded-np-md transition-all duration-200 hover:-translate-y-0.5 bg-surface-container-lowest/60 border border-outline-variant disabled:opacity-38 disabled:cursor-not-allowed disabled:hover:translate-y-0"
                 >
                   <div className={`w-10 h-10 ${action.color} rounded-full flex items-center justify-center`}>
                     <Icon name={action.icon} size={18} />
                   </div>
                   <span className="text-xs font-medium text-on-surface-variant">{action.label}</span>
+                  {'comingSoon' in action && (
+                    <span className="type-label-small text-on-surface-variant">قريباً</span>
+                  )}
                 </button>
               ))}
             </div>
@@ -247,12 +310,15 @@ function UnifiedPayment({
   onSuccess,
   onSwitchMethod,
   onOpenCustomerDisplay,
+  backRef,
 }: {
   amount: string;
   onBack: () => void;
   onSuccess: (data: POSSuccessData) => void;
   onSwitchMethod: (method: 'qr-scan' | 'phone') => void;
   onOpenCustomerDisplay: (sessionId?: string) => void;
+  /** Receives this screen's cancel handler so the browser back button can run it. */
+  backRef?: { current: (() => void) | null };
 }) {
   const [session, setSession] = useState<POSPaymentSession | null>(null);
   // يُحسب من expiresAt الخاص بالجلسة؛ 300 قيمة مبدئية فقط حتى تُنشأ الجلسة
@@ -368,6 +434,7 @@ function UnifiedPayment({
     }
     onBack();
   };
+  if (backRef) backRef.current = handleCancel;
 
   return (
     <div className="bg-surface-container-low p-4 flex items-center justify-center">

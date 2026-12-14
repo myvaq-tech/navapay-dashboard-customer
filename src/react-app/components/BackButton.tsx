@@ -20,11 +20,11 @@ export default function BackButton({ to = '/', label = 'الرئيسية', class
   };
 
   return (
-    // Same on-screen corner as before (physical left = end side in RTL), expressed logically.
+    // Inline pill (no longer fixed): placed by the page, so it never covers header controls or content.
     <button
       onClick={handleClick}
       className={cx(
-        'press fixed top-4 end-4 z-50 flex items-center gap-2 min-h-btn-sm px-4 rounded-np-pill',
+        'press inline-flex items-center gap-2 min-h-btn-sm px-4 rounded-np-pill',
         'bg-surface-container-lowest border border-outline-variant text-on-surface type-title-small',
         className,
       )}

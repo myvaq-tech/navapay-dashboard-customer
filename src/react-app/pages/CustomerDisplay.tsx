@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import BackButton from '@/react-app/components/BackButton';
+import CircleIconButton from '@/react-app/components/ui/CircleIconButton';
+import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../contexts/AuthContext';
 import { posService, POSPaymentSession } from '../services';
-import { useLocation, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Icon } from '@/react-app/components/ui/Icon';
 
 type DisplayState = 'idle' | 'amount' | 'waiting' | 'success' | 'failed';
@@ -23,7 +24,17 @@ export default function CustomerDisplay() {
 
   const [state, setState] = useState<DisplayState>('idle');
   const [amount, setAmount] = useState(passedAmount);
-  const [, setSession] = useState<POSPaymentSession | null>(null);
+  const [session, setSession] = useState<POSPaymentSession | null>(null);
+  const navigate = useNavigate();
+
+  // This screen faces the customer: a small close control instead of a labelled back button into the dashboard.
+  // It closes the window POS opened; if the browser refuses (screen opened directly), it returns to POS.
+  const handleClose = () => {
+    window.close();
+    setTimeout(() => {
+      if (!window.closed) navigate('/pos');
+    }, 100);
+  };
 
   const storeName = user?.merchantName || 'NavaPay';
 
@@ -69,7 +80,7 @@ export default function CustomerDisplay() {
 
   return (
     <div className="min-h-screen bg-ink-surface flex items-center justify-center p-8">
-      <BackButton to="/pos" label="نقاط البيع" className="bg-surface-container-lowest/90" />
+      <CircleIconButton icon="close" label="إغلاق شاشة العميل" onClick={handleClose} className="fixed top-4 end-4 z-50" />
       <div className="w-full max-w-2xl">
         {/* Idle State */}
         {state === 'idle' && (
@@ -96,9 +107,19 @@ export default function CustomerDisplay() {
 
               {/* QR Code */}
               <div className="inline-block bg-surface-container-lowest p-8 rounded-np-md">
-                <div className="w-64 h-64 bg-ink-surface rounded-np-md flex items-center justify-center">
-                  <Icon name="qr_code" size={200} className="text-on-ink-surface" />
-                </div>
+                {/* Real QR only when the session already polled by this page carries one; otherwise the placeholder */}
+                {session?.qrCode ? (
+                  <QRCodeSVG
+                    value={session.qrCode}
+                    size={256}
+                    bgColor="#ffffff" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+                    fgColor="#000000" // ds-allow: QR يحتاج تبايناً ثابتاً (أبيض/أسود) ليبقى قابلاً للمسح في أي ثيم
+                  />
+                ) : (
+                  <div className="w-64 h-64 bg-ink-surface rounded-np-md flex items-center justify-center">
+                    <Icon name="qr_code" size={200} className="text-on-ink-surface" />
+                  </div>
+                )}
               </div>
 
               <p className="text-on-ink-surface text-2xl mt-8">امسح للدفع بتطبيق NavaPay</p>
@@ -133,7 +154,7 @@ export default function CustomerDisplay() {
             <div className="w-48 h-48 mx-auto mb-8 bg-success rounded-full flex items-center justify-center animate-scaleIn">
               <Icon name="check" size={120} className="text-on-success" />
             </div>
-            <h1 className="text-7xl font-bold text-on-ink-surface mb-4">شكراً لك! 🎉</h1>
+            <h1 className="text-7xl font-bold text-on-ink-surface mb-4">شكراً لك!</h1>
             <p className="text-4xl text-on-ink-surface/90 font-bold font-numbers mb-8">
               {formatCurrency(amount)}
             </p>

@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import EmptyState from '@/react-app/components/EmptyState';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
 
 import { SkeletonList } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
@@ -8,6 +10,8 @@ import { Icon } from '@/react-app/components/ui/Icon';
 export default function Notifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
+  // Deleting cannot be undone: confirm first
+  const [notificationToDelete, setNotificationToDelete] = useState<Notification | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   // Backend pagination total (may exceed the loaded page)
   const [totalCount, setTotalCount] = useState(0);
@@ -197,18 +201,12 @@ export default function Notifications() {
         {isLoading ? (
           <SkeletonList items={5} />
         ) : filteredNotifications.length === 0 ? (
-          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-12 text-center">
-            <div className="w-20 h-20 bg-surface-container rounded-full flex items-center justify-center mx-auto mb-4">
-              <Icon name="notifications" size={32} className="text-on-surface-variant" />
-            </div>
-            <h3 className="text-xl font-bold text-on-surface mb-2">
-              {filter === 'unread' ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}
-            </h3>
-            <p className="text-on-surface-variant">
-              {filter === 'unread'
-                ? 'رائع! لقد قرأت جميع إشعاراتك'
-                : 'ستظهر الإشعارات الجديدة هنا'}
-            </p>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest">
+            <EmptyState
+              icon="notifications"
+              title={filter === 'unread' ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}
+              description={filter === 'unread' ? 'رائع! لقد قرأت جميع إشعاراتك' : 'ستظهر الإشعارات الجديدة هنا'}
+            />
           </div>
         ) : (
           <div className="space-y-3">
@@ -253,7 +251,7 @@ export default function Notifications() {
                         </button>
                       )}
                       <button
-                        onClick={() => deleteNotification(notification.id)}
+                        onClick={() => setNotificationToDelete(notification)}
                         className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-error hover:bg-error-container rounded-full transition-colors"
                       >
                         <Icon name="delete" size={14} />
@@ -272,6 +270,15 @@ export default function Notifications() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={!!notificationToDelete}
+        onClose={() => setNotificationToDelete(null)}
+        title="حذف الإشعار"
+        description={<>سيُحذف الإشعار «<bdi>{notificationToDelete?.title}</bdi>» نهائياً.</>}
+        confirmLabel="حذف"
+        cancelLabel="تراجع"
+        onConfirm={() => notificationToDelete && deleteNotification(notificationToDelete.id)}
+      />
     </>
   );
 }

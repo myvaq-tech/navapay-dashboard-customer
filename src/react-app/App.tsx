@@ -46,6 +46,7 @@ const BranchReport         = lazy(() => import("@/react-app/pages/BranchReport")
 const Reminders            = lazy(() => import("@/react-app/pages/Reminders"));
 const TransactionCategories = lazy(() => import("@/react-app/pages/TransactionCategories"));
 const ActivityLog          = lazy(() => import("@/react-app/pages/ActivityLog"));
+const NotFound             = lazy(() => import("@/react-app/pages/NotFound"));
 
 function DashboardLayout() {
   return (
@@ -112,6 +113,7 @@ export default function App() {
                 <Route path="/reminders"             element={<Reminders />} />
                 <Route path="/categories"            element={<TransactionCategories />} />
                 <Route path="/activity"              element={<ActivityLog />} />
+                <Route path="*"                      element={<NotFound />} />
               </Route>
             </Routes>
           </Suspense>

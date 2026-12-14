@@ -1,4 +1,9 @@
 import { useState, useEffect } from 'react';
+import ConfirmDialog from '@/react-app/components/ui/ConfirmDialog';
+import { useSearchParams } from 'react-router';
+import SectionTabs from '@/react-app/components/SectionTabs';
+import { getCustomerSectionTabs } from '@/react-app/navigation/sectionTabs';
+import { useAuth } from '../contexts/AuthContext';
 
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
@@ -15,9 +20,17 @@ interface DevelopersErrors {
   logs?: string;
 }
 
+const DEV_TABS = ['keys', 'webhooks', 'logs', 'docs'] as const;
+type DevTab = (typeof DEV_TABS)[number];
+
 export default function Developers() {
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<'keys' | 'webhooks' | 'logs' | 'docs'>('keys');
+  const { isEnterprise } = useAuth();
+  // Tab mirrored in the URL (?tab=) so it can be linked; client-only, never sent to the server
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
+  const activeTab: DevTab = (DEV_TABS as readonly string[]).includes(requestedTab ?? '') ? (requestedTab as DevTab) : 'keys';
+  const setActiveTab = (tab: DevTab) => setSearchParams({ tab }, { replace: true });
   const [apiKeys, setApiKeys] = useState<ApiKey[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookType[]>([]);
   const [apiLogs, setApiLogs] = useState<ApiLog[]>([]);
@@ -27,6 +40,9 @@ export default function Developers() {
   const [reloadKey, setReloadKey] = useState(0);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isCreateWebhookModalOpen, setIsCreateWebhookModalOpen] = useState(false);
+  // Revoking a key / deleting a webhook cannot be undone: confirm first
+  const [keyToRevoke, setKeyToRevoke] = useState<ApiKey | null>(null);
+  const [webhookToDelete, setWebhookToDelete] = useState<WebhookType | null>(null);
   // Id of the webhook whose PATCH /merchant/webhooks/:id/toggle is in flight
   const [togglingWebhookId, setTogglingWebhookId] = useState<string | null>(null);
   const [visibleKeys, setVisibleKeys] = useState<Set<string>>(new Set());
@@ -235,6 +251,8 @@ export default function Developers() {
             </div>
           </div>
 
+          <SectionTabs tabs={getCustomerSectionTabs(isEnterprise)} label="أقسام العملاء" className="mb-6" />
+
           {/* Stats */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="bg-surface-container-low rounded-np-md p-4 border border-outline-variant">
@@ -407,7 +425,7 @@ export default function Developers() {
                                 </>
                               ) : (
                                 <>
-                                  <Icon name="error" size={12} />
+                                  <Icon name="block" size={12} />
                                   معطل
                                 </>
                               )}
@@ -460,7 +478,7 @@ export default function Developers() {
                         </div>
 
                         <button
-                          onClick={() => handleRevokeApiKey(key.id)}
+                          onClick={() => setKeyToRevoke(key)}
                           className="p-2 hover:bg-error-container text-error rounded-full transition-colors"
                           title="إلغاء"
                         >
@@ -534,7 +552,7 @@ export default function Developers() {
                                 </>
                               ) : (
                                 <>
-                                  <Icon name="error" size={12} />
+                                  <Icon name="block" size={12} />
                                   معطل
                                 </>
                               )}
@@ -623,7 +641,7 @@ export default function Developers() {
                             {webhook.isActive ? 'تعطيل' : 'تفعيل'}
                           </Button>
                           <button
-                            onClick={() => handleDeleteWebhook(webhook.id)}
+                            onClick={() => setWebhookToDelete(webhook)}
                             className="p-2 hover:bg-error-container text-error rounded-full transition-colors"
                             title="حذف"
                           >
@@ -832,6 +850,25 @@ export default function Developers() {
         />
       )}
 
+      <ConfirmDialog
+        open={!!keyToRevoke}
+        onClose={() => setKeyToRevoke(null)}
+        title="إلغاء مفتاح API"
+        description={<>سيتوقف المفتاح <bdi>{keyToRevoke?.name}</bdi> عن العمل فوراً في أي تكامل يستخدمه. لا يمكن التراجع عن هذا الإجراء.</>}
+        confirmLabel="إلغاء المفتاح"
+        cancelLabel="تراجع"
+        onConfirm={() => keyToRevoke && handleRevokeApiKey(keyToRevoke.id)}
+      />
+      <ConfirmDialog
+        open={!!webhookToDelete}
+        onClose={() => setWebhookToDelete(null)}
+        title="حذف الـ Webhook"
+        description={<>لن تصل الإشعارات إلى <bdi dir="ltr">{webhookToDelete?.url}</bdi> بعد الحذف. لا يمكن التراجع عن هذا الإجراء.</>}
+        confirmLabel="حذف"
+        cancelLabel="تراجع"
+        onConfirm={() => webhookToDelete && handleDeleteWebhook(webhookToDelete.id)}
+      />
+
       {isCreateWebhookModalOpen && (
         <CreateWebhookModal
           onClose={() => setIsCreateWebhookModalOpen(false)}
@@ -911,7 +948,7 @@ function CreateAPIKeyModal({ onClose, onCreate }: { onClose: () => void; onCreat
                       : 'border-outline'
                   }`}>
                     {permissions.includes('read') && (
-                      <Icon name="check_circle" size={14} className="text-on-ink-surface" />
+                      <Icon name="check_circle" size={14} className="text-on-primary" />
                     )}
                   </div>
                   <div className="flex-1">
@@ -936,7 +973,7 @@ function CreateAPIKeyModal({ onClose, onCreate }: { onClose: () => void; onCreat
                       : 'border-outline'
                   }`}>
                     {permissions.includes('write') && (
-                      <Icon name="check_circle" size={14} className="text-on-ink-surface" />
+                      <Icon name="check_circle" size={14} className="text-on-primary" />
                     )}
                   </div>
                   <div className="flex-1">
@@ -1069,7 +1106,7 @@ function CreateWebhookModal({ onClose, onCreate }: { onClose: () => void; onCrea
                         : 'border-outline'
                     }`}>
                       {selectedEvents.includes(event) && (
-                        <Icon name="check_circle" size={14} className="text-on-ink-surface" />
+                        <Icon name="check_circle" size={14} className="text-on-primary" />
                       )}
                     </div>
                     <div className="flex-1">
@@ -1083,7 +1120,7 @@ function CreateWebhookModal({ onClose, onCreate }: { onClose: () => void; onCrea
 
           <div className="bg-surface-container border border-outline-variant rounded-np-md p-4">
             <div className="flex gap-3">
-              <Icon name="send" size={20} className="text-primary flex-shrink-0 mt-0.5" />
+              <Icon name="info" size={20} className="text-primary flex-shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-medium text-on-surface mb-1">معلومة</p>
                 <p className="text-sm text-on-surface">

@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
-import BackButton from '@/react-app/components/BackButton';
 import Button from '@/react-app/components/Button';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
 import EmptyState from '@/react-app/components/EmptyState';
@@ -169,7 +168,6 @@ export default function POSHistory() {
 
   return (
     <div className="bg-surface-container-low">
-      <BackButton to="/pos" label="نقطة البيع" />
       {/* Header */}
       <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest rounded-none border-x-0 border-t-0 p-4">
         <div className="max-w-6xl mx-auto">
@@ -282,9 +280,7 @@ export default function POSHistory() {
               onAction={() => setReloadKey((k) => k + 1)}
             />
           ) : transactions.length === 0 ? (
-            <div className="text-center py-16">
-              <p className="text-on-surface-variant">لا توجد عمليات</p>
-            </div>
+            <EmptyState icon="receipt" title="لا توجد عمليات" />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full">
