@@ -115,8 +115,10 @@ export default function SalesReport() {
 
   const totalSales = reportData?.totalSales || salesData.reduce((sum, day) => sum + day.sales, 0);
   const totalTransactions = reportData?.transactionsCount || salesData.reduce((sum, day) => sum + day.transactions, 0);
+  // Without a daily breakdown the average-per-day and best-day cards would be computed from nothing: show "—" instead
+  const hasDailyBreakdown = reportData?.hasDailyBreakdown ?? false;
   const averageDailySales = salesData.length > 0 ? totalSales / salesData.length : 0;
-  const bestDay = salesData.length > 0 ? salesData.reduce((best, day) => day.sales > best.sales ? day : best, salesData[0]) : null;
+  const bestDay = hasDailyBreakdown && salesData.length > 0 ? salesData.reduce((best, day) => day.sales > best.sales ? day : best, salesData[0]) : null;
 
   return (
     <div className="bg-surface-container-low">
@@ -177,7 +179,7 @@ export default function SalesReport() {
 
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
             <p className="text-sm text-on-surface-variant mb-1">متوسط المبيعات اليومية</p>
-            <p className="text-3xl font-bold text-on-surface font-numbers">{loadError ? '—' : formatCurrency(averageDailySales)}</p>
+            <p className="text-3xl font-bold text-on-surface font-numbers">{loadError || !hasDailyBreakdown ? '—' : formatCurrency(averageDailySales)}</p>
           </div>
 
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
@@ -198,6 +200,11 @@ export default function SalesReport() {
             actionLabel="إعادة المحاولة"
             onAction={() => setReloadKey((k) => k + 1)}
           />
+        ) : !hasDailyBreakdown ? (
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-16 text-center">
+            <p className="text-xl font-bold text-on-surface mb-2">لا يتوفر تقسيم يومي</p>
+            <p className="text-on-surface-variant">التفاصيل اليومية غير متاحة حالياً، وإجمالي المبيعات وعدد العمليات أعلاه صحيحان</p>
+          </div>
         ) : salesData.length === 0 || (totalSales === 0 && totalTransactions === 0) ? (
           <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-16 text-center">
             <p className="text-xl font-bold text-on-surface mb-2">لا توجد بيانات</p>

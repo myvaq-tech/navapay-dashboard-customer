@@ -309,7 +309,10 @@ function UnifiedPayment({
           onBack();
         } else if (updated.status === 'completed') {
           onSuccess({ transactionId: updated.transactionId, amount: updated.amount });
-        } else if (updated.status === 'failed' || updated.status === 'expired') {
+        } else if (updated.status === 'failed' || updated.status === 'expired' || updated.status === 'cancelled') {
+          onBack();
+        } else if (updated.status === 'refunded') {
+          showToast('info', 'تم استرجاع هذه الدفعة');
           onBack();
         }
       } catch (error) {
@@ -611,7 +614,11 @@ function PhonePayment({ amount, onBack, onSuccess }: { amount: string; onBack: (
           setSession(null);
         } else if (updated.status === 'completed') {
           onSuccess({ transactionId: updated.transactionId, amount: updated.amount, customerName: customerName || undefined });
-        } else if (updated.status === 'failed' || updated.status === 'expired') {
+        } else if (updated.status === 'failed' || updated.status === 'expired' || updated.status === 'cancelled') {
+          setIsWaiting(false);
+          setSession(null);
+        } else if (updated.status === 'refunded') {
+          showToast('info', 'تم استرجاع هذه الدفعة');
           setIsWaiting(false);
           setSession(null);
         }

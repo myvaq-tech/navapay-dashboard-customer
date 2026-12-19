@@ -4,6 +4,7 @@
  */
 
 import { api, ApiResponse } from './api';
+import { CSV_BOM, toCsvCell } from '../utils/csv';
 
 export interface SalesReport {
   totalSales: number;
@@ -15,6 +16,8 @@ export interface SalesReport {
   /** Largest / smallest completed payment in the range (backend highestTransaction / lowestTransaction) */
   highestTransaction?: number;
   lowestTransaction?: number;
+  /** False when the backend sent no byDay field (older backend / cached report): salesByDay is then empty, not zeros */
+  hasDailyBreakdown: boolean;
   salesByDay: Array<{
     date: string;
     amount: number;
@@ -104,12 +107,16 @@ export const reportsService = {
       };
       const methodKey: Record<string, string> = { qr_code: 'qr', wallet: 'phone' };
       // One entry per calendar day in the range (zero when no sales) so the chart, table and daily average cover the whole period
+      // No byDay field at all (not the same as an empty array = no sales): leave salesByDay empty so the page shows "no daily breakdown" instead of a flat chart
+      const hasDailyBreakdown = Array.isArray(raw.byDay);
       const salesByDay: SalesReport['salesByDay'] = [];
-      const byDay = new Map((raw.byDay || []).map(d => [d.day, d]));
-      for (let d = new Date(`${from.slice(0, 10)}T00:00:00Z`); d <= new Date(`${to.slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
-        const key = d.toISOString().slice(0, 10);
-        const found = byDay.get(key);
-        salesByDay.push({ date: key, amount: Number(found?.amount || 0), count: Number(found?.count || 0) });
+      if (hasDailyBreakdown) {
+        const byDay = new Map(raw.byDay!.map(d => [d.day, d]));
+        for (let d = new Date(`${from.slice(0, 10)}T00:00:00Z`); d <= new Date(`${to.slice(0, 10)}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1)) {
+          const key = d.toISOString().slice(0, 10);
+          const found = byDay.get(key);
+          salesByDay.push({ date: key, amount: Number(found?.amount || 0), count: Number(found?.count || 0) });
+        }
       }
       return {
         totalSales: Number(raw.totalSales) || 0,
@@ -127,6 +134,7 @@ export const reportsService = {
         }, {}),
         highestTransaction: Number(raw.highestTransaction) || 0,
         lowestTransaction: Number(raw.lowestTransaction) || 0,
+        hasDailyBreakdown,
         salesByDay,
       };
     }
@@ -265,13 +273,11 @@ export const reportsService = {
       const rows = params.status ? response.filter(r => r.status === params.status) : response;
       const columns = ['reference_number', 'amount', 'currency', 'fee_amount', 'net_amount', 'payment_method', 'status', 'created_at', 'completed_at'];
       const headers = ['Reference', 'Amount', 'Currency', 'Fee', 'Net Amount', 'Payment Method', 'Status', 'Created At', 'Completed At'];
-      const escape = (v: unknown) => {
-        const s = v === null || v === undefined ? '' : String(v);
-        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-      };
-      const csv = [headers.join(','), ...rows.map(r => columns.map(c => escape(r[c])).join(','))].join('\n');
+      // Text columns are formula-guarded; amounts and dates are left untouched (a negative amount must stay a number)
+      const guarded = new Set(['reference_number', 'currency', 'payment_method', 'status']);
+      const csv = [headers.join(','), ...rows.map(r => columns.map(c => toCsvCell(r[c], guarded.has(c))).join(','))].join('\n');
       // BOM so Excel opens the UTF-8 file correctly
-      return { data: '\uFEFF' + csv, filename: `transactions-${params.from}-${params.to}.csv` };
+      return { data: CSV_BOM + csv, filename: `transactions-${params.from}-${params.to}.csv` };
     }
     if (response.success && response.data) {
       return response.data;

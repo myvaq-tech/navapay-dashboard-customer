@@ -9,19 +9,8 @@
 import { api, tokenManager, ApiResponse } from './api';
 
 // ============================================
-// Security tab types (GET /users/me/sessions, GET /users/me/devices, GET /auth/session)
+// Security tab types (GET /users/me/devices)
 // ============================================
-
-export interface UserSession {
-  sessionId: string;
-  deviceId: string;
-  deviceType: string;
-  deviceName: string;
-  ipAddress: string;
-  createdAt: string;
-  lastActiveAt: string;
-  isActive: boolean;
-}
 
 export interface UserDevice {
   /** Row id (not accepted by DELETE /users/me/devices/:id) */
@@ -36,12 +25,6 @@ export interface UserDevice {
   status: string;
   lastUsedAt: string;
   createdAt: string;
-}
-
-/** The session behind the current access token (GET /auth/session) */
-export interface CurrentSessionInfo {
-  sessionId: string;
-  deviceId: string;
 }
 
 // ============================================
@@ -332,10 +315,11 @@ export const authService = {
 
   /**
    * تسجيل الخروج من جميع الأجهزة
-   * POST /api/v1/auth/logout-all
+   * POST /api/v1/auth/logout-all  body: { pin }
+   * Wrong or locked PIN → HTTP 401 (ApiError.data carries attemptsRemaining / isLocked / lockedUntil)
    */
-  async logoutAll(): Promise<{ terminatedSessions: number }> {
-    const response = await api.post<ApiResponse<{ terminatedSessions: number }>>('/auth/logout-all');
+  async logoutAll(pin: string): Promise<{ terminatedSessions: number }> {
+    const response = await api.post<ApiResponse<{ terminatedSessions: number }>>('/auth/logout-all', { pin });
 
     // HTTP 200 { success: false } is a failure: the tokens stay (the sessions were not terminated)
     if (!response.success) {
@@ -352,59 +336,6 @@ export const authService = {
   // ==========================================
 
   /**
-   * الجلسة الحالية
-   * GET /api/v1/auth/session
-   */
-  async getCurrentSession(): Promise<CurrentSessionInfo> {
-    const response = await api.get<ApiResponse<{ sessionId: string; deviceId: string } | null>>('/auth/session');
-    if (response.success && response.data) {
-      return { sessionId: response.data.sessionId, deviceId: response.data.deviceId };
-    }
-    throw new Error(response.message || 'تعذّر تحديد الجلسة الحالية');
-  },
-
-  /**
-   * الجلسات النشطة
-   * GET /api/v1/users/me/sessions
-   */
-  async getSessions(): Promise<UserSession[]> {
-    const response = await api.get<ApiResponse<Array<{
-      sessionId: string;
-      deviceId: string;
-      deviceInfo?: { deviceType?: string; deviceName?: string };
-      ipAddress?: string;
-      createdAt: string;
-      lastActiveAt: string;
-      isActive: boolean;
-    }>>>('/users/me/sessions');
-    if (!response.success || !response.data) {
-      throw new Error(response.message || 'تعذّر تحميل الجلسات');
-    }
-    return response.data.map((s) => ({
-      sessionId: s.sessionId,
-      deviceId: s.deviceId,
-      deviceType: s.deviceInfo?.deviceType || '',
-      deviceName: s.deviceInfo?.deviceName || '',
-      ipAddress: s.ipAddress || '',
-      createdAt: s.createdAt,
-      lastActiveAt: s.lastActiveAt,
-      isActive: s.isActive,
-    }));
-  },
-
-  /**
-   * إنهاء جلسة
-   * DELETE /api/v1/users/me/sessions/:id
-   * HTTP 200 { success: false } for the current session ("Cannot revoke current session") or an unknown one
-   */
-  async revokeSession(sessionId: string): Promise<void> {
-    const response = await api.delete<ApiResponse>(`/users/me/sessions/${encodeURIComponent(sessionId)}`);
-    if (!response.success) {
-      throw new Error(response.message || 'فشل في إنهاء الجلسة');
-    }
-  },
-
-  /**
    * الأجهزة المرتبطة
    * GET /api/v1/users/me/devices
    */
@@ -418,10 +349,11 @@ export const authService = {
 
   /**
    * إزالة جهاز (وإنهاء جلسته)
-   * DELETE /api/v1/users/me/devices/:deviceId — the path value is the device id string, not the row id
+   * DELETE /api/v1/users/me/devices/:deviceId  body: { pin } — the path value is the device id string, not the row id
+   * Wrong or locked PIN → HTTP 401 (ApiError.data carries attemptsRemaining / isLocked / lockedUntil)
    */
-  async removeDevice(deviceId: string): Promise<void> {
-    const response = await api.delete<ApiResponse>(`/users/me/devices/${encodeURIComponent(deviceId)}`);
+  async removeDevice(deviceId: string, pin: string): Promise<void> {
+    const response = await api.delete<ApiResponse>(`/users/me/devices/${encodeURIComponent(deviceId)}`, { pin });
     if (!response.success) {
       throw new Error(response.message || 'فشل في إزالة الجهاز');
     }
@@ -648,18 +580,6 @@ export const authService = {
   // ==========================================
   // Session & Utility
   // ==========================================
-
-  /**
-   * الحصول على معلومات الجلسة
-   * GET /api/v1/auth/session
-   */
-  async getSession(): Promise<any> {
-    const response = await api.get<ApiResponse>('/auth/session');
-    if (response.success && response.data) {
-      return response.data;
-    }
-    throw new Error('فشل في الحصول على معلومات الجلسة');
-  },
 
   /**
    * Check if user is authenticated

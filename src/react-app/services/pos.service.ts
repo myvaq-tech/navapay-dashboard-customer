@@ -30,7 +30,8 @@ export interface POSPaymentSession {
   requestId?: string;
   amount: number;
   method?: 'nfc' | 'qr' | 'phone';
-  status: 'pending' | 'completed' | 'failed' | 'expired';
+  // cancelled / refunded are terminal (backend GET /merchant/payments/sessions/:id)
+  status: 'pending' | 'completed' | 'failed' | 'expired' | 'cancelled' | 'refunded';
   qrCode?: string;
   paymentLink?: string;
   expiresAt: string;
@@ -148,7 +149,7 @@ export const posService = {
   async checkSessionStatus(sessionId: string): Promise<POSPaymentSession> {
     const response = await api.get<ApiResponse<{
       requestId: string;
-      status: 'pending' | 'completed' | 'failed' | 'cancelled';
+      status: 'pending' | 'completed' | 'failed' | 'cancelled' | 'refunded';
       amount: number | null;
       transactionId: string | null;
       completedAt?: string;
@@ -160,7 +161,7 @@ export const posService = {
         requestId: response.data.requestId,
         // النواة تُرجع المبلغ المدفوع كنص (decimal)
         amount: Number(response.data.amount) || 0,
-        status: response.data.status === 'cancelled' ? 'expired' : response.data.status,
+        status: response.data.status,
         transactionId: response.data.transactionId || undefined,
         expiresAt: new Date(Date.now() + 3600000).toISOString(),
         createdAt: new Date().toISOString(),

@@ -6,8 +6,8 @@ import Dialog from '@/react-app/components/ui/Dialog';
 import { StatusBadge } from '@/react-app/components/ui/Badge';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { ApiError, authService, getErrorMessage } from '../services';
-import type { CurrentSessionInfo, UserDevice, UserSession } from '../services';
+import { ApiError, authService, getCurrentDeviceId, getErrorMessage } from '../services';
+import type { UserDevice } from '../services';
 import { Icon } from '@/react-app/components/ui/Icon';
 
 type Tab = 'profile' | 'store' | 'security' | 'notifications' | 'billing' | 'receipt';
@@ -441,34 +441,75 @@ function formatSecurityDate(value?: string): string {
   return date.toLocaleString('ar-SY-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-function deviceIconName(type?: string): 'desktop_windows' | 'mobile' {
-  const t = (type || '').toLowerCase();
-  return t === 'web' || t === 'desktop' || t === 'browser' ? 'desktop_windows' : 'mobile';
+/** Backend 401 body for a wrong / locked PIN: { attemptsRemaining, isLocked, lockedUntil, remainingMinutes } */
+function describePinError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError && err.statusCode === 401) {
+    const data = (err.data ?? {}) as { attemptsRemaining?: number; isLocked?: boolean; lockedUntil?: string; remainingMinutes?: number };
+    if (data.isLocked || data.lockedUntil) {
+      return data.remainingMinutes
+        ? `تم قفل الرمز السري مؤقتاً. حاول مجدداً بعد ${data.remainingMinutes} دقيقة`
+        : 'تم قفل الرمز السري مؤقتاً. حاول مجدداً لاحقاً';
+    }
+    return typeof data.attemptsRemaining === 'number'
+      ? `الرمز السري غير صحيح. المحاولات المتبقية: ${data.attemptsRemaining}`
+      : 'الرمز السري غير صحيح';
+  }
+  return getErrorMessage(err, fallback);
 }
 
-/** Confirmation dialog for destructive security actions */
-function SecurityConfirmDialog({
+/** Destructive security action confirmed with the account PIN (DELETE /users/me/devices/:id, POST /auth/logout-all) */
+function PinConfirmDialog({
   open,
   title,
   description,
   confirmLabel,
-  isBusy,
-  onConfirm,
+  fallbackError,
+  onSubmit,
   onClose,
 }: {
   open: boolean;
   title: string;
   description: string;
   confirmLabel: string;
-  isBusy: boolean;
-  onConfirm: () => void;
+  fallbackError: string;
+  /** Resolve on success (the caller closes the dialog); throw to show the error here and keep it open */
+  onSubmit: (pin: string) => Promise<void>;
   onClose: () => void;
 }) {
+  const [pin, setPin] = useState('');
+  const [isBusy, setIsBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setPin('');
+    setIsBusy(false);
+    setError(null);
+  }, [open]);
+
+  const submit = async () => {
+    if (!PIN_PATTERN.test(pin)) {
+      setError('الرمز السري يجب أن يتكون من 4 إلى 6 أرقام');
+      return;
+    }
+    setIsBusy(true);
+    setError(null);
+    try {
+      await onSubmit(pin);
+    } catch (err) {
+      setError(describePinError(err, fallbackError));
+      setPin('');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
   return (
     <Dialog
       open={open}
       onClose={onClose}
       title={title}
+      description={description}
       size="sm"
       hideClose={isBusy}
       dismissible={!isBusy}
@@ -477,13 +518,37 @@ function SecurityConfirmDialog({
           <Button variant="outline" className="flex-1" onClick={onClose} disabled={isBusy}>
             إلغاء
           </Button>
-          <Button variant="danger" className="flex-1" onClick={onConfirm} isLoading={isBusy}>
+          <Button variant="danger" className="flex-1" onClick={() => void submit()} isLoading={isBusy}>
             {confirmLabel}
           </Button>
         </>
       }
     >
-      <p className="type-body-medium text-on-surface-variant">{description}</p>
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label htmlFor="pin-confirm-action" className="mb-2 block type-body-small text-on-surface">الرمز السري</label>
+        <input
+          id="pin-confirm-action"
+          type="password"
+          inputMode="numeric"
+          autoComplete="current-password"
+          maxLength={6}
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(DIGITS_ONLY, ''))}
+          disabled={isBusy}
+          className={securityInputClass}
+        />
+        {error && (
+          <p role="alert" className="type-body-small text-error">
+            {error}
+          </p>
+        )}
+      </form>
     </Dialog>
   );
 }
@@ -731,45 +796,22 @@ function SecurityListState({
 function SecuritySettings() {
   const { showToast } = useToast();
 
-  const [currentSession, setCurrentSession] = useState<CurrentSessionInfo | null>(null);
-
-  const [sessions, setSessions] = useState<UserSession[]>([]);
-  const [sessionsLoading, setSessionsLoading] = useState(true);
-  const [sessionsError, setSessionsError] = useState<string | null>(null);
-
   const [devices, setDevices] = useState<UserDevice[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(true);
   const [devicesError, setDevicesError] = useState<string | null>(null);
 
   const [showPinDialog, setShowPinDialog] = useState(false);
   const [showEndAllDialog, setShowEndAllDialog] = useState(false);
-  const [isEndingSessions, setIsEndingSessions] = useState(false);
-  const [sessionToRevoke, setSessionToRevoke] = useState<UserSession | null>(null);
-  const [isRevoking, setIsRevoking] = useState(false);
   const [deviceToRemove, setDeviceToRemove] = useState<UserDevice | null>(null);
-  const [isRemovingDevice, setIsRemovingDevice] = useState(false);
 
-  const loadSessions = useCallback(async () => {
-    setSessionsLoading(true);
-    setSessionsError(null);
-    try {
-      const [list, current] = await Promise.all([authService.getSessions(), authService.getCurrentSession()]);
-      setSessions(list);
-      setCurrentSession(current);
-    } catch (error) {
-      setSessionsError(getErrorMessage(error, 'تعذّر تحميل الجلسات النشطة'));
-    } finally {
-      setSessionsLoading(false);
-    }
-  }, []);
+  // The current device is the one whose id this browser sends as X-Device-Id
+  const currentDeviceId = getCurrentDeviceId();
 
   const loadDevices = useCallback(async () => {
     setDevicesLoading(true);
     setDevicesError(null);
     try {
-      const [list, current] = await Promise.all([authService.getDevices(), authService.getCurrentSession()]);
-      setDevices(list);
-      setCurrentSession(current);
+      setDevices(await authService.getDevices());
     } catch (error) {
       setDevicesError(getErrorMessage(error, 'تعذّر تحميل الأجهزة المرتبطة'));
     } finally {
@@ -778,57 +820,24 @@ function SecuritySettings() {
   }, []);
 
   useEffect(() => {
-    void loadSessions();
     void loadDevices();
-  }, [loadSessions, loadDevices]);
+  }, [loadDevices]);
 
-  const handleEndAllSessions = async () => {
-    setIsEndingSessions(true);
-    try {
-      const result = await authService.logoutAll();
-      showToast('success', `تم إنهاء ${result.terminatedSessions} جلسة`);
-      // All sessions are terminated (tokens already cleared): go to login
-      window.location.href = import.meta.env.BASE_URL + 'login';
-    } catch (error) {
-      showToast('error', getErrorMessage(error, 'فشل في إنهاء الجلسات'), 6000);
-      setShowEndAllDialog(false);
-    } finally {
-      setIsEndingSessions(false);
-    }
+  // Throws on a wrong PIN so PinConfirmDialog can show the error and stay open
+  const handleEndAllSessions = async (pin: string) => {
+    const result = await authService.logoutAll(pin);
+    showToast('success', `تم إنهاء ${result.terminatedSessions} جلسة`);
+    // All sessions are terminated (tokens already cleared): go to login
+    window.location.href = import.meta.env.BASE_URL + 'login';
   };
 
-  const handleRevokeSession = async () => {
-    if (!sessionToRevoke) return;
-    setIsRevoking(true);
-    try {
-      await authService.revokeSession(sessionToRevoke.sessionId);
-      showToast('success', 'تم إنهاء الجلسة');
-      setSessionToRevoke(null);
-      await loadSessions();
-    } catch (error) {
-      showToast('error', getErrorMessage(error, 'فشل في إنهاء الجلسة'), 6000);
-      setSessionToRevoke(null);
-    } finally {
-      setIsRevoking(false);
-    }
-  };
-
-  const handleRemoveDevice = async () => {
+  const handleRemoveDevice = async (pin: string) => {
     if (!deviceToRemove) return;
-    setIsRemovingDevice(true);
-    try {
-      // The backend expects the device id string (not the row id)
-      await authService.removeDevice(deviceToRemove.deviceId);
-      showToast('success', 'تمت إزالة الجهاز');
-      setDeviceToRemove(null);
-      // Removing a device also ends its session: refresh both lists
-      await Promise.all([loadDevices(), loadSessions()]);
-    } catch (error) {
-      showToast('error', getErrorMessage(error, 'فشل في إزالة الجهاز'), 6000);
-      setDeviceToRemove(null);
-    } finally {
-      setIsRemovingDevice(false);
-    }
+    // The backend expects the device id string (not the row id)
+    await authService.removeDevice(deviceToRemove.deviceId, pin);
+    showToast('success', 'تمت إزالة الجهاز');
+    setDeviceToRemove(null);
+    await loadDevices();
   };
 
   return (
@@ -860,75 +869,17 @@ function SecuritySettings() {
           </div>
         </div>
 
-        {/* Active Sessions */}
+        {/* Sign out of all devices (PIN required) */}
         <div className="p-4 bg-surface-container-low rounded-np-md">
-          <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="font-bold text-on-surface">الجلسات النشطة</h3>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                leftIcon={<Icon name="refresh" size={16} />}
-                onClick={() => void loadSessions()}
-                disabled={sessionsLoading}
-              >
-                تحديث
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowEndAllDialog(true)}
-                disabled={isEndingSessions}
-              >
-                {isEndingSessions ? 'جاري الإنهاء...' : 'إنهاء الكل'}
-              </Button>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-on-surface mb-1">إنهاء جميع الجلسات</h3>
+              <p className="text-sm text-on-surface-variant">سيتم تسجيل خروجك من جميع الأجهزة، ويتطلب ذلك إدخال الرمز السري</p>
             </div>
+            <Button variant="outline" size="sm" onClick={() => setShowEndAllDialog(true)}>
+              إنهاء الكل
+            </Button>
           </div>
-          <p className="text-sm text-on-surface-variant mb-3">
-            سيتم تسجيل خروجك من جميع الأجهزة
-          </p>
-
-          <SecurityListState
-            isLoading={sessionsLoading}
-            error={sessionsError}
-            isEmpty={sessions.length === 0}
-            emptyText="لا توجد جلسات نشطة"
-            onRetry={() => void loadSessions()}
-          />
-
-          {!sessionsLoading && !sessionsError && sessions.length > 0 && (
-            <ul className="divide-y divide-outline-variant">
-              {sessions.map((session) => {
-                const isCurrent = session.sessionId === currentSession?.sessionId;
-                return (
-                  <li key={session.sessionId} className="flex items-center justify-between gap-3 py-3">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <Icon name={deviceIconName(session.deviceType)} size={24} className="shrink-0 text-on-surface-variant" />
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium text-on-surface">{session.deviceName || 'جهاز غير معروف'}</p>
-                          {isCurrent && <StatusBadge status="success">الجلسة الحالية</StatusBadge>}
-                        </div>
-                        <p className="text-xs text-on-surface-variant">
-                          عنوان IP: <bdi className="font-numbers">{session.ipAddress || '—'}</bdi>
-                          {' • '}
-                          آخر نشاط: <bdi className="font-numbers">{formatSecurityDate(session.lastActiveAt)}</bdi>
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={isCurrent || !currentSession}
-                      onClick={() => setSessionToRevoke(session)}
-                    >
-                      إنهاء
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
         </div>
 
         {/* Linked Devices */}
@@ -957,7 +908,7 @@ function SecuritySettings() {
           {!devicesLoading && !devicesError && devices.length > 0 && (
             <ul className="divide-y divide-outline-variant">
               {devices.map((device) => {
-                const isCurrent = device.deviceId === currentSession?.deviceId;
+                const isCurrent = device.deviceId === currentDeviceId;
                 return (
                   <li key={device.id} className="flex items-center justify-between gap-3 py-3">
                     <div className="flex min-w-0 items-center gap-3">
@@ -983,7 +934,7 @@ function SecuritySettings() {
                       variant="outline"
                       size="sm"
                       leftIcon={<Icon name="delete" size={16} />}
-                      disabled={isCurrent || !currentSession}
+                      disabled={isCurrent}
                       onClick={() => setDeviceToRemove(device)}
                     >
                       إزالة
@@ -998,33 +949,23 @@ function SecuritySettings() {
 
       <ChangePinDialog open={showPinDialog} onClose={() => setShowPinDialog(false)} />
 
-      <SecurityConfirmDialog
+      <PinConfirmDialog
         open={showEndAllDialog}
         title="إنهاء جميع الجلسات"
-        description="سيتم تسجيل خروجك من جميع الأجهزة بما فيها هذا الجهاز، وستحتاج لتسجيل الدخول من جديد."
+        description="سيتم تسجيل خروجك من جميع الأجهزة بما فيها هذا الجهاز. أدخل الرمز السري للتأكيد."
         confirmLabel="إنهاء الكل"
-        isBusy={isEndingSessions}
-        onConfirm={() => void handleEndAllSessions()}
+        fallbackError="فشل في إنهاء الجلسات"
+        onSubmit={handleEndAllSessions}
         onClose={() => setShowEndAllDialog(false)}
       />
 
-      <SecurityConfirmDialog
-        open={sessionToRevoke !== null}
-        title="إنهاء الجلسة"
-        description={`سيتم تسجيل الخروج من الجهاز "${sessionToRevoke?.deviceName || 'غير معروف'}".`}
-        confirmLabel="إنهاء الجلسة"
-        isBusy={isRevoking}
-        onConfirm={() => void handleRevokeSession()}
-        onClose={() => setSessionToRevoke(null)}
-      />
-
-      <SecurityConfirmDialog
+      <PinConfirmDialog
         open={deviceToRemove !== null}
         title="إزالة الجهاز"
-        description={`سيتم إزالة الجهاز "${deviceToRemove?.deviceName || 'غير معروف'}" وإنهاء جلسته.`}
+        description={`سيتم إزالة الجهاز "${deviceToRemove?.deviceName || 'غير معروف'}" وإنهاء جلسته. أدخل الرمز السري للتأكيد.`}
         confirmLabel="إزالة الجهاز"
-        isBusy={isRemovingDevice}
-        onConfirm={() => void handleRemoveDevice()}
+        fallbackError="فشل في إزالة الجهاز"
+        onSubmit={handleRemoveDevice}
         onClose={() => setDeviceToRemove(null)}
       />
     </div>

@@ -35,6 +35,9 @@ const getDeviceId = (): string => {
   return deviceId;
 };
 
+/** The device id this browser sends as X-Device-Id (the value stored by the backend as deviceId) */
+export const getCurrentDeviceId = (): string => getDeviceId();
+
 const getDeviceHeaders = (): Record<string, string> => {
   return {
     'X-Device-Id': getDeviceId(),
@@ -129,6 +132,18 @@ export const toAbsoluteApiUrl = (path: string): string => {
 // Public auth endpoints: a 401 there means wrong credentials, not an expired session, so no token refresh
 const PUBLIC_AUTH_ENDPOINTS = ['/auth/otp/', '/auth/register', '/auth/login', '/auth/refresh', '/auth/pin/reset/'];
 
+// PIN-confirmed actions: a 401 means wrong/locked PIN (each attempt is counted by the backend), not an expired session, so no refresh+retry.
+// Matched by method + path so GET /users/me/devices still refreshes an expired token.
+const PIN_PROTECTED_ENDPOINTS: Array<{ method: string; test: (endpoint: string) => boolean }> = [
+  { method: 'POST', test: (e) => e === '/auth/logout-all' },
+  { method: 'DELETE', test: (e) => e.startsWith('/users/me/devices/') },
+];
+
+const isPinProtected = (endpoint: string, method?: string): boolean => {
+  const m = (method || 'GET').toUpperCase();
+  return PIN_PROTECTED_ENDPOINTS.some((p) => p.method === m && p.test(endpoint));
+};
+
 // Read the response body without assuming JSON. JSON.parse on the raw text yields exactly what response.json() would (objects and plain arrays alike)
 async function parseBody(response: Response): Promise<{ data: unknown; isJson: boolean; hasBody: boolean }> {
   const text = await response.text();
@@ -170,7 +185,7 @@ async function request<T>(
 
     // Handle token refresh on 401
     // Retry once only: a 401 after a successful refresh is not an expired session (e.g. wrong PIN), so do not refresh again
-    if (response.status === 401 && !isRetry && tokenManager.getRefreshToken() && !PUBLIC_AUTH_ENDPOINTS.some(p => endpoint.startsWith(p))) {
+    if (response.status === 401 && !isRetry && tokenManager.getRefreshToken() && !PUBLIC_AUTH_ENDPOINTS.some(p => endpoint.startsWith(p)) && !isPinProtected(endpoint, options.method)) {
       const refreshed = await refreshAccessTokenOnce();
       if (refreshed) {
         // Retry original request
@@ -287,8 +302,11 @@ export const api = {
       body: data ? JSON.stringify(data) : undefined,
     }),
 
-  delete: <T>(endpoint: string) =>
-    request<T>(endpoint, { method: 'DELETE' }),
+  delete: <T>(endpoint: string, data?: any) =>
+    request<T>(endpoint, {
+      method: 'DELETE',
+      body: data ? JSON.stringify(data) : undefined,
+    }),
 };
 
 export default api;

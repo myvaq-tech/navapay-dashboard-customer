@@ -8,6 +8,7 @@
  */
 
 import { api, ApiResponse, PaginatedResponse } from './api';
+import { toCsvCell } from '../utils/csv';
 
 // ============================================
 // Types - متوافقة مع النواة
@@ -89,14 +90,6 @@ const EXPORT_COLUMNS = ['recipientPhone', 'recipientName', 'amount', 'status', '
 
 // أعمدة نصية حرّة: قيمة تبدأ بـ = + - @ تُسبق بـ ' حتى لا ينفّذها Excel كصيغة (رقم الهاتف لا يُمس)
 const FORMULA_GUARDED_COLUMNS = new Set<string>(['recipientName', 'errorMessage']);
-
-const toCsvCell = (column: string, value: unknown): string => {
-  let text = value === null || value === undefined ? '' : String(value);
-  if (FORMULA_GUARDED_COLUMNS.has(column) && /^[=+\-@\t\r]/.test(text)) {
-    text = `'${text}`;
-  }
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-};
 
 // ============================================
 // Payroll Service - متوافق مع النواة
@@ -357,7 +350,7 @@ export const payrollService = {
     }
     const csv = [
       EXPORT_COLUMNS.join(','),
-      ...rows.map(row => EXPORT_COLUMNS.map(column => toCsvCell(column, row[column])).join(',')),
+      ...rows.map(row => EXPORT_COLUMNS.map(column => toCsvCell(row[column], FORMULA_GUARDED_COLUMNS.has(column))).join(',')),
     ].join('\n');
     // BOM حتى يفتح Excel ملف UTF-8 (العربية) بشكل صحيح
     return { data: '﻿' + csv, filename: `bulk-transfer-${id}.csv` };

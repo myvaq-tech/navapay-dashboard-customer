@@ -42,7 +42,7 @@ export default function CustomerDisplay() {
           setState('amount');
         } else if (sessionData.status === 'completed') {
           setState('success');
-        } else if (sessionData.status === 'failed' || sessionData.status === 'expired') {
+        } else if (sessionData.status === 'failed' || sessionData.status === 'expired' || sessionData.status === 'cancelled' || sessionData.status === 'refunded') {
           setState('failed');
         }
       } catch {
