@@ -1,18 +1,28 @@
 import { useState, useEffect } from 'react';
 
-import { Calendar, TrendingUp, TrendingDown, Download, ChevronLeft, ChevronRight } from 'lucide-react';
 import { XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Area, AreaChart } from 'recharts';
 import Button from '@/react-app/components/Button';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonDashboard } from '@/react-app/components/LoadingSpinner';
-import { reportsService, MonthlyReport as MonthlyReportData } from '../services';
+import { reportsService, MonthlyReport as MonthlyReportData, getErrorMessage } from '../services';
+import { useToast } from '../contexts/ToastContext';
+import { Icon } from '@/react-app/components/ui/Icon';
+import { chart } from '@/react-app/styles/chart';
+import Chip from '@/react-app/components/ui/Chip';
+import { LRM } from '@/react-app/components/ui/bidi';
 
 export default function MonthlyReport() {
   const [selectedMonth, setSelectedMonth] = useState(new Date());
   const [reportData, setReportData] = useState<MonthlyReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  // Previous month's report, used for "مقارنة مع الشهر الماضي"
+  const [previousData, setPreviousData] = useState<MonthlyReportData | null>(null);
+  const { showToast } = useToast();
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   useEffect(() => {
@@ -21,17 +31,32 @@ export default function MonthlyReport() {
       try {
         const month = selectedMonth.getMonth() + 1;
         const year = selectedMonth.getFullYear();
-        const data = await reportsService.getMonthlyReport(month, year);
-        setReportData(data);
-      } catch (error) {
-        console.error('Failed to fetch monthly report:', error);
+        const prevMonth = month === 1 ? 12 : month - 1;
+        const prevYear = month === 1 ? year - 1 : year;
+        const [dataResult, prevResult] = await Promise.allSettled([
+          reportsService.getMonthlyReport(month, year),
+          reportsService.getMonthlyReport(prevMonth, prevYear),
+        ]);
+
+        if (dataResult.status === 'fulfilled') {
+          setReportData(dataResult.value);
+          setLoadError(null);
+        } else {
+          // The main report failed: error state (the previous month's numbers must not stay on screen)
+          console.error('Failed to fetch monthly report:', dataResult.reason);
+          setReportData(null);
+          setLoadError(getErrorMessage(dataResult.reason, 'تعذّر تحميل التقرير الشهري'));
+        }
+
+        // Secondary request (comparison only): when it fails the comparison section is hidden, the report still shows
+        setPreviousData(prevResult.status === 'fulfilled' ? prevResult.value : null);
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchReport();
-  }, [selectedMonth]);
+  }, [selectedMonth, reloadKey]);
 
   const goToPreviousMonth = () => {
     const newDate = new Date(selectedMonth);
@@ -48,7 +73,7 @@ export default function MonthlyReport() {
   const isCurrentMonth = selectedMonth.getMonth() === new Date().getMonth() &&
                          selectedMonth.getFullYear() === new Date().getFullYear();
 
-  const monthName = selectedMonth.toLocaleDateString('ar-SY', { month: 'long', year: 'numeric' });
+  const monthName = selectedMonth.toLocaleDateString('ar-SY-u-nu-latn', { month: 'long', year: 'numeric' });
 
   // Prepare data from API response
   const monthlyStats = {
@@ -83,59 +108,71 @@ export default function MonthlyReport() {
   // Category breakdown - not provided by the monthly report API yet, default to empty
   const categoryBreakdown: Array<{ category: string; sales: number; percentage: number }> = [];
 
-  // Comparison data - not provided by the monthly report API yet, default to empty
-  const comparisonData: Array<{ metric: string; current: number; previous: number }> = [];
+  // Comparison with the previous month (second /merchant/reports/monthly call)
+  const comparisonData: Array<{ metric: string; current: number; previous: number; isCurrency?: boolean }> = previousData
+    ? [
+        { metric: 'إجمالي المبيعات', current: monthlyStats.totalSales, previous: previousData.totalSales || 0, isCurrency: true },
+        { metric: 'عدد العمليات', current: monthlyStats.totalTransactions, previous: previousData.totalTransactions || 0 },
+        {
+          metric: 'متوسط العملية',
+          current: monthlyStats.averageTransaction,
+          previous: previousData.totalTransactions ? (previousData.totalSales || 0) / previousData.totalTransactions : 0,
+          isCurrency: true,
+        },
+      ]
+    : [];
 
   return (
     <>
       <div className="animate-fadeIn">
         {/* Header */}
-        <div className="glass-card p-6 mb-6">
+        <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 mb-6">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-accent to-accent/80 rounded-xl flex items-center justify-center shadow-lg">
-                <Calendar size={28} className="text-white" />
+              <div className="w-14 h-14 bg-success rounded-full flex items-center justify-center">
+                <Icon name="calendar_today" size={28} className="text-on-success" />
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-gray-900">التقرير الشهري</h1>
-                <p className="text-gray-500">{monthName}</p>
+                <h1 className="text-3xl font-bold text-on-surface">التقرير الشهري</h1>
+                <p className="text-on-surface-variant">{monthName}</p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <button
+                aria-label="الشهر السابق"
                 onClick={goToPreviousMonth}
-                className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors"
+                className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
               >
-                <ChevronRight size={24} />
+                <Icon name="chevron_right" size={24} />
               </button>
-              <button
-                onClick={() => setSelectedMonth(new Date())}
-                className={`px-4 py-2 rounded-xl font-medium transition-colors ${
-                  isCurrentMonth ? 'bg-primary text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                }`}
-              >
+              <Chip selected={isCurrentMonth}
+                onClick={() => setSelectedMonth(new Date())}>
                 هذا الشهر
-              </button>
+              </Chip>
               <button
+                aria-label="الشهر التالي"
                 onClick={goToNextMonth}
                 disabled={isCurrentMonth}
-                className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="p-2 hover:bg-surface-container-low rounded-full transition-colors disabled:opacity-38 disabled:cursor-not-allowed"
               >
-                <ChevronLeft size={24} />
+                <Icon name="keyboard_arrow_right" size={24} />
               </button>
               <Button
-                leftIcon={<Download size={20} />}
+                leftIcon={<Icon name="download" size={20} />}
                 variant="outline"
                 onClick={async () => {
                   try {
                     const year = selectedMonth.getFullYear();
                     const month = selectedMonth.getMonth();
-                    const from = new Date(year, month, 1).toISOString().split('T')[0];
-                    const to = new Date(year, month + 1, 0).toISOString().split('T')[0];
+                    // Local calendar dates; toISOString() would shift to the previous day for timezones ahead of UTC
+                    const pad = (n: number) => String(n).padStart(2, '0');
+                    const from = `${year}-${pad(month + 1)}-01`;
+                    const to = `${year}-${pad(month + 1)}-${pad(new Date(year, month + 1, 0).getDate())}`;
                     const result = await reportsService.exportTransactions({ from, to, format: 'csv' });
                     reportsService.downloadFile(result.data, result.filename, 'csv');
                   } catch (error) {
                     console.error('Failed to export:', error);
+                    showToast('error', getErrorMessage(error, 'فشل في تصدير التقرير'));
                   }
                 }}
               >
@@ -147,35 +184,43 @@ export default function MonthlyReport() {
 
         {isLoading ? (
           <SkeletonDashboard />
+        ) : loadError ? (
+          <EmptyState
+            icon="error"
+            title="تعذّر تحميل التقرير الشهري"
+            description={loadError}
+            actionLabel="إعادة المحاولة"
+            onAction={() => setReloadKey((k) => k + 1)}
+          />
         ) : (
           <>
         {/* Key Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <div className="bg-gradient-to-br from-primary to-primary-400 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">إجمالي المبيعات</p>
+          <div className="bg-ink-surface rounded-np-md p-6 text-on-ink-surface">
+            <p className="text-on-ink-surface/80 text-sm mb-2">إجمالي المبيعات</p>
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(monthlyStats.totalSales)}</p>
           </div>
 
-          <div className="bg-gradient-to-br from-primary-50 to-accent-50 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">متوسط المبيعات اليومية</p>
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-np-md p-6 text-on-surface">
+            <p className="text-on-surface-variant text-sm mb-2">متوسط المبيعات اليومية</p>
             <p className="text-3xl font-bold font-numbers mb-2">{formatCurrency(monthlyStats.averageDaily)}</p>
           </div>
 
-          <div className="bg-gradient-to-br from-accent to-accent/80 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">عدد العمليات</p>
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-np-md p-6 text-on-surface">
+            <p className="text-on-surface-variant text-sm mb-2">عدد العمليات</p>
             <p className="text-3xl font-bold font-numbers mb-2">{monthlyStats.totalTransactions}</p>
-            <p className="text-white/80 text-sm">
+            <p className="text-on-surface-variant text-sm">
               متوسط {formatCurrency(monthlyStats.averageTransaction)}
             </p>
           </div>
 
-          <div className="bg-gradient-to-br from-secondary to-secondary/80 rounded-xl p-6 text-white shadow-lg">
-            <p className="text-white/80 text-sm mb-2">أفضل يوم</p>
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-np-md p-6 text-on-surface">
+            <p className="text-on-surface-variant text-sm mb-2">أفضل يوم</p>
             <p className="text-2xl font-bold font-numbers mb-1">
               {formatCurrency(reportData?.bestDay?.amount || 0)}
             </p>
-            <p className="text-xs text-white/80">
-              {reportData?.bestDay?.date ? new Date(reportData.bestDay.date).toLocaleDateString('ar-SY') : '-'}
+            <p className="text-xs text-on-surface-variant">
+              {reportData?.bestDay?.date ? new Date(reportData.bestDay.date).toLocaleDateString('ar-SY-u-nu-latn') : '-'}
             </p>
           </div>
         </div>
@@ -183,32 +228,27 @@ export default function MonthlyReport() {
         {/* Charts */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
           {/* Daily Sales Trend */}
-          <div className="lg:col-span-2 glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">المبيعات اليومية</h2>
+          <div className="lg:col-span-2 rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">المبيعات اليومية</h2>
             <ResponsiveContainer width="100%" height={300}>
               <AreaChart data={dailyData}>
                 <defs>
                   <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1E3A5F" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#1E3A5F" stopOpacity={0}/>
+                    <stop offset="5%" stopColor={chart.primary} stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor={chart.primary} stopOpacity={0}/>
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E7EB" />
-                <XAxis dataKey="day" stroke="#6B7280" style={{ fontSize: '12px' }} />
-                <YAxis stroke="#6B7280" style={{ fontSize: '12px' }} />
-                <Tooltip
+                <CartesianGrid strokeDasharray="3 3" stroke={chart.grid} />
+                <XAxis dataKey="day" stroke={chart.axis} style={{ fontSize: '12px' }} />
+                <YAxis stroke={chart.axis} style={{ fontSize: '12px' }} />
+                <Tooltip cursor={chart.lineCursor}
                   formatter={(value) => formatCurrency(value as number)}
-                  contentStyle={{
-                    backgroundColor: '#fff',
-                    border: '1px solid #E5E7EB',
-                    borderRadius: '8px',
-                    direction: 'rtl'
-                  }}
+                  contentStyle={chart.tooltip}
                 />
                 <Area
                   type="monotone"
                   dataKey="sales"
-                  stroke="#1E3A5F"
+                  stroke={chart.primary}
                   strokeWidth={2}
                   fillOpacity={1}
                   fill="url(#colorSales)"
@@ -218,26 +258,26 @@ export default function MonthlyReport() {
           </div>
 
           {/* Weekly Comparison */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">مقارنة الأسابيع</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">مقارنة الأسابيع</h2>
             <div className="space-y-4">
               {weeklyData.map((week) => {
-                const percentage = (week.sales / monthlyStats.totalSales) * 100;
+                const percentage = monthlyStats.totalSales > 0 ? (week.sales / monthlyStats.totalSales) * 100 : 0;
                 return (
                   <div key={week.week}>
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-sm font-medium text-gray-700">{week.week}</span>
-                      <span className="text-sm font-bold text-gray-900 font-numbers">
+                      <span className="text-sm font-medium text-on-surface">{week.week}</span>
+                      <span className="text-sm font-bold text-on-surface font-numbers">
                         {formatCurrency(week.sales)}
                       </span>
                     </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2.5">
+                    <div className="w-full bg-surface-container-high rounded-full h-2.5">
                       <div
                         className="bg-primary h-2.5 rounded-full transition-all"
                         style={{ width: `${percentage}%` }}
                       />
                     </div>
-                    <p className="text-xs text-gray-500 mt-1">{week.transactions} عمليات</p>
+                    <p className="text-xs text-on-surface-variant mt-1">{week.transactions} عمليات</p>
                   </div>
                 );
               })}
@@ -247,26 +287,27 @@ export default function MonthlyReport() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Category Breakdown */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">المبيعات حسب الفئة</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">المبيعات حسب الفئة</h2>
             <div className="space-y-4">
               {categoryBreakdown.map((category, index) => (
                 <div key={category.category}>
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-medium text-gray-900">{category.category}</span>
-                    <div className="text-left">
-                      <p className="text-sm font-bold text-gray-900 font-numbers">
+                    <span className="font-medium text-on-surface">{category.category}</span>
+                    <div className="text-end">
+                      <p className="text-sm font-bold text-on-surface font-numbers">
                         {formatCurrency(category.sales)}
                       </p>
-                      <p className="text-xs text-gray-500">{category.percentage}%</p>
+                      <p className="text-xs text-on-surface-variant">{category.percentage}%</p>
                     </div>
                   </div>
-                  <div className="w-full bg-gray-200 rounded-full h-2.5">
+                  <div className="w-full bg-surface-container-high rounded-full h-2.5">
                     <div
                       className={`h-2.5 rounded-full transition-all ${
+                        // same order as chart.palette: index 1 and 2 were both green, 0 and 3+ both ink
                         index === 0 ? 'bg-primary' :
-                        index === 1 ? 'bg-success' :
-                        index === 2 ? 'bg-accent' : 'bg-secondary'
+                        index === 1 ? 'bg-secondary' :
+                        index === 2 ? 'bg-pending' : 'bg-info'
                       }`}
                       style={{ width: `${category.percentage}%` }}
                     />
@@ -277,35 +318,39 @@ export default function MonthlyReport() {
           </div>
 
           {/* Comparison with Last Month */}
-          <div className="glass-card p-6">
-            <h2 className="text-xl font-bold text-gray-900 mb-6">مقارنة مع الشهر الماضي</h2>
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+            <h2 className="text-xl font-bold text-on-surface mb-6">مقارنة مع الشهر الماضي</h2>
             <div className="space-y-6">
+              {!previousData && (
+                <p className="text-sm text-on-surface-variant text-center py-6">تعذّر تحميل بيانات الشهر الماضي، لذلك لا تتوفر المقارنة</p>
+              )}
               {comparisonData.map((item) => {
                 const change = item.current - item.previous;
-                const changePercentage = ((change / item.previous) * 100).toFixed(1);
+                // Guard against division by zero when the previous month had no data
+                const changePercentage = (item.previous !== 0 ? (change / item.previous) * 100 : item.current > 0 ? 100 : 0).toFixed(1);
                 const isPositive = change > 0;
 
                 return (
-                  <div key={item.metric} className="p-4 bg-surface rounded-xl">
-                    <p className="text-sm text-gray-500 mb-2">{item.metric}</p>
+                  <div key={item.metric} className="p-4 bg-surface-container-low rounded-np-md">
+                    <p className="text-sm text-on-surface-variant mb-2">{item.metric}</p>
                     <div className="flex items-end justify-between">
                       <div>
-                        <p className="text-2xl font-bold text-gray-900 font-numbers mb-1">
-                          {typeof item.current === 'number' && item.current > 1000
+                        <p className="text-2xl font-bold text-on-surface font-numbers mb-1">
+                          {item.isCurrency || (typeof item.current === 'number' && item.current > 1000)
                             ? formatCurrency(item.current)
                             : item.current}
                         </p>
-                        <p className="text-sm text-gray-500 font-numbers">
-                          الشهر الماضي: {typeof item.previous === 'number' && item.previous > 1000
+                        <p className="text-sm text-on-surface-variant font-numbers">
+                          الشهر الماضي: {item.isCurrency || (typeof item.previous === 'number' && item.previous > 1000)
                             ? formatCurrency(item.previous)
                             : item.previous}
                         </p>
                       </div>
-                      <div className={`flex items-center gap-1 px-3 py-1.5 rounded-xl ${
-                        isPositive ? 'bg-accent-50 text-accent-700' : 'bg-error/10 text-error'
+                      <div className={`flex items-center gap-1 px-3 py-1.5 rounded-np-md ${
+                        isPositive ? 'bg-success-container text-success' : 'bg-error-container text-error'
                       }`}>
-                        {isPositive ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-                        <span className="font-bold text-sm">{isPositive ? '+' : ''}{changePercentage}%</span>
+                        {isPositive ? <Icon name="trending_up" size={16} /> : <Icon name="trending_down" size={16} />}
+                        <span className="font-bold text-sm">{LRM}{isPositive ? '+' : ''}{changePercentage}%</span>
                       </div>
                     </div>
                   </div>

@@ -383,7 +383,7 @@ export function ProtectedRoute({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-outline-variant border-t-on-surface" role="status"></div>
       </div>
     );
   }
@@ -397,8 +397,8 @@ export function ProtectedRoute({
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">غير مصرح</h1>
-          <p className="text-gray-600">ليس لديك صلاحية للوصول إلى هذه الصفحة</p>
+          <h1 className="type-headline-medium text-on-surface mb-2">غير مصرح</h1>
+          <p className="type-body-large text-on-surface-variant">ليس لديك صلاحية للوصول إلى هذه الصفحة</p>
         </div>
       </div>
     );
@@ -408,8 +408,8 @@ export function ProtectedRoute({
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-gray-900 mb-2">الترقية مطلوبة</h1>
-          <p className="text-gray-600">هذه الميزة متاحة فقط لخطة Enterprise</p>
+          <h1 className="type-headline-medium text-on-surface mb-2">الترقية مطلوبة</h1>
+          <p className="type-body-large text-on-surface-variant">هذه الميزة متاحة فقط لخطة Enterprise</p>
         </div>
       </div>
     );

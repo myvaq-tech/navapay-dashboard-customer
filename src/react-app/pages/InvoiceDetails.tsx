@@ -1,12 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { Send, Copy, FileDown, X, Check, CheckCircle } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
+import EmptyState from '@/react-app/components/EmptyState';
 import { SkeletonTable } from '@/react-app/components/LoadingSpinner';
+import { ApiError } from '@/react-app/services/api';
 import { invoicesService, Invoice, toAbsoluteApiUrl, getErrorMessage, MarkInvoicePaidDto } from '../services';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Dialog from '@/react-app/components/ui/Dialog';
+import { LRM, isolate } from '@/react-app/components/ui/bidi';
 
 export default function InvoiceDetails() {
   const navigate = useNavigate();
@@ -20,6 +24,13 @@ export default function InvoiceDetails() {
   const [showMarkPaidModal, setShowMarkPaidModal] = useState(false);
   const [isMarkingPaid, setIsMarkingPaid] = useState(false);
   const [markPaidForm, setMarkPaidForm] = useState<MarkInvoicePaidDto>({ method: 'cash', reference: '', note: '' });
+  // Payment date (YYYY-MM-DD) for manual mark-paid; empty = now (backend default)
+  const [markPaidDate, setMarkPaidDate] = useState('');
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  // Failed load (message; null for a real 404) + retry trigger
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Load invoice
   useEffect(() => {
@@ -27,33 +38,52 @@ export default function InvoiceDetails() {
       if (!id) return;
 
       setIsLoading(true);
+      setLoadError(null);
       try {
         const data = await invoicesService.getById(id);
         setInvoice(data);
       } catch (error) {
         console.error('Failed to load invoice:', error);
         setInvoice(null);
+        // "غير موجودة" only for a real 404; anything else is a load error with retry
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
+          setLoadError(getErrorMessage(error, 'فشل في تحميل الفاتورة'));
+        }
       } finally {
         setIsLoading(false);
       }
     };
 
     loadInvoice();
-  }, [id]);
+  }, [id, reloadKey]);
 
   if (isLoading) {
     return (
-      <div className="bg-surface flex items-center justify-center">
+      <div className="bg-surface-container-low flex items-center justify-center">
         <SkeletonTable rows={5} />
+      </div>
+    );
+  }
+
+  if (!invoice && loadError) {
+    return (
+      <div className="bg-surface-container-low flex items-center justify-center">
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل الفاتورة"
+          description={loadError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </div>
     );
   }
 
   if (!invoice) {
     return (
-      <div className="bg-surface flex items-center justify-center">
+      <div className="bg-surface-container-low flex items-center justify-center">
         <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">الفاتورة غير موجودة</h2>
+          <h2 className="text-2xl font-bold text-on-surface mb-2">الفاتورة غير موجودة</h2>
           <Button onClick={() => navigate('/invoices')}>العودة للفواتير</Button>
         </div>
       </div>
@@ -61,17 +91,17 @@ export default function InvoiceDetails() {
   }
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleDateString('ar-SY', { year: 'numeric', month: 'long', day: 'numeric' });
+    return date.toLocaleDateString('ar-SY-u-nu-latn', { year: 'numeric', month: 'long', day: 'numeric' });
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
-    return date.toLocaleString('ar-SY', {
+    return date.toLocaleString('ar-SY-u-nu-latn', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -82,11 +112,11 @@ export default function InvoiceDetails() {
 
   const getStatusBadge = (status: typeof invoice.status) => {
     const badges = {
-      draft: { text: 'مسودة', class: 'bg-gray-100 text-gray-700' },
-      pending: { text: 'معلقة', class: 'bg-warning/10 text-warning' },
-      paid: { text: 'مدفوعة', class: 'bg-accent-50 text-accent-700' },
-      overdue: { text: 'متأخرة', class: 'bg-error/10 text-error' },
-      cancelled: { text: 'ملغاة', class: 'bg-gray-100 text-gray-500' }
+      draft: { text: 'مسودة', class: 'bg-surface-container text-on-surface' },
+      pending: { text: 'معلقة', class: 'bg-pending-container text-pending' },
+      paid: { text: 'مدفوعة', class: 'bg-success-container text-success' },
+      overdue: { text: 'متأخرة', class: 'bg-error-container text-error' },
+      cancelled: { text: 'ملغاة', class: 'bg-surface-container text-on-surface-variant' }
     };
     return badges[status];
   };
@@ -119,8 +149,12 @@ export default function InvoiceDetails() {
   ];
 
   const handleCopyLink = () => {
-    const link = invoice.paymentLink ? toAbsoluteApiUrl(invoice.paymentLink) : `https://pay.navapay.com/invoice/${invoice.id}`;
-    navigator.clipboard.writeText(link);
+    // Only the real link (built from paymentLinkToken) is copied; the button is disabled when the invoice has none
+    if (!invoice.paymentLink) {
+      showToast('error', 'لا يوجد رابط دفع لهذه الفاتورة');
+      return;
+    }
+    navigator.clipboard.writeText(toAbsoluteApiUrl(invoice.paymentLink));
     showToast('success', 'تم نسخ رابط الدفع');
   };
 
@@ -133,7 +167,7 @@ export default function InvoiceDetails() {
       navigate('/invoices');
     } catch (error) {
       console.error('Failed to cancel invoice:', error);
-      showToast('error', 'فشل في إلغاء الفاتورة');
+      showToast('error', getErrorMessage(error, 'فشل في إلغاء الفاتورة'), 6000);
     } finally {
       setIsCancelling(false);
     }
@@ -141,9 +175,21 @@ export default function InvoiceDetails() {
 
   // Mark the invoice as paid manually (cash / other); the backend rejects draft, paid and cancelled invoices
   const handleMarkPaid = async () => {
+    // Backend rejects a future payment date
+    const todayDate = new Date().toLocaleDateString('en-CA');
+    if (markPaidDate && markPaidDate > todayDate) {
+      showToast('error', 'تاريخ الدفع لا يمكن أن يكون في المستقبل');
+      return;
+    }
     setIsMarkingPaid(true);
     try {
-      await invoicesService.markAsPaid(invoice.id, markPaidForm);
+      await invoicesService.markAsPaid(invoice.id, {
+        ...markPaidForm,
+        // Today = now; a past day = local noon of that day (never in the future)
+        paidAt: markPaidDate && markPaidDate !== todayDate
+          ? new Date(`${markPaidDate}T12:00:00`).toISOString()
+          : undefined,
+      });
       setShowMarkPaidModal(false);
       showToast('success', `تم تعليم الفاتورة ${invoice.invoiceNumber || invoice.id} كمدفوعة`);
       // Reload to get the items and the updated paid date
@@ -159,22 +205,37 @@ export default function InvoiceDetails() {
   const handleSendReminder = async () => {
     try {
       await invoicesService.sendPaymentReminder(invoice);
-      showToast('success', `تم جدولة تذكير إلى ${invoice.customerName || invoice.customerPhone}`);
+      showToast('success', `تم جدولة تذكير إلى ${isolate(invoice.customerName || invoice.customerPhone)}`);
     } catch (error) {
       console.error('Failed to send reminder:', error);
       showToast('error', getErrorMessage(error, 'فشل في إرسال التذكير'), 6000);
     }
   };
 
+  // POST /merchant/invoices/:id/send (drafts only)
+  const handleSendInvoice = async () => {
+    setShowActionsMenu(false);
+    setIsSending(true);
+    try {
+      await invoicesService.sendInvoice(invoice.id);
+      showToast('success', `تم إرسال الفاتورة إلى ${isolate(invoice.customerName || invoice.customerPhone)}`);
+      setInvoice(await invoicesService.getById(invoice.id));
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إرسال الفاتورة'), 6000);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   return (
-    <div className="bg-surface">
+    <div className="bg-surface-container-low">
       <BackButton to="/invoices" label="الفواتير" />
       {/* Header */}
-      <div className="glass-card mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
+      <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h1 className="text-3xl font-bold text-gray-900">{invoice.invoiceNumber || invoice.id}</h1>
-            <span className={`px-3 py-1 rounded-lg text-sm font-medium ${badge.class}`}>
+            <h1 className="text-3xl font-bold text-on-surface"><bdi>{invoice.invoiceNumber || invoice.id}</bdi></h1>
+            <span className={`px-3 py-1 rounded-np-sm text-sm font-medium ${badge.class}`}>
               {badge.text}
             </span>
           </div>
@@ -183,13 +244,51 @@ export default function InvoiceDetails() {
             {invoice.status === 'draft' && (
               <Button variant="outline" onClick={() => navigate(`/invoices/${invoice.id}/edit`)}>تعديل</Button>
             )}
-            <button className="p-2 hover:bg-primary-50/20 rounded-xl transition-colors">
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <circle cx="12" cy="12" r="1" />
-                <circle cx="12" cy="5" r="1" />
-                <circle cx="12" cy="19" r="1" />
-              </svg>
-            </button>
+            <div className="relative">
+              <button
+                className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
+                onClick={() => setShowActionsMenu(!showActionsMenu)}
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="1" />
+                  <circle cx="12" cy="5" r="1" />
+                  <circle cx="12" cy="19" r="1" />
+                </svg>
+              </button>
+              {showActionsMenu && (
+                <>
+                  <div className="fixed inset-0 z-10" onClick={() => setShowActionsMenu(false)} />
+                  <div className="absolute end-0 top-full mt-1 rounded-np-md border border-outline-variant bg-surface-container-lowest py-2 z-20 min-w-48 animate-scaleIn">
+                    {invoice.status === 'draft' && (
+                      <button
+                        onClick={handleSendInvoice}
+                        disabled={isSending}
+                        className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm disabled:opacity-38"
+                      >
+                        <Icon name="send" size={16} />
+                        إرسال للعميل
+                      </button>
+                    )}
+                    <button
+                      onClick={() => { setShowActionsMenu(false); window.print(); }}
+                      className="w-full px-4 py-2.5 text-start hover:bg-surface-container-low transition-colors text-on-surface-variant flex items-center gap-2 text-sm"
+                    >
+                      <Icon name="download" size={16} />
+                      طباعة الفاتورة
+                    </button>
+                    {invoice.status !== 'cancelled' && invoice.status !== 'paid' && (
+                      <button
+                        onClick={() => { setShowActionsMenu(false); setShowCancelModal(true); }}
+                        className="w-full px-4 py-2.5 text-start hover:bg-error-container transition-colors text-error flex items-center gap-2 text-sm"
+                      >
+                        <Icon name="close" size={16} />
+                        إلغاء الفاتورة
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -200,8 +299,8 @@ export default function InvoiceDetails() {
           <div className="lg:col-span-2 space-y-6">
             {/* Status Alert */}
             {invoice.status === 'pending' && !!invoice.dueDate && daysUntilDue >= 0 && (
-              <div className="bg-warning/10 border border-warning/20 rounded-xl p-4">
-                <p className="text-warning font-medium">
+              <div className="bg-pending-container border border-pending/30 rounded-np-md p-4">
+                <p className="text-pending font-medium">
                   {daysUntilDue === 0
                     ? '⚠️ هذه الفاتورة تستحق اليوم'
                     : `⏰ تستحق خلال ${daysUntilDue} يوم`
@@ -211,7 +310,7 @@ export default function InvoiceDetails() {
             )}
 
             {invoice.status === 'overdue' && !!invoice.dueDate && (
-              <div className="bg-error/10 border border-error/20 rounded-xl p-4">
+              <div className="bg-error-container border border-error/20 rounded-np-md p-4">
                 <p className="text-error font-medium">
                   ❌ متأخرة {Math.abs(daysUntilDue)} يوم
                 </p>
@@ -219,21 +318,27 @@ export default function InvoiceDetails() {
             )}
 
             {/* Invoice Card */}
-            <div className="glass-card p-8">
+            <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-8">
               {/* Header */}
-              <div className="flex items-start justify-between mb-8 pb-6 border-b border-gray-100">
+              <div className="flex items-start justify-between mb-8 pb-6 border-b border-outline-variant">
                 <div>
-                  <div className="w-16 h-16 bg-primary rounded-xl flex items-center justify-center mb-3">
-                    <span className="text-2xl font-bold text-white">NP</span>
-                  </div>
-                  <h3 className="font-bold text-gray-900 mb-1">{merchant?.name || 'NavaPay'}</h3>
-                  <p className="text-sm text-gray-500">-</p>
-                  <p className="text-sm text-gray-500 font-numbers">-</p>
+                  {merchant?.logo ? (
+                    <div className="w-16 h-16 rounded-full overflow-hidden mb-3">
+                      <img src={merchant.logo} alt="شعار المتجر" className="w-full h-full object-cover" />
+                    </div>
+                  ) : (
+                    <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center mb-3">
+                      <span className="text-2xl font-bold text-on-primary">NP</span>
+                    </div>
+                  )}
+                  <h3 className="font-bold text-on-surface mb-1">{merchant?.name || 'NavaPay'}</h3>
+                  <p className="text-sm text-on-surface-variant">{merchant?.address || '-'}</p>
+                  <p className="text-sm text-on-surface-variant font-numbers"><bdi>{merchant?.phone || '-'}</bdi></p>
                 </div>
-                <div className="text-left">
-                  <h2 className="text-2xl font-bold text-gray-900 mb-2">فاتورة</h2>
-                  <p className="text-sm text-gray-500 font-mono">{invoice.invoiceNumber || invoice.id}</p>
-                  <p className="text-sm text-gray-500">
+                <div className="text-end">
+                  <h2 className="text-2xl font-bold text-on-surface mb-2">فاتورة</h2>
+                  <p className="text-sm text-on-surface-variant font-mono">{invoice.invoiceNumber || invoice.id}</p>
+                  <p className="text-sm text-on-surface-variant">
                     {formatDate(invoice.createdAt)}
                   </p>
                 </div>
@@ -242,23 +347,23 @@ export default function InvoiceDetails() {
               {/* Invoice Info */}
               <div className="grid grid-cols-2 gap-6 mb-8">
                 <div>
-                  <h4 className="text-sm font-medium text-gray-500 mb-2">إلى:</h4>
-                  <p className="font-medium text-gray-900">{invoice.customerName}</p>
-                  <p className="text-sm text-gray-500 font-numbers">{invoice.customerPhone}</p>
+                  <h4 className="text-sm font-medium text-on-surface-variant mb-2">إلى:</h4>
+                  <p className="font-medium text-on-surface">{invoice.customerName}</p>
+                  <p className="text-sm text-on-surface-variant font-numbers"><bdi>{invoice.customerPhone}</bdi></p>
                 </div>
                 <div>
-                  <h4 className="text-sm font-medium text-gray-500 mb-2">تفاصيل الفاتورة:</h4>
-                  <p className="text-sm text-gray-900">
-                    <span className="text-gray-500">تاريخ الإنشاء: </span>
+                  <h4 className="text-sm font-medium text-on-surface-variant mb-2">تفاصيل الفاتورة:</h4>
+                  <p className="text-sm text-on-surface">
+                    <span className="text-on-surface-variant">تاريخ الإنشاء: </span>
                     {formatDate(invoice.createdAt)}
                   </p>
-                  <p className="text-sm text-gray-900">
-                    <span className="text-gray-500">تاريخ الاستحقاق: </span>
+                  <p className="text-sm text-on-surface">
+                    <span className="text-on-surface-variant">تاريخ الاستحقاق: </span>
                     {invoice.dueDate ? formatDate(invoice.dueDate) : 'بدون تاريخ استحقاق'}
                   </p>
                   {invoice.paidAt && (
-                    <p className="text-sm text-accent-700">
-                      <span className="text-gray-500">تاريخ الدفع: </span>
+                    <p className="text-sm text-success">
+                      <span className="text-on-surface-variant">تاريخ الدفع: </span>
                       {formatDate(invoice.paidAt)}
                     </p>
                   )}
@@ -269,24 +374,24 @@ export default function InvoiceDetails() {
               {invoice.items && invoice.items.length > 0 && (
                 <table className="w-full mb-8">
                   <thead>
-                    <tr className="border-b-2 border-gray-100">
-                      <th className="text-right py-3 text-sm font-medium text-gray-700">الوصف</th>
-                      <th className="text-center py-3 text-sm font-medium text-gray-700">الكمية</th>
-                      <th className="text-left py-3 text-sm font-medium text-gray-700">السعر</th>
-                      <th className="text-left py-3 text-sm font-medium text-gray-700">الإجمالي</th>
+                    <tr className="border-b-2 border-outline-variant">
+                      <th className="text-start py-3 text-sm font-medium text-on-surface">الوصف</th>
+                      <th className="text-center py-3 text-sm font-medium text-on-surface">الكمية</th>
+                      <th className="text-end py-3 text-sm font-medium text-on-surface">السعر</th>
+                      <th className="text-end py-3 text-sm font-medium text-on-surface">الإجمالي</th>
                     </tr>
                   </thead>
                   <tbody>
                     {invoice.items.map((item, index) => (
-                      <tr key={index} className="border-b border-gray-100">
-                        <td className="py-4 text-sm text-gray-900">{item.description}</td>
-                        <td className="py-4 text-sm text-gray-900 text-center font-numbers">
+                      <tr key={index} className="border-b border-outline-variant">
+                        <td className="py-4 text-sm text-on-surface">{item.description}</td>
+                        <td className="py-4 text-sm text-on-surface text-center font-numbers">
                           {item.quantity}
                         </td>
-                        <td className="py-4 text-sm text-gray-900 text-left font-numbers">
+                        <td className="py-4 text-sm text-on-surface text-end font-numbers">
                           {formatCurrency(item.unitPrice || item.price)}
                         </td>
-                        <td className="py-4 text-sm text-gray-900 text-left font-numbers">
+                        <td className="py-4 text-sm text-on-surface text-end font-numbers">
                           {formatCurrency(item.amount || item.quantity * (item.unitPrice || item.price))}
                         </td>
                       </tr>
@@ -299,23 +404,23 @@ export default function InvoiceDetails() {
               <div className="flex justify-end mb-8">
                 <div className="w-64 space-y-2">
                   <div className="flex justify-between text-sm">
-                    <span className="text-gray-500">المجموع:</span>
-                    <span className="font-numbers text-gray-900">{formatCurrency(subtotal)}</span>
+                    <span className="text-on-surface-variant">المجموع:</span>
+                    <span className="font-numbers text-on-surface">{formatCurrency(subtotal)}</span>
                   </div>
                   {tax > 0 && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">الضريبة:</span>
-                      <span className="font-numbers text-gray-900">{formatCurrency(tax)}</span>
+                      <span className="text-on-surface-variant">الضريبة:</span>
+                      <span className="font-numbers text-on-surface">{formatCurrency(tax)}</span>
                     </div>
                   )}
                   {discount > 0 && (
                     <div className="flex justify-between text-sm">
-                      <span className="text-gray-500">الخصم:</span>
-                      <span className="font-numbers text-error">-{formatCurrency(discount)}</span>
+                      <span className="text-on-surface-variant">الخصم:</span>
+                      <span className="font-numbers text-error">{LRM}-{formatCurrency(discount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between pt-3 border-t-2 border-gray-300">
-                    <span className="font-bold text-gray-900">الإجمالي:</span>
+                  <div className="flex justify-between pt-3 border-t-2 border-outline">
+                    <span className="font-bold text-on-surface">الإجمالي:</span>
                     <span className="text-xl font-bold text-primary font-numbers">
                       {formatCurrency(total)}
                     </span>
@@ -325,16 +430,16 @@ export default function InvoiceDetails() {
 
               {/* Notes */}
               {invoice.notes && (
-                <div className="p-4 bg-surface rounded-xl">
-                  <p className="text-sm font-medium text-gray-700 mb-1">ملاحظات:</p>
-                  <p className="text-sm text-gray-500">{invoice.notes}</p>
+                <div className="p-4 bg-surface-container-low rounded-np-md">
+                  <p className="text-sm font-medium text-on-surface mb-1">ملاحظات:</p>
+                  <p className="text-sm text-on-surface-variant">{invoice.notes}</p>
                 </div>
               )}
             </div>
 
             {/* Activity Timeline */}
-            <div className="glass-card p-6">
-              <h3 className="text-lg font-bold text-gray-900 mb-4">سجل النشاط</h3>
+            <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6">
+              <h3 className="text-lg font-bold text-on-surface mb-4">سجل النشاط</h3>
               <div className="space-y-4">
                 {activities.map((activity, index) => (
                   <div key={index} className="flex gap-4">
@@ -342,21 +447,21 @@ export default function InvoiceDetails() {
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
                         activity.type === 'paid' ? 'bg-success' :
                         activity.type === 'sent' ? 'bg-primary' :
-                        'bg-gray-300'
+                        'bg-surface-container-highest'
                       }`}>
                         {activity.type === 'paid' ? (
-                          <Check size={16} className="text-white" />
+                          <Icon name="check" size={16} className="text-on-success" />
                         ) : (
-                          <div className="w-2 h-2 bg-white rounded-full" />
+                          <div className="w-2 h-2 bg-surface-container-lowest rounded-full" />
                         )}
                       </div>
                       {index < activities.length - 1 && (
-                        <div className="w-0.5 h-12 bg-gray-100 mt-1" />
+                        <div className="w-0.5 h-12 bg-surface-container mt-1" />
                       )}
                     </div>
                     <div className="flex-1 pb-8">
-                      <p className="font-medium text-gray-900">{activity.text}</p>
-                      <p className="text-sm text-gray-500 font-numbers">
+                      <p className="font-medium text-on-surface">{activity.text}</p>
+                      <p className="text-sm text-on-surface-variant font-numbers">
                         {formatDateTime(activity.date)}
                       </p>
                     </div>
@@ -368,13 +473,13 @@ export default function InvoiceDetails() {
 
           {/* Right: Actions */}
           <div className="space-y-4">
-            <div className="glass-card p-6 sticky top-6">
-              <h3 className="text-lg font-bold text-gray-900 mb-4">إجراءات</h3>
+            <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-6 sticky top-6">
+              <h3 className="text-lg font-bold text-on-surface mb-4">إجراءات</h3>
               <div className="space-y-3">
                 {(invoice.status === 'pending' || invoice.status === 'overdue') && (
                   <Button
                     fullWidth
-                    leftIcon={<Send size={20} />}
+                    leftIcon={<Icon name="send" size={20} />}
                     onClick={handleSendReminder}
                   >
                     إرسال تذكير
@@ -385,7 +490,7 @@ export default function InvoiceDetails() {
                   <Button
                     fullWidth
                     variant="outline"
-                    leftIcon={<CheckCircle size={20} />}
+                    leftIcon={<Icon name="check_circle" size={20} />}
                     onClick={() => setShowMarkPaidModal(true)}
                   >
                     تعليم كمدفوعة
@@ -395,8 +500,9 @@ export default function InvoiceDetails() {
                 <Button
                   fullWidth
                   variant="outline"
-                  leftIcon={<Copy size={20} />}
+                  leftIcon={<Icon name="content_copy" size={20} />}
                   onClick={handleCopyLink}
+                  disabled={!invoice.paymentLink}
                 >
                   نسخ رابط الدفع
                 </Button>
@@ -404,7 +510,7 @@ export default function InvoiceDetails() {
                 <Button
                   fullWidth
                   variant="outline"
-                  leftIcon={<FileDown size={20} />}
+                  leftIcon={<Icon name="download" size={20} />}
                   onClick={() => window.print()}
                 >
                   طباعة الفاتورة
@@ -413,10 +519,9 @@ export default function InvoiceDetails() {
                 {invoice.status !== 'cancelled' && invoice.status !== 'paid' && (
                   <Button
                     fullWidth
-                    variant="outline"
-                    leftIcon={<X size={20} />}
+                    variant="danger"
+                    leftIcon={<Icon name="close" size={20} />}
                     onClick={() => setShowCancelModal(true)}
-                    className="text-error hover:bg-error/10 border-error"
                   >
                     إلغاء الفاتورة
                   </Button>
@@ -429,15 +534,7 @@ export default function InvoiceDetails() {
 
       {/* Cancel Modal */}
       {showCancelModal && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => !isCancelling && setShowCancelModal(false)}>
-          <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 animate-scaleIn" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-xl font-bold text-gray-900 mb-4">إلغاء الفاتورة</h3>
-            <p className="text-gray-500 mb-6">
-              هل أنت متأكد من إلغاء الفاتورة <span className="font-mono font-medium">{invoice.invoiceNumber || invoice.id}</span>؟
-              لن يتمكن العميل من دفعها بعد الإلغاء.
-            </p>
-            <div className="flex gap-3">
-              <Button
+        <Dialog open onClose={() => !isCancelling && setShowCancelModal(false)} title="إلغاء الفاتورة" size="md" footer={<>              <Button
                 fullWidth
                 variant="outline"
                 onClick={() => setShowCancelModal(false)}
@@ -447,64 +544,23 @@ export default function InvoiceDetails() {
               </Button>
               <Button
                 fullWidth
+                variant="danger"
                 onClick={handleCancel}
-                className="bg-error hover:bg-error/90"
                 disabled={isCancelling}
               >
                 {isCancelling ? 'جاري الإلغاء...' : 'تأكيد الإلغاء'}
               </Button>
-            </div>
-          </div>
-        </div>
+        </>}>
+            <p className="text-on-surface-variant mb-6">
+              هل أنت متأكد من إلغاء الفاتورة <span className="font-mono font-medium">{invoice.invoiceNumber || invoice.id}</span>؟
+              لن يتمكن العميل من دفعها بعد الإلغاء.
+            </p>
+        </Dialog>
       )}
 
       {/* Mark Paid Modal */}
       {showMarkPaidModal && (
-        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50" onClick={() => !isMarkingPaid && setShowMarkPaidModal(false)}>
-          <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 animate-scaleIn" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-xl font-bold text-gray-900 mb-4">تعليم الفاتورة كمدفوعة</h3>
-            <p className="text-gray-500 mb-4">
-              استخدم هذا الخيار إذا دفع العميل الفاتورة <span className="font-mono font-medium">{invoice.invoiceNumber || invoice.id}</span> خارج NavaPay.
-              لن يتمكن العميل من دفعها عبر الرابط بعد ذلك.
-            </p>
-            <div className="space-y-4 mb-6">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">طريقة الدفع</label>
-                <select
-                  value={markPaidForm.method}
-                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, method: e.target.value as MarkInvoicePaidDto['method'] })}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
-                  disabled={isMarkingPaid}
-                >
-                  <option value="cash">نقداً</option>
-                  <option value="other">أخرى</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">رقم المرجع / الإيصال (اختياري)</label>
-                <input
-                  type="text"
-                  maxLength={100}
-                  value={markPaidForm.reference || ''}
-                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, reference: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary"
-                  disabled={isMarkingPaid}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">ملاحظة (اختياري)</label>
-                <textarea
-                  rows={2}
-                  maxLength={500}
-                  value={markPaidForm.note || ''}
-                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, note: e.target.value })}
-                  className="w-full px-4 py-2 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-primary resize-none"
-                  disabled={isMarkingPaid}
-                />
-              </div>
-            </div>
-            <div className="flex gap-3">
-              <Button
+        <Dialog open onClose={() => !isMarkingPaid && setShowMarkPaidModal(false)} title="تعليم الفاتورة كمدفوعة" size="md" footer={<>              <Button
                 fullWidth
                 variant="outline"
                 onClick={() => setShowMarkPaidModal(false)}
@@ -519,9 +575,59 @@ export default function InvoiceDetails() {
               >
                 {isMarkingPaid ? 'جاري الحفظ...' : 'تأكيد الدفع'}
               </Button>
+        </>}>
+            <p className="text-on-surface-variant mb-4">
+              استخدم هذا الخيار إذا دفع العميل الفاتورة <span className="font-mono font-medium">{invoice.invoiceNumber || invoice.id}</span> خارج NavaPay.
+              لن يتمكن العميل من دفعها عبر الرابط بعد ذلك.
+            </p>
+            <div className="space-y-4 mb-6">
+              <div>
+                <label className="block text-sm font-medium text-on-surface mb-2">طريقة الدفع</label>
+                <select
+                  value={markPaidForm.method}
+                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, method: e.target.value as MarkInvoicePaidDto['method'] })}
+                  className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
+                  disabled={isMarkingPaid}
+                >
+                  <option value="cash">نقداً</option>
+                  <option value="other">أخرى</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-on-surface mb-2">رقم المرجع / الإيصال (اختياري)</label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={markPaidForm.reference || ''}
+                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, reference: e.target.value })}
+                  className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
+                  disabled={isMarkingPaid}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-on-surface mb-2">تاريخ الدفع (اختياري)</label>
+                <input
+                  type="date"
+                  value={markPaidDate}
+                  max={new Date().toLocaleDateString('en-CA')}
+                  onChange={(e) => setMarkPaidDate(e.target.value)}
+                  className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
+                  disabled={isMarkingPaid}
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-on-surface mb-2">ملاحظة (اختياري)</label>
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  value={markPaidForm.note || ''}
+                  onChange={(e) => setMarkPaidForm({ ...markPaidForm, note: e.target.value })}
+                  className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 resize-none"
+                  disabled={isMarkingPaid}
+                />
+              </div>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </div>
   );

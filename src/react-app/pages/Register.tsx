@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { User, Smartphone, Mail, Lock, Store, MapPin, ArrowRight, ArrowLeft, Check } from 'lucide-react';
 import Input from '@/react-app/components/Input';
 import Button from '@/react-app/components/Button';
 import BackButton from '@/react-app/components/BackButton';
 import { authService } from '../services';
 import { useAuth } from '../contexts/AuthContext';
+import { Icon } from '@/react-app/components/ui/Icon';
 
 interface Step1Form {
   fullName: string;
@@ -52,15 +52,15 @@ export default function Register() {
           <div
             className={`
               w-10 h-10 rounded-full flex items-center justify-center font-medium transition-all
-              ${currentStep >= step ? 'bg-primary text-white' : 'bg-gray-100 text-gray-500'}
+              ${currentStep >= step ? 'bg-primary text-on-primary' : 'bg-surface-container text-on-surface-variant'}
             `}
           >
-            {currentStep > step ? <Check size={20} /> : step}
+            {currentStep > step ? <Icon name="check" size={20} /> : step}
           </div>
           {step < 3 && (
             <div
               className={`w-16 h-1 mx-2 transition-all ${
-                currentStep > step ? 'bg-primary' : 'bg-gray-100'
+                currentStep > step ? 'bg-primary' : 'bg-surface-container'
               }`}
             />
           )}
@@ -70,25 +70,21 @@ export default function Register() {
   );
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary-900 via-primary to-primary-400 flex items-center justify-center px-4 py-8 relative overflow-hidden">
-      {/* Decorative shapes */}
-      <div className="absolute top-[-10%] right-[-5%] w-[400px] h-[400px] bg-white/5 rounded-full blur-3xl" />
-      <div className="absolute bottom-[-15%] left-[-10%] w-[500px] h-[500px] bg-accent/10 rounded-full blur-3xl" />
-      <div className="absolute top-[40%] left-[20%] w-[200px] h-[200px] bg-white/5 rounded-full blur-2xl" />
+    <div className="min-h-screen bg-background flex items-center justify-center px-4 py-8 relative overflow-hidden">
 
       <BackButton />
       <div className="w-full max-w-2xl relative z-10">
         {/* Logo and Header */}
         <div className="text-center mb-8 animate-fadeIn">
-          <div className="inline-flex items-center justify-center w-20 h-20 bg-white/10 backdrop-blur-xl rounded-2xl mb-4 shadow-glass-lg border border-white/20">
-            <span className="text-3xl font-bold text-white">NP</span>
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-brand rounded-full mb-4">
+            <span className="text-3xl font-bold text-on-brand-accent">NP</span>
           </div>
-          <h1 className="text-3xl font-bold text-white mb-2">إنشاء حساب تاجر</h1>
-          <p className="text-white/60">انضم إلى NavaPay وابدأ باستقبال المدفوعات</p>
+          <h1 className="text-3xl font-bold text-on-surface mb-2">إنشاء حساب تاجر</h1>
+          <p className="text-on-surface-variant">انضم إلى NavaPay وابدأ باستقبال المدفوعات</p>
         </div>
 
         {/* Form Container */}
-        <div className="bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl p-8 animate-slideUp border border-white/30">
+        <div className="bg-surface-container-lowest rounded-np-md p-8 animate-slideUp border border-outline-variant">
           <ProgressIndicator />
 
           {currentStep === 1 && <Step1 onComplete={handleStep1Complete} />}
@@ -97,9 +93,9 @@ export default function Register() {
 
           {/* Login Link */}
           {currentStep === 1 && (
-            <p className="text-center text-sm text-gray-500 mt-6">
+            <p className="text-center text-sm text-on-surface-variant mt-6">
               لديك حساب بالفعل؟{' '}
-              <Link to="/login" className="text-primary font-medium hover:text-primary-600 transition-colors">
+              <Link to="/login" className="text-primary font-medium hover:text-primary transition-colors">
                 تسجيل الدخول
               </Link>
             </p>
@@ -107,7 +103,7 @@ export default function Register() {
         </div>
 
         {/* Footer */}
-        <p className="text-center text-sm text-white/40 mt-6">
+        <p className="text-center text-sm text-on-surface-variant mt-6">
           مدعوم بتقنية NavaPay &copy; 2026
         </p>
       </div>
@@ -132,12 +128,12 @@ function Step1({ onComplete }: { onComplete: (data: Step1Form) => void }) {
 
   return (
     <form onSubmit={handleSubmit(onComplete)} className="space-y-5">
-      <h2 className="text-xl font-bold text-gray-800 mb-4">المعلومات الشخصية</h2>
+      <h2 className="text-xl font-bold text-on-surface mb-4">المعلومات الشخصية</h2>
 
       <Input
         label="الاسم الكامل"
         placeholder="أحمد محمد"
-        leftIcon={<User size={20} />}
+        leftIcon={<Icon name="person" size={20} />}
         error={errors.fullName?.message}
         {...register('fullName', { required: 'الاسم مطلوب' })}
       />
@@ -146,7 +142,7 @@ function Step1({ onComplete }: { onComplete: (data: Step1Form) => void }) {
         label="رقم الجوال"
         type="tel"
         placeholder="0912345678"
-        leftIcon={<Smartphone size={20} />}
+        leftIcon={<Icon name="mobile" size={20} />}
         error={errors.phone?.message}
         {...register('phone', {
           required: 'رقم الجوال مطلوب',
@@ -161,7 +157,7 @@ function Step1({ onComplete }: { onComplete: (data: Step1Form) => void }) {
         label="البريد الإلكتروني"
         type="email"
         placeholder="example@email.com"
-        leftIcon={<Mail size={20} />}
+        leftIcon={<Icon name="mail" size={20} />}
         error={errors.email?.message}
         {...register('email', {
           required: 'البريد الإلكتروني مطلوب',
@@ -177,7 +173,7 @@ function Step1({ onComplete }: { onComplete: (data: Step1Form) => void }) {
           label="كلمة المرور"
           type="password"
           placeholder="••••••••"
-          leftIcon={<Lock size={20} />}
+          leftIcon={<Icon name="lock" size={20} />}
           error={errors.password?.message}
           {...register('password', {
             required: 'كلمة المرور مطلوبة',
@@ -187,28 +183,28 @@ function Step1({ onComplete }: { onComplete: (data: Step1Form) => void }) {
         {password && (
           <div className="mt-2 space-y-1">
             <div className="flex items-center text-sm">
-              <span className={strength.length ? 'text-success' : 'text-gray-400'}>
+              <span className={strength.length ? 'text-success' : 'text-on-surface-variant'}>
                 {strength.length ? '✓' : '✗'}
               </span>
-              <span className="mr-2">8 أحرف على الأقل</span>
+              <span className="ms-2">8 أحرف على الأقل</span>
             </div>
             <div className="flex items-center text-sm">
-              <span className={strength.uppercase ? 'text-success' : 'text-gray-400'}>
+              <span className={strength.uppercase ? 'text-success' : 'text-on-surface-variant'}>
                 {strength.uppercase ? '✓' : '✗'}
               </span>
-              <span className="mr-2">حرف كبير واحد على الأقل</span>
+              <span className="ms-2">حرف كبير واحد على الأقل</span>
             </div>
             <div className="flex items-center text-sm">
-              <span className={strength.number ? 'text-success' : 'text-gray-400'}>
+              <span className={strength.number ? 'text-success' : 'text-on-surface-variant'}>
                 {strength.number ? '✓' : '✗'}
               </span>
-              <span className="mr-2">رقم واحد على الأقل</span>
+              <span className="ms-2">رقم واحد على الأقل</span>
             </div>
           </div>
         )}
       </div>
 
-      <Button type="submit" fullWidth size="lg" rightIcon={<ArrowLeft size={18} />}>
+      <Button type="submit" fullWidth size="lg" rightIcon={<Icon name="arrow_forward" size={18} />}>
         التالي
       </Button>
     </form>
@@ -230,23 +226,23 @@ function Step2({ onComplete, onBack }: { onComplete: (data: Step2Form) => void; 
 
   return (
     <form onSubmit={handleSubmit(onComplete)} className="space-y-5">
-      <h2 className="text-xl font-bold text-gray-800 mb-4">معلومات المتجر</h2>
+      <h2 className="text-xl font-bold text-on-surface mb-4">معلومات المتجر</h2>
 
       <Input
         label="اسم المتجر"
         placeholder="متجر الأمل"
-        leftIcon={<Store size={20} />}
+        leftIcon={<Icon name="store" size={20} />}
         error={errors.storeName?.message}
         {...register('storeName', { required: 'اسم المتجر مطلوب' })}
       />
 
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label className="block text-sm font-medium text-on-surface mb-1">
           نوع النشاط
-          <span className="text-error mr-1">*</span>
+          <span className="text-error ms-1">*</span>
         </label>
         <select
-          className="w-full px-4 py-2 border border-gray-200 rounded-xl bg-gray-50/50 focus:border-primary focus:ring-2 focus:ring-primary/20"
+          className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
           {...register('businessType', { required: 'نوع النشاط مطلوب' })}
         >
           <option value="">اختر نوع النشاط</option>
@@ -262,16 +258,16 @@ function Step2({ onComplete, onBack }: { onComplete: (data: Step2Form) => void; 
       <Input
         label="العنوان"
         placeholder="دمشق، المزة، شارع الجلاء"
-        leftIcon={<MapPin size={20} />}
+        leftIcon={<Icon name="location_on" size={20} />}
         hint="اختياري"
         {...register('address')}
       />
 
       <div className="flex gap-3">
-        <Button type="button" variant="outline" fullWidth size="lg" onClick={onBack} leftIcon={<ArrowRight size={18} />}>
+        <Button type="button" variant="outline" fullWidth size="lg" onClick={onBack} leftIcon={<Icon name="arrow_back" size={18} />}>
           السابق
         </Button>
-        <Button type="submit" fullWidth size="lg" rightIcon={<ArrowLeft size={18} />}>
+        <Button type="submit" fullWidth size="lg" rightIcon={<Icon name="arrow_forward" size={18} />}>
           التالي
         </Button>
       </div>
@@ -380,9 +376,9 @@ function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Da
 
   return (
     <div className="space-y-5">
-      <h2 className="text-xl font-bold text-gray-800 mb-2">التحقق من رقم الجوال</h2>
-      <p className="text-gray-500 text-sm mb-6">
-        أدخل الرمز المرسل إلى {maskedPhone}
+      <h2 className="text-xl font-bold text-on-surface mb-2">التحقق من رقم الجوال</h2>
+      <p className="text-on-surface-variant text-sm mb-6">
+        أدخل الرمز المرسل إلى <bdi>{maskedPhone}</bdi>
       </p>
 
       {/* OTP Input */}
@@ -398,7 +394,7 @@ function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Da
               value={digit}
               onChange={(e) => handleOtpChange(index, e.target.value)}
               onKeyDown={(e) => handleKeyDown(index, e)}
-              className="w-12 h-14 text-center text-2xl font-bold border-2 border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all bg-gray-50/50"
+              className="min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 w-12 h-14 text-center text-2xl font-bold"
               disabled={isLoading}
             />
           ))}
@@ -407,14 +403,14 @@ function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Da
         {/* Timer */}
         <div className="text-center mb-4">
           {!canResend ? (
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-on-surface-variant">
               ينتهي خلال <span className="font-mono font-bold text-primary">{String(timer).padStart(2, '0')}</span> ثانية
             </p>
           ) : (
             <button
               type="button"
               onClick={handleResend}
-              className="text-sm text-primary hover:text-primary-600 font-medium"
+              className="text-sm text-primary hover:text-primary font-medium"
             >
               إعادة الإرسال
             </button>
@@ -424,7 +420,7 @@ function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Da
 
       {/* Error Message */}
       {error && (
-        <div className="bg-error/5 border border-error/20 rounded-xl p-3 text-error text-sm text-center animate-shake">
+        <div className="bg-error-container border border-error/20 rounded-np-md p-3 text-error text-sm text-center animate-shake">
           {error}
         </div>
       )}
@@ -446,14 +442,14 @@ function Step3({ step1Data, step2Data, onBack }: { step1Data: Step1Form; step2Da
         fullWidth
         size="lg"
         onClick={onBack}
-        leftIcon={<ArrowRight size={18} />}
+        leftIcon={<Icon name="arrow_back" size={18} />}
         disabled={isLoading}
       >
         السابق
       </Button>
 
       {/* Help Text */}
-      <div className="mt-4 text-center text-sm text-gray-500 bg-primary-50/30 rounded-xl p-3">
+      <div className="mt-4 text-center text-sm text-on-surface-variant bg-surface-container-low rounded-np-md p-3">
         <p>للاختبار، استخدم الرمز: <span className="font-mono font-bold">123456</span></p>
       </div>
     </div>

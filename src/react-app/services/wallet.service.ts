@@ -48,6 +48,39 @@ export interface BankAccount {
   createdAt?: string;
 }
 
+/** Raw bank account as returned by the backend (GET list and POST create share this shape). */
+interface RawBankAccount {
+  id: string;
+  bankName: string;
+  bankCode?: string;
+  accountNumberMasked?: string;
+  iban?: string;
+  accountHolder: string;
+  nickname?: string;
+  isDefault: boolean;
+  isVerified: boolean;
+  verifiedAt?: string;
+  createdAt?: string;
+}
+
+/** Backend only returns `accountNumberMasked`; the UI reads `accountNumber`, so both are populated. */
+function toBankAccount(raw: RawBankAccount): BankAccount {
+  return {
+    id: raw.id,
+    bankName: raw.bankName,
+    bankCode: raw.bankCode,
+    accountNumberMasked: raw.accountNumberMasked,
+    accountNumber: raw.accountNumberMasked, // للتوافق
+    iban: raw.iban,
+    accountHolder: raw.accountHolder,
+    nickname: raw.nickname,
+    isDefault: raw.isDefault,
+    isVerified: raw.isVerified,
+    verifiedAt: raw.verifiedAt,
+    createdAt: raw.createdAt,
+  };
+}
+
 export interface TransferRequest {
   amount: number;
   bankAccountId: string;
@@ -68,36 +101,33 @@ export const walletService = {
    * GET /api/v1/merchant/wallet
    */
   async getWallet(): Promise<Wallet> {
-    try {
-      const response = await api.get<ApiResponse<{
-        walletId: string;
-        currency: string;
-        balance: string | number;
-        availableBalance: string | number;
-        heldBalance: string | number;
-      }>>('/merchant/wallet');
+    const response = await api.get<ApiResponse<{
+      walletId: string;
+      currency: string;
+      balance: string | number;
+      availableBalance: string | number;
+      heldBalance: string | number;
+    }>>('/merchant/wallet');
 
-      if (response.success && response.data) {
-        return {
-          id: response.data.walletId,
-          walletId: response.data.walletId,
-          balance: typeof response.data.balance === 'string'
-            ? parseFloat(response.data.balance)
-            : response.data.balance,
-          availableBalance: typeof response.data.availableBalance === 'string'
-            ? parseFloat(response.data.availableBalance)
-            : response.data.availableBalance,
-          heldBalance: typeof response.data.heldBalance === 'string'
-            ? parseFloat(response.data.heldBalance)
-            : response.data.heldBalance,
-          currency: response.data.currency,
-          status: 'active',
-        };
-      }
-    } catch {
-      // API not available
+    // HTTP 200 { success: false, message: 'Wallet not found' } is thrown, never replaced by a fake zero wallet
+    if (response.success && response.data) {
+      return {
+        id: response.data.walletId,
+        walletId: response.data.walletId,
+        balance: typeof response.data.balance === 'string'
+          ? parseFloat(response.data.balance)
+          : response.data.balance,
+        availableBalance: typeof response.data.availableBalance === 'string'
+          ? parseFloat(response.data.availableBalance)
+          : response.data.availableBalance,
+        heldBalance: typeof response.data.heldBalance === 'string'
+          ? parseFloat(response.data.heldBalance)
+          : response.data.heldBalance,
+        currency: response.data.currency,
+        status: 'active',
+      };
     }
-    return { id: '', balance: 0, availableBalance: 0, heldBalance: 0, currency: 'SYP', status: 'active' };
+    throw new Error(response.message || 'Failed to get wallet');
   },
 
   /**
@@ -105,30 +135,26 @@ export const walletService = {
    * GET /api/v1/wallets
    */
   async getWallets(): Promise<Wallet[]> {
-    try {
-      const response = await api.get<ApiResponse<Array<{
-        id: string;
-        walletNumber: string;
-        type: string;
-        currency: string;
-        status: string;
-        createdAt: string;
-      }>>>('/wallets');
+    const response = await api.get<ApiResponse<Array<{
+      id: string;
+      walletNumber: string;
+      type: string;
+      currency: string;
+      status: string;
+      createdAt: string;
+    }>>>('/wallets');
 
-      if (response.success && response.data) {
-        return response.data.map(w => ({
-          id: w.id,
-          walletNumber: w.walletNumber,
-          type: w.type,
-          balance: 0, // نحتاج استدعاء getBalance للرصيد
-          currency: w.currency,
-          status: w.status,
-        }));
-      }
-    } catch {
-      // API not available
+    if (response.success && response.data) {
+      return response.data.map(w => ({
+        id: w.id,
+        walletNumber: w.walletNumber,
+        type: w.type,
+        balance: 0, // نحتاج استدعاء getBalance للرصيد
+        currency: w.currency,
+        status: w.status,
+      }));
     }
-    return [];
+    throw new Error(response.message || 'Failed to get wallets');
   },
 
   /**
@@ -164,7 +190,7 @@ export const walletService = {
       };
     }
 
-    throw new Error('Failed to get balance');
+    throw new Error(response.message || 'Failed to get balance');
   },
 
   /**
@@ -176,44 +202,53 @@ export const walletService = {
     limit?: number;
     type?: 'credit' | 'debit';
   }): Promise<PaginatedResponse<WalletTransaction>> {
-    try {
-      // 'default' is not a UUID (ParseUUIDPipe rejects it with 400): use the merchant wallet's real id
-      if (walletId === 'default') {
-        walletId = (await this.getWallet()).id;
-      }
-      const response = await api.get<ApiResponse<{
-        transactions: WalletTransaction[];
-        pagination: {
-          page: number;
-          limit: number;
-          total: number;
-          totalPages: number;
-        };
-      }>>(`/wallets/${walletId}/transactions`, {
-        // Backend accepts page/limit (max 100); its type filter is an EntryType, not credit/debit
-        page: params?.page || 1,
-        limit: params?.limit ? Math.min(params.limit, 100) : undefined,
-      });
-
-      if (response.success && response.data) {
-        return {
-          success: true,
-          data: response.data.transactions,
-          page: response.data.pagination.page,
-          total: response.data.pagination.total,
-          totalPages: response.data.pagination.totalPages,
-        };
-      }
-    } catch {
-      // API not available
+    // 'default' is not a UUID (ParseUUIDPipe rejects it with 400): use the merchant wallet's real id
+    if (walletId === 'default') {
+      walletId = (await this.getWallet()).id;
     }
-    return {
-      success: false,
-      data: [],
-      page: 1,
-      total: 0,
-      totalPages: 0,
-    };
+    const response = await api.get<ApiResponse<{
+      transactions: WalletTransaction[];
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>>(`/wallets/${walletId}/transactions`, {
+      // Backend accepts page/limit (max 100); its type filter is an EntryType, not credit/debit
+      page: params?.page || 1,
+      limit: params?.limit ? Math.min(params.limit, 100) : undefined,
+    });
+
+    if (response.success && response.data) {
+      // Backend returns ledger movements: direction (credit/debit) instead of type, and amounts as strings
+      const movements = response.data.transactions as unknown as Array<{
+        id: string;
+        entryId?: string;
+        direction?: 'credit' | 'debit';
+        type?: 'credit' | 'debit';
+        amount: string | number;
+        balanceAfter?: string | number | null;
+        description: string | null;
+        createdAt: string;
+      }>;
+      return {
+        success: true,
+        data: movements.map((m): WalletTransaction => ({
+          id: m.id,
+          type: m.direction ?? m.type ?? 'debit',
+          amount: Number(m.amount) || 0,
+          balanceAfter: m.balanceAfter !== undefined && m.balanceAfter !== null ? Number(m.balanceAfter) : undefined,
+          description: m.description || '',
+          reference: m.entryId,
+          createdAt: m.createdAt,
+        })),
+        page: response.data.pagination.page,
+        total: response.data.pagination.total,
+        totalPages: response.data.pagination.totalPages,
+      };
+    }
+    throw new Error(response.message || 'Failed to get wallet transactions');
   },
 
   /**
@@ -221,39 +256,31 @@ export const walletService = {
    * GET /api/v1/user/bank-accounts
    */
   async getBankAccounts(): Promise<BankAccount[]> {
+    const response = await api.get<ApiResponse<RawBankAccount[]>>('/user/bank-accounts');
+
+    if (response.success && response.data) {
+      return response.data.map(toBankAccount);
+    }
+    throw new Error(response.message || 'Failed to get bank accounts');
+  },
+
+  /**
+   * Supported banks list
+   * GET /api/v1/banking/banks → [{ code, name, nameAr, swift }]
+   */
+  async getSupportedBanks(): Promise<Array<{ code: string; name: string }>> {
     try {
       const response = await api.get<ApiResponse<Array<{
-        id: string;
-        bankName: string;
-        bankCode: string;
-        accountNumberMasked: string;
-        iban?: string;
-        accountHolder: string;
-        nickname?: string;
-        isDefault: boolean;
-        isVerified: boolean;
-        verifiedAt?: string;
-        createdAt: string;
-      }>>>('/user/bank-accounts');
-
-      if (response.success && response.data) {
-        return response.data.map(acc => ({
-          id: acc.id,
-          bankName: acc.bankName,
-          bankCode: acc.bankCode,
-          accountNumberMasked: acc.accountNumberMasked,
-          accountNumber: acc.accountNumberMasked, // للتوافق
-          iban: acc.iban,
-          accountHolder: acc.accountHolder,
-          nickname: acc.nickname,
-          isDefault: acc.isDefault,
-          isVerified: acc.isVerified,
-          verifiedAt: acc.verifiedAt,
-          createdAt: acc.createdAt,
-        }));
+        code: string;
+        name: string;
+        nameAr?: string;
+        swift?: string;
+      }>>>('/banking/banks');
+      if (response.success && Array.isArray(response.data)) {
+        return response.data.map(b => ({ code: b.code, name: b.nameAr || b.name }));
       }
     } catch {
-      // API not available
+      // API not available — الصفحة تستخدم القائمة الثابتة
     }
     return [];
   },
@@ -269,11 +296,11 @@ export const walletService = {
     accountHolder: string;
     nickname?: string;
   }): Promise<BankAccount> {
-    const response = await api.post<ApiResponse<BankAccount>>('/user/bank-accounts', data);
+    const response = await api.post<ApiResponse<RawBankAccount>>('/user/bank-accounts', data);
     if (response.success && response.data) {
-      return response.data;
+      return toBankAccount(response.data);
     }
-    throw new Error('Failed to add bank account');
+    throw new Error(response.message || 'Failed to add bank account');
   },
 
   /**
@@ -283,7 +310,7 @@ export const walletService = {
   async removeBankAccount(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/user/bank-accounts/${id}`);
     if (!response.success) {
-      throw new Error('Failed to remove bank account');
+      throw new Error(response.message || 'Failed to remove bank account');
     }
   },
 
@@ -294,7 +321,7 @@ export const walletService = {
   async setDefaultBankAccount(id: string): Promise<void> {
     const response = await api.post<ApiResponse>(`/user/bank-accounts/${id}/default`);
     if (!response.success) {
-      throw new Error('Failed to set default bank account');
+      throw new Error(response.message || 'Failed to set default bank account');
     }
   },
 
@@ -309,7 +336,7 @@ export const walletService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to verify bank account');
+    throw new Error(response.message || 'Failed to verify bank account');
   },
 
   /**
@@ -352,7 +379,7 @@ export const walletService = {
         netAmount: response.data.netAmount,
       };
     }
-    throw new Error('Failed to initiate transfer');
+    throw new Error(response.message || 'Failed to initiate transfer');
   },
 
   /**
@@ -397,7 +424,7 @@ export const walletService = {
         netAmount: response.data.netAmount,
       };
     }
-    throw new Error('Failed to initiate deposit');
+    throw new Error(response.message || 'Failed to initiate deposit');
   },
 
   /**
@@ -422,36 +449,26 @@ export const walletService = {
     createdAt: string;
     completedAt?: string;
   }>> {
-    try {
-      const response = await api.get<ApiResponse<{
-        transactions: any[];
-        pagination: {
-          page: number;
-          limit: number;
-          total: number;
-          totalPages: number;
-        };
-      }>>('/user/bank-transactions', params);
+    const response = await api.get<ApiResponse<{
+      transactions: any[];
+      pagination: {
+        page: number;
+        limit: number;
+        total: number;
+        totalPages: number;
+      };
+    }>>('/user/bank-transactions', params);
 
-      if (response.success && response.data) {
-        return {
-          success: true,
-          data: response.data.transactions,
-          page: response.data.pagination.page,
-          total: response.data.pagination.total,
-          totalPages: response.data.pagination.totalPages,
-        };
-      }
-    } catch {
-      // API not available
+    if (response.success && response.data) {
+      return {
+        success: true,
+        data: response.data.transactions,
+        page: response.data.pagination.page,
+        total: response.data.pagination.total,
+        totalPages: response.data.pagination.totalPages,
+      };
     }
-    return {
-      success: false,
-      data: [],
-      page: 1,
-      total: 0,
-      totalPages: 0,
-    };
+    throw new Error(response.message || 'Failed to get bank transactions');
   },
 };
 

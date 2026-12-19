@@ -1,32 +1,33 @@
-import { Link, useLocation } from 'react-router';
-import {
-  Home, CreditCard, FileText, BarChart3, Wallet, Users,
-  Settings, X, Bell, Tag, Activity, ArrowLeftRight
-} from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
+import { Icon, type IconName } from './ui/Icon';
+import CircleIconButton from './ui/CircleIconButton';
+import { cx } from './ui/cx';
 
 interface NavItem {
   label: string;
-  icon: any;
+  icon: IconName;
   path: string;
 }
 
 const navigation: NavItem[] = [
-  { label: 'الرئيسية', icon: Home, path: '/' },
-  { label: 'نقطة البيع', icon: CreditCard, path: '/pos' },
-  { label: 'المحفظة', icon: Wallet, path: '/wallet' },
-  { label: 'العمليات', icon: ArrowLeftRight, path: '/transactions' },
-  { label: 'الفواتير', icon: FileText, path: '/invoices' },
-  { label: 'التقارير', icon: BarChart3, path: '/reports' },
-  { label: 'العملاء', icon: Users, path: '/customers' },
-  { label: 'التذكيرات', icon: Bell, path: '/reminders' },
-  { label: 'التصنيفات', icon: Tag, path: '/categories' },
-  { label: 'سجل النشاط', icon: Activity, path: '/activity' },
-  { label: 'الإعدادات', icon: Settings, path: '/settings' },
+  { label: 'الرئيسية', icon: 'home', path: '/' },
+  { label: 'نقطة البيع', icon: 'credit_card', path: '/pos' },
+  { label: 'المحفظة', icon: 'wallet', path: '/wallet' },
+  { label: 'العمليات', icon: 'swap_horiz', path: '/transactions' },
+  { label: 'الفواتير', icon: 'description', path: '/invoices' },
+  { label: 'التقارير', icon: 'bar_chart', path: '/reports' },
+  { label: 'العملاء', icon: 'group', path: '/customers' },
+  { label: 'التذكيرات', icon: 'notifications_active', path: '/reminders' },
+  { label: 'التصنيفات', icon: 'sell', path: '/categories' },
+  { label: 'سجل النشاط', icon: 'history', path: '/activity' },
+  { label: 'الإعدادات', icon: 'settings', path: '/settings' },
 ];
 
+/** Side rail: static on desktop (inline-start side), slide-in drawer below `lg`. */
 export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const storeName = user?.merchantName || 'NavaPay';
   const isEnterprise = user?.plan === 'enterprise';
@@ -38,50 +39,43 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
 
   return (
     <>
-      {/* Overlay for mobile */}
+      {/* Scrim for the mobile drawer */}
       {isOpen && (
         <div
-          className="fixed inset-0 bg-black/30 backdrop-blur-sm z-40 lg:hidden animate-fadeIn"
+          className="fixed inset-0 bg-scrim/32 z-40 lg:hidden animate-fadeIn"
           onClick={onClose}
+          aria-hidden="true"
         />
       )}
 
-      {/* Sidebar */}
+      {/* Rail */}
       <aside
-        className={`
-          fixed top-0 right-0 h-full z-50
-          w-[260px] transform transition-transform duration-300 ease-in-out
-          bg-white/95 backdrop-blur-xl shadow-glass
-          lg:translate-x-0 lg:static
-          ${isOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'}
-        `}
+        className={cx(
+          'fixed inset-y-0 start-0 z-50 h-full w-[260px] lg:static',
+          'bg-surface-container-lowest border-e border-outline-variant',
+          'transition-transform duration-screen ease-in-out motion-reduce:transition-none',
+          // Closed drawer slides off the inline-start edge; from lg up the rail is static and never translated.
+          !isOpen && 'max-lg:rtl:translate-x-full max-lg:ltr:-translate-x-full',
+        )}
       >
         <div className="h-full flex flex-col">
-          {/* Header */}
-          <div className="p-5 border-b border-gray-100">
+          {/* Header: logo mark is a lime brand moment */}
+          <div className="p-5 border-b border-outline-variant">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-gradient-to-br from-primary to-primary-400 rounded-xl flex items-center justify-center shadow-md">
-                  <span className="text-lg font-bold text-white">NP</span>
+                <div className="w-10 h-10 bg-brand rounded-np-sm flex items-center justify-center">
+                  <span className="type-title-medium text-on-brand-accent">NP</span>
                 </div>
-                <div>
-                  <h2 className="font-bold text-lg text-primary">NavaPay</h2>
-                </div>
+                <h2 className="type-title-large text-on-surface">NavaPay</h2>
               </div>
-              <button
-                onClick={onClose}
-                className="lg:hidden text-gray-400 hover:text-gray-600 p-1 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <X size={20} />
-              </button>
+              <CircleIconButton icon="close" label="إغلاق القائمة" onClick={onClose} className="lg:hidden" />
             </div>
-            <div className="text-sm text-gray-500 font-medium">{storeName}</div>
+            <div className="type-label-large text-on-surface-variant">{storeName}</div>
           </div>
 
           {/* Navigation */}
-          <nav className="flex-1 overflow-y-auto p-3 space-y-1">
+          <nav aria-label="القائمة الرئيسية" className="flex-1 overflow-y-auto p-3 space-y-1">
             {navigation.map((item) => {
-              const Icon = item.icon;
               const active = isActive(item.path);
 
               return (
@@ -89,33 +83,34 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
                   key={item.path}
                   to={item.path}
                   onClick={onClose}
+                  aria-current={active ? 'page' : undefined}
+                  className={cx(
+                    'press flex items-center gap-3 min-h-touch px-4 rounded-np-pill type-title-small',
+                    active
+                      ? 'bg-primary-container text-on-primary-container'
+                      : 'text-on-surface-variant hover:bg-surface-container',
+                  )}
                 >
-                  <div
-                    className={`
-                      flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200
-                      ${active
-                        ? 'bg-primary/10 text-primary border-r-[3px] border-primary font-bold'
-                        : 'text-gray-600 hover:bg-primary-50 hover:text-primary-500'
-                      }
-                    `}
-                  >
-                    <Icon size={20} />
-                    <span className="font-medium">{item.label}</span>
-                  </div>
+                  <Icon name={item.icon} size={20} filled={active} />
+                  <span>{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          {/* Footer - Plan Badge */}
-          <div className="p-3 border-t border-gray-100">
-            <div className="px-3 py-2.5 bg-gradient-to-l from-primary-50 to-accent-50 rounded-xl">
+          {/* Footer: plan tile */}
+          <div className="p-3 border-t border-outline-variant">
+            <div className="px-4 py-3 bg-surface-container-low rounded-np-md">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-semibold text-primary">
+                <span className="type-title-small text-on-surface">
                   {isEnterprise ? 'Enterprise' : 'POS'}
                 </span>
                 {!isEnterprise && (
-                  <button className="text-xs font-medium text-accent hover:text-accent-600 transition-colors">
+                  <button
+                    // Upgrade lives in the settings billing tab
+                    onClick={() => { navigate('/settings?tab=billing'); onClose(); }}
+                    className="type-label-large text-primary underline underline-offset-4"
+                  >
                     ترقية
                   </button>
                 )}

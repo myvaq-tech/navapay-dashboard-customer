@@ -1,12 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router';
-import { ArrowUpFromLine, ArrowDownToLine, Plus, TrendingUp, TrendingDown, CreditCard, X, Wallet as WalletIcon } from 'lucide-react';
 import Button from '@/react-app/components/Button';
 import EmptyState from '@/react-app/components/EmptyState';
 import LoadingSpinner, { SkeletonList } from '@/react-app/components/LoadingSpinner';
 import { useToast } from '@/react-app/contexts/ToastContext';
 import { useLoading } from '@/react-app/hooks/useLoading';
+import { useVisiblePolling } from '@/react-app/hooks/useVisiblePolling';
 import { walletService, Wallet as WalletType, WalletTransaction, BankAccount, getErrorMessage } from '@/react-app/services';
+import { Icon } from '@/react-app/components/ui/Icon';
+import Dialog from '@/react-app/components/ui/Dialog';
+import { LRM } from '@/react-app/components/ui/bidi';
 
 export default function Wallet() {
   const { showToast } = useToast();
@@ -17,6 +20,11 @@ export default function Wallet() {
   const [showWithdrawModal, setShowWithdrawModal] = useState(false);
   const [showDepositModal, setShowDepositModal] = useState(false);
   const [showAddAccountModal, setShowAddAccountModal] = useState(false);
+  // A failed wallet request shows a full error state (never a fake 0 balance); the other two sections fail independently
+  const [walletError, setWalletError] = useState<string | null>(null);
+  const [transactionsError, setTransactionsError] = useState<string | null>(null);
+  const [accountsError, setAccountsError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -30,32 +38,60 @@ export default function Wallet() {
 
         if (walletData.status === 'fulfilled') {
           setWallet(walletData.value);
+          setWalletError(null);
+        } else {
+          setWalletError(getErrorMessage(walletData.reason, 'تعذّر تحميل رصيد المحفظة'));
         }
         if (transactionsData.status === 'fulfilled') {
           setTransactions(transactionsData.value.data || []);
+          setTransactionsError(null);
+        } else {
+          setTransactionsError(getErrorMessage(transactionsData.reason, 'تعذّر تحميل آخر الحركات'));
         }
         if (accountsData.status === 'fulfilled') {
           setBankAccounts(accountsData.value);
+          setAccountsError(null);
+        } else {
+          setAccountsError(getErrorMessage(accountsData.reason, 'تعذّر تحميل الحسابات البنكية'));
         }
-      } catch {
-        // Promise.allSettled never rejects, so this is unreachable
       } finally {
         setIsLoading(false);
       }
     };
 
     fetchData();
-  }, [showToast]);
+  }, [reloadKey]);
+
+  // Background refresh (balance + recent 5 movements; bank accounts are not polled): no spinner, never wipes data, silent on failure.
+  // The wallet is always fetched first and its fresh id is used for the movements, so it also works when the initial load failed (wallet === null).
+  const pollWallet = async (isCurrent: () => boolean) => {
+    const fresh = await walletService.getWallet();
+    if (!fresh?.id) throw new Error('wallet id missing');
+    const [movements] = await Promise.allSettled([walletService.getTransactions(fresh.id, { limit: 5 })]);
+    if (!isCurrent()) return;
+    // Self-healing: a successful refresh clears an earlier initial-load error
+    setWallet(fresh);
+    setWalletError(null);
+    if (movements.status === 'rejected') throw movements.reason;
+    setTransactions(movements.value.data || []);
+    setTransactionsError(null);
+  };
+
+  const { showFailureNotice, lastUpdatedAt } = useVisiblePolling({
+    tick: pollWallet,
+    enabled: !isLoading,
+    resetKey: reloadKey,
+  });
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const formatDateTime = (dateStr: string) => {
     const date = new Date(dateStr);
     return {
-      date: date.toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' }),
-      time: date.toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
+      date: date.toLocaleDateString('ar-SY-u-nu-latn', { month: 'short', day: 'numeric' }),
+      time: date.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })
     };
   };
 
@@ -63,10 +99,12 @@ export default function Wallet() {
     try {
       const newAccount = await walletService.addBankAccount(data);
       setBankAccounts([...bankAccounts, newAccount]);
+      // The list failed to load earlier: reload it so it is complete, not just the new account
+      if (accountsError) setReloadKey((k) => k + 1);
       setShowAddAccountModal(false);
       showToast('success', 'تم إضافة الحساب البنكي بنجاح');
-    } catch {
-      showToast('error', 'فشل في إضافة الحساب البنكي');
+    } catch (error) {
+      showToast('error', getErrorMessage(error, 'فشل في إضافة الحساب البنكي'), 6000);
     }
   };
 
@@ -80,11 +118,11 @@ export default function Wallet() {
       await walletService.deposit({ amount, bankAccountId });
       showToast('success', `تم إنشاء طلب إيداع بقيمة ${formatCurrency(amount)}`);
       setShowDepositModal(false);
-      const walletData = await walletService.getWallet();
-      setWallet(walletData);
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إنشاء طلب الإيداع'), 6000);
+      return;
     }
+    await refreshWalletAfterRequest();
   };
 
   const handleWithdraw = async (amount: number, bankAccountId: string) => {
@@ -97,17 +135,40 @@ export default function Wallet() {
       await walletService.transferToBank({ amount, bankAccountId });
       showToast('success', `تم إنشاء طلب سحب بقيمة ${formatCurrency(amount)}`);
       setShowWithdrawModal(false);
-      const walletData = await walletService.getWallet();
-      setWallet(walletData);
     } catch (error) {
       showToast('error', getErrorMessage(error, 'فشل في إنشاء طلب السحب'), 6000);
+      return;
+    }
+    await refreshWalletAfterRequest();
+  };
+
+  // The deposit/withdraw request already succeeded: a failed balance refresh must not be reported as a failed request
+  const refreshWalletAfterRequest = async () => {
+    try {
+      setWallet(await walletService.getWallet());
+    } catch (error) {
+      showToast('warning', getErrorMessage(error, 'تم تنفيذ الطلب لكن تعذّر تحديث الرصيد'), 6000);
     }
   };
 
   if (isLoading) {
     return (
-      <div className="bg-surface p-4 md:p-6">
+      <div className="bg-surface-container-low p-4 md:p-6">
         <SkeletonList />
+      </div>
+    );
+  }
+
+  if (walletError) {
+    return (
+      <div className="bg-surface-container-low p-4 md:p-6">
+        <EmptyState
+          icon="error"
+          title="تعذّر تحميل المحفظة"
+          description={walletError}
+          actionLabel="إعادة المحاولة"
+          onAction={() => setReloadKey((k) => k + 1)}
+        />
       </div>
     );
   }
@@ -115,33 +176,45 @@ export default function Wallet() {
   const balance = wallet?.balance || 0;
 
   return (
-    <div className="bg-surface">
+    <div className="bg-surface-container-low">
       {/* Header */}
-      <div className="glass-card mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6 animate-fadeIn">
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-900 mb-1">المحفظة</h1>
-        <p className="text-gray-500 text-sm">إدارة رصيدك وحساباتك البنكية</p>
+      <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest mx-4 md:mx-6 mt-4 md:mt-6 p-4 md:p-6 animate-fadeIn">
+        <h1 className="text-2xl md:text-3xl font-bold text-on-surface mb-1">المحفظة</h1>
+        <p className="text-on-surface-variant text-sm">إدارة رصيدك وحساباتك البنكية</p>
+        {/* Auto-refresh keeps failing: subtle note only (no toast); the data on screen is the last good data */}
+        {showFailureNotice && (
+          <p className="mt-2 text-xs text-on-surface-variant">
+            تعذّر التحديث التلقائي
+            {lastUpdatedAt && (
+              <>
+                {' • آخر تحديث '}
+                <bdi className="font-numbers">{lastUpdatedAt.toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</bdi>
+              </>
+            )}
+          </p>
+        )}
       </div>
 
       <div className="p-4 md:p-6">
         {/* Balance Card */}
-        <div className="bg-gradient-to-l from-primary to-primary-400 rounded-3xl p-6 md:p-8 text-white mb-4 md:mb-6 shadow-glass animate-slideUp">
+        <div className="bg-ink-surface rounded-np-lg p-6 md:p-8 text-on-ink-surface mb-4 md:mb-6 animate-slideUp">
           <div className="flex items-start justify-between mb-8">
             <div>
-              <p className="text-white/70 text-sm mb-2">الرصيد الحالي</p>
+              <p className="text-on-ink-surface/70 text-sm mb-2">الرصيد الحالي</p>
               <p className="text-4xl md:text-5xl font-bold font-numbers mb-4">
                 {formatCurrency(balance)}
               </p>
             </div>
-            <div className="w-16 h-16 bg-white/15 rounded-2xl flex items-center justify-center">
-              <WalletIcon size={32} className="text-white" />
+            <div className="w-16 h-16 bg-on-ink-surface/15 rounded-full flex items-center justify-center">
+              <Icon name="wallet" size={32} className="text-on-ink-surface" />
             </div>
           </div>
 
           <div className="flex gap-3">
             <Button
-              variant="outline"
-              className="flex-1 bg-white/10 border-white/20 hover:bg-white/20 text-white"
-              leftIcon={<ArrowUpFromLine size={20} />}
+              variant="inverse"
+              className="flex-1"
+              leftIcon={<Icon name="upload" size={20} />}
               onClick={() => setShowWithdrawModal(true)}
               disabled
               title="غير متاح حالياً: لا يوجد سحب لمحفظة التاجر في النواة بعد"
@@ -149,9 +222,9 @@ export default function Wallet() {
               سحب (قريباً)
             </Button>
             <Button
-              variant="outline"
-              className="flex-1 bg-white/10 border-white/20 hover:bg-white/20 text-white"
-              leftIcon={<ArrowDownToLine size={20} />}
+              variant="inverse"
+              className="flex-1"
+              leftIcon={<Icon name="download" size={20} />}
               onClick={() => setShowDepositModal(true)}
               disabled
               title="غير متاح حالياً: لا يوجد إيداع لمحفظة التاجر في النواة بعد"
@@ -163,18 +236,26 @@ export default function Wallet() {
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
           {/* Recent Transactions */}
-          <div className="glass-card p-4 md:p-6 animate-slideUp">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 md:p-6 animate-slideUp">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-gray-900">آخر الحركات</h3>
-              <Link to="/wallet/history" className="text-sm text-primary hover:text-primary-600 font-medium">
+              <h3 className="text-lg font-bold text-on-surface">آخر الحركات</h3>
+              <Link to="/wallet/history" className="text-sm text-primary hover:text-primary font-medium">
                 عرض الكل ←
               </Link>
             </div>
 
             <div className="space-y-3">
-              {transactions.length === 0 ? (
+              {transactionsError ? (
                 <EmptyState
-                  icon={WalletIcon}
+                  icon="error"
+                  title="تعذّر تحميل الحركات"
+                  description={transactionsError}
+                  actionLabel="إعادة المحاولة"
+                  onAction={() => setReloadKey((k) => k + 1)}
+                />
+              ) : transactions.length === 0 ? (
+                <EmptyState
+                  icon="wallet"
                   title="لا توجد حركات"
                   description="ستظهر هنا حركات المحفظة الأخيرة"
                 />
@@ -182,26 +263,26 @@ export default function Wallet() {
                 transactions.map(transaction => {
                   const { date, time } = formatDateTime(transaction.createdAt);
                   return (
-                    <div key={transaction.id} className="flex items-center justify-between p-3 hover:bg-primary-50/30 rounded-xl transition-colors">
+                    <div key={transaction.id} className="flex items-center justify-between p-3 hover:bg-surface-container-low rounded-np-md transition-colors">
                       <div className="flex items-center gap-3">
-                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                          transaction.type === 'credit' ? 'bg-accent-50 text-accent-700' : 'bg-red-50 text-error'
+                        <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
+                          transaction.type === 'credit' ? 'bg-success-container text-success' : 'bg-error-container text-error'
                         }`}>
                           {transaction.type === 'credit' ? (
-                            <TrendingUp size={20} />
+                            <Icon name="trending_up" size={20} />
                           ) : (
-                            <TrendingDown size={20} />
+                            <Icon name="trending_down" size={20} />
                           )}
                         </div>
                         <div>
-                          <p className="font-medium text-gray-900 text-sm">{transaction.description}</p>
-                          <p className="text-xs text-gray-400 font-numbers">{date} • {time}</p>
+                          <p className="font-medium text-on-surface text-sm">{transaction.description}</p>
+                          <p className="text-xs text-on-surface-variant font-numbers">{date} • {time}</p>
                         </div>
                       </div>
                       <p className={`font-bold font-numbers text-sm ${
-                        transaction.type === 'credit' ? 'text-accent-700' : 'text-error'
+                        transaction.type === 'credit' ? 'text-success' : 'text-error'
                       }`}>
-                        {transaction.type === 'credit' ? '+' : '-'}{formatCurrency(transaction.amount)}
+                        {LRM}{transaction.type === 'credit' ? '+' : '-'}{formatCurrency(transaction.amount)}
                       </p>
                     </div>
                   );
@@ -211,22 +292,30 @@ export default function Wallet() {
           </div>
 
           {/* Bank Accounts */}
-          <div className="glass-card p-4 md:p-6 animate-slideUp">
+          <div className="rounded-np-md border border-outline-variant bg-surface-container-lowest p-4 md:p-6 animate-slideUp">
             <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg font-bold text-gray-900">الحسابات البنكية</h3>
+              <h3 className="text-lg font-bold text-on-surface">الحسابات البنكية</h3>
               <button
                 onClick={() => setShowAddAccountModal(true)}
-                className="flex items-center gap-2 text-sm text-primary hover:text-primary-600 font-medium"
+                className="flex items-center gap-2 text-sm text-primary hover:text-primary font-medium"
               >
-                <Plus size={16} />
+                <Icon name="add" size={16} />
                 إضافة حساب
               </button>
             </div>
 
             <div className="space-y-3">
-              {bankAccounts.length === 0 ? (
+              {accountsError ? (
                 <EmptyState
-                  icon={CreditCard}
+                  icon="error"
+                  title="تعذّر تحميل الحسابات"
+                  description={accountsError}
+                  actionLabel="إعادة المحاولة"
+                  onAction={() => setReloadKey((k) => k + 1)}
+                />
+              ) : bankAccounts.length === 0 ? (
+                <EmptyState
+                  icon="credit_card"
                   title="لا توجد حسابات"
                   description="أضف حساباً بنكياً لتتمكن من السحب"
                   actionLabel="إضافة حساب"
@@ -234,19 +323,19 @@ export default function Wallet() {
                 />
               ) : (
                 bankAccounts.map(account => (
-                  <div key={account.id} className="p-4 bg-primary-50/30 border border-primary-100 rounded-xl hover:border-primary-200 transition-colors">
+                  <div key={account.id} className="p-4 bg-surface-container-low border border-outline-variant rounded-np-md hover:border-outline-variant transition-colors">
                     <div className="flex items-start justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 bg-primary-50 rounded-xl flex items-center justify-center">
-                          <CreditCard size={24} className="text-primary" />
+                        <div className="w-12 h-12 bg-surface-container-low rounded-full flex items-center justify-center">
+                          <Icon name="credit_card" size={24} className="text-primary" />
                         </div>
                         <div>
-                          <p className="font-bold text-gray-900">{account.bankName}</p>
-                          <p className="text-sm text-gray-500 font-numbers">•••• {account.accountNumber?.slice(-4)}</p>
+                          <p className="font-bold text-on-surface">{account.bankName}</p>
+                          <p className="text-sm text-on-surface-variant font-numbers">•••• {account.accountNumber?.slice(-4)}</p>
                         </div>
                       </div>
                       {account.isDefault && (
-                        <span className="bg-accent-50 text-accent-700 text-xs px-2.5 py-1 rounded-lg font-medium">
+                        <span className="bg-success-container text-success text-xs px-2.5 py-1 rounded-np-sm font-medium">
                           افتراضي
                         </span>
                       )}
@@ -261,7 +350,7 @@ export default function Wallet() {
 
       {showWithdrawModal && (
         <WithdrawModal
-          balance={balance}
+          balance={wallet?.availableBalance ?? balance}
           bankAccounts={bankAccounts}
           onClose={() => setShowWithdrawModal(false)}
           onSubmit={handleWithdraw}
@@ -302,7 +391,7 @@ function WithdrawModal({
   const [selectedAccount, setSelectedAccount] = useState(bankAccounts[0]?.id || '');
 
   const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('ar-SY').format(amount) + ' ل.س';
+    return new Intl.NumberFormat('ar-SY-u-nu-latn').format(amount) + ' ل.س';
   };
 
   const handleSubmit = async () => {
@@ -310,18 +399,32 @@ function WithdrawModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn" onClick={onClose}>
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-2xl font-bold text-gray-900 mb-6">سحب للبنك</h3>
-
-        <div className="bg-gradient-to-l from-primary-50 to-accent-50 rounded-xl p-4 mb-6">
-          <p className="text-sm text-gray-600 mb-1">الرصيد المتاح</p>
+    <Dialog open onClose={onClose} title="سحب للبنك" size="md" footer={<>          <Button variant="outline" fullWidth onClick={onClose} disabled={isLoading}>
+            إلغاء
+          </Button>
+          <Button
+            fullWidth
+            onClick={handleSubmit}
+            disabled={!amount || Number(amount) > balance || !selectedAccount || isLoading}
+          >
+            {isLoading ? (
+              <div className="flex items-center justify-center gap-2">
+                <LoadingSpinner size="sm" color="text-on-ink-surface" />
+                <span>جاري المعالجة...</span>
+              </div>
+            ) : (
+              'طلب السحب'
+            )}
+          </Button>
+        </>}>
+        <div className="bg-surface-container-low rounded-np-md p-4 mb-6">
+          <p className="text-sm text-on-surface-variant mb-1">الرصيد المتاح</p>
           <p className="text-2xl font-bold text-primary font-numbers">{formatCurrency(balance)}</p>
         </div>
 
         <div className="space-y-4 mb-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-on-surface mb-2">
               المبلغ <span className="text-error">*</span>
             </label>
             <input
@@ -329,18 +432,18 @@ function WithdrawModal({
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
               placeholder="0"
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 font-numbers transition-all"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-on-surface mb-2">
               الحساب البنكي <span className="text-error">*</span>
             </label>
             <select
               value={selectedAccount}
               onChange={(e) => setSelectedAccount(e.target.value)}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 transition-all"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
             >
               {bankAccounts.map(account => (
                 <option key={account.id} value={account.id}>
@@ -351,33 +454,12 @@ function WithdrawModal({
           </div>
         </div>
 
-        <div className="bg-warning/10 rounded-xl p-3 mb-6">
-          <p className="text-sm text-gray-600">
+        <div className="bg-pending-container rounded-np-md p-3 mb-6">
+          <p className="text-sm text-on-surface-variant">
             سيصل المبلغ خلال 1-3 أيام عمل
           </p>
         </div>
-
-        <div className="flex gap-3">
-          <Button variant="outline" fullWidth onClick={onClose} disabled={isLoading}>
-            إلغاء
-          </Button>
-          <Button
-            fullWidth
-            onClick={handleSubmit}
-            disabled={!amount || Number(amount) > balance || !selectedAccount || isLoading}
-          >
-            {isLoading ? (
-              <div className="flex items-center justify-center gap-2">
-                <LoadingSpinner size="sm" color="text-white" />
-                <span>جاري المعالجة...</span>
-              </div>
-            ) : (
-              'طلب السحب'
-            )}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -399,56 +481,7 @@ function DepositModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn" onClick={onClose}>
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-2xl font-bold text-gray-900 mb-6">إيداع</h3>
-
-        <div className="space-y-4 mb-6">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              المبلغ <span className="text-error">*</span>
-            </label>
-            <input
-              type="number"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0"
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 font-numbers transition-all"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              الحساب البنكي <span className="text-error">*</span>
-            </label>
-            {bankAccounts.length > 0 ? (
-              <select
-                value={selectedAccount}
-                onChange={(e) => setSelectedAccount(e.target.value)}
-                className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 transition-all"
-              >
-                {bankAccounts.map(account => (
-                  <option key={account.id} value={account.id}>
-                    {account.bankName} •••• {account.accountNumber?.slice(-4)}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="text-sm text-gray-500 p-3 bg-gray-50 rounded-xl">
-                لا توجد حسابات بنكية. أضف حساباً بنكياً أولاً.
-              </p>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-primary-50/50 rounded-xl p-3 mb-6">
-          <p className="text-sm text-gray-600">
-            سيتم إيداع المبلغ في محفظتك بعد التحقق من العملية
-          </p>
-        </div>
-
-        <div className="flex gap-3">
-          <Button variant="outline" fullWidth onClick={onClose} disabled={isLoading}>
+    <Dialog open onClose={onClose} title="إيداع" size="md" footer={<>          <Button variant="outline" fullWidth onClick={onClose} disabled={isLoading}>
             إلغاء
           </Button>
           <Button
@@ -458,16 +491,58 @@ function DepositModal({
           >
             {isLoading ? (
               <div className="flex items-center justify-center gap-2">
-                <LoadingSpinner size="sm" color="text-white" />
+                <LoadingSpinner size="sm" color="text-on-ink-surface" />
                 <span>جاري المعالجة...</span>
               </div>
             ) : (
               'طلب الإيداع'
             )}
           </Button>
+        </>}>
+        <div className="space-y-4 mb-6">
+          <div>
+            <label className="block text-sm font-medium text-on-surface mb-2">
+              المبلغ <span className="text-error">*</span>
+            </label>
+            <input
+              type="number"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              placeholder="0"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-on-surface mb-2">
+              الحساب البنكي <span className="text-error">*</span>
+            </label>
+            {bankAccounts.length > 0 ? (
+              <select
+                value={selectedAccount}
+                onChange={(e) => setSelectedAccount(e.target.value)}
+                className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
+              >
+                {bankAccounts.map(account => (
+                  <option key={account.id} value={account.id}>
+                    {account.bankName} •••• {account.accountNumber?.slice(-4)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="text-sm text-on-surface-variant p-3 bg-surface-container-low rounded-np-md">
+                لا توجد حسابات بنكية. أضف حساباً بنكياً أولاً.
+              </p>
+            )}
+          </div>
         </div>
-      </div>
-    </div>
+
+        <div className="bg-surface-container-low rounded-np-md p-3 mb-6">
+          <p className="text-sm text-on-surface-variant">
+            سيتم إيداع المبلغ في محفظتك بعد التحقق من العملية
+          </p>
+        </div>
+    </Dialog>
   );
 }
 
@@ -483,41 +558,60 @@ function AddAccountModal({
   const [bankName, setBankName] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountHolder, setAccountHolder] = useState('');
+  // قائمة البنوك من GET /banking/banks؛ القائمة الثابتة أدناه احتياطية إذا تعذّر التحميل
+  const [supportedBanks, setSupportedBanks] = useState<Array<{ code: string; name: string }>>([]);
+
+  useEffect(() => {
+    walletService.getSupportedBanks().then(setSupportedBanks).catch(() => setSupportedBanks([]));
+  }, []);
 
   const handleSubmit = async () => {
     await withLoading(onSubmit({ bankCode, bankName, accountNumber, accountHolder }));
   };
 
   return (
-    <div className="fixed inset-0 bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-fadeIn" onClick={onClose}>
-      <div className="glass-card bg-white/95 backdrop-blur-xl max-w-md w-full p-6 animate-scaleIn max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-6">
-          <h3 className="text-2xl font-bold text-gray-900">إضافة حساب بنكي</h3>
-          <button onClick={onClose} className="p-2 hover:bg-gray-100 rounded-xl transition-colors">
-            <X size={20} className="text-gray-400" />
-          </button>
-        </div>
-
+    <Dialog open onClose={onClose} title="إضافة حساب بنكي" size="md" footer={<>          <Button variant="outline" fullWidth onClick={onClose} disabled={isLoading}>
+            إلغاء
+          </Button>
+          <Button fullWidth onClick={handleSubmit} disabled={!bankCode || !accountNumber || !accountHolder || isLoading}>
+            {isLoading ? (
+              <div className="flex items-center justify-center gap-2">
+                <LoadingSpinner size="sm" color="text-on-ink-surface" />
+                <span>جاري الحفظ...</span>
+              </div>
+            ) : (
+              'إضافة الحساب'
+            )}
+          </Button>
+        </>}>
         <div className="space-y-4 mb-6">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-on-surface mb-2">
               اسم البنك <span className="text-error">*</span>
             </label>
             <select
               value={bankCode}
               onChange={(e) => { setBankCode(e.target.value); setBankName(e.target.selectedOptions[0]?.text || ''); }}
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 transition-all"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
             >
               <option value="">اختر البنك</option>
-              <option value="cbs">المصرف التجاري السوري</option>
-              <option value="bsib">بنك سورية الدولي الإسلامي</option>
-              <option value="bemo">بنك بيمو السعودي الفرنسي</option>
+              {supportedBanks.length > 0 ? (
+                supportedBanks.map(bank => (
+                  <option key={bank.code} value={bank.code}>{bank.name}</option>
+                ))
+              ) : (
+                <>
+                  <option value="cbs">المصرف التجاري السوري</option>
+                  <option value="bsib">بنك سورية الدولي الإسلامي</option>
+                  <option value="bemo">بنك بيمو السعودي الفرنسي</option>
+                </>
+              )}
               <option value="other">بنك آخر</option>
             </select>
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-on-surface mb-2">
               رقم الحساب <span className="text-error">*</span>
             </label>
             <input
@@ -525,13 +619,13 @@ function AddAccountModal({
               value={accountNumber}
               onChange={(e) => setAccountNumber(e.target.value)}
               placeholder="1234567890"
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 font-numbers transition-all"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38 font-numbers"
               dir="ltr"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-on-surface mb-2">
               اسم صاحب الحساب <span className="text-error">*</span>
             </label>
             <input
@@ -539,27 +633,10 @@ function AddAccountModal({
               value={accountHolder}
               onChange={(e) => setAccountHolder(e.target.value)}
               placeholder="الاسم كما يظهر في البنك"
-              className="w-full px-4 py-2.5 border border-gray-200 rounded-xl focus:border-primary focus:ring-2 focus:ring-primary/10 bg-gray-50/50 transition-all"
+              className="w-full min-h-touch rounded-np-md border-2 border-transparent bg-surface-container px-4 py-3 type-body-large text-on-surface placeholder:text-on-surface-variant focus:border-on-surface focus:outline-none disabled:cursor-not-allowed disabled:bg-surface-container/50 disabled:text-on-surface/38"
             />
           </div>
         </div>
-
-        <div className="flex gap-3">
-          <Button variant="outline" fullWidth onClick={onClose} disabled={isLoading}>
-            إلغاء
-          </Button>
-          <Button fullWidth onClick={handleSubmit} disabled={!bankCode || !accountNumber || !accountHolder || isLoading}>
-            {isLoading ? (
-              <div className="flex items-center justify-center gap-2">
-                <LoadingSpinner size="sm" color="text-white" />
-                <span>جاري الحفظ...</span>
-              </div>
-            ) : (
-              'إضافة الحساب'
-            )}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

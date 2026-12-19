@@ -1,8 +1,35 @@
 import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { Bell, Menu, ChevronDown, User, Settings, LogOut, ArrowRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { notificationsService, Notification } from '../services';
+import { Icon } from './ui/Icon';
+import CircleIconButton from './ui/CircleIconButton';
+import ThemeToggle from './ui/ThemeToggle';
+import Avatar from './ui/Avatar';
+import { CountBadge } from './ui/Badge';
+import { cx } from './ui/cx';
+
+/** Status dot color for a notification type (meaning-bearing colors only). */
+function notificationDotClass(type: string): string {
+  switch (type) {
+    case 'payment':
+    case 'transaction':
+      return 'bg-success';
+    case 'invoice':
+      return 'bg-info';
+    case 'refund':
+      return 'bg-pending';
+    case 'security':
+      return 'bg-error-status';
+    case 'marketing':
+      return 'bg-on-surface-variant';
+    default:
+      return 'bg-outline';
+  }
+}
+
+const MENU_ITEM =
+  'press flex w-full items-center gap-3 min-h-touch px-3 rounded-np-md text-start type-title-small text-on-surface hover:bg-surface-container';
 
 export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
   const location = useLocation();
@@ -34,6 +61,21 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
 
   const recentNotifications = notifications;
 
+  // Mark the clicked notification as read (POST /notifications/:id/read) then open the notifications page
+  const handleNotificationClick = async (notification: Notification) => {
+    setShowNotifications(false);
+    if (!notification.read) {
+      try {
+        await notificationsService.markAsRead(notification.id);
+        setNotifications(prev => prev.map(n => n.id === notification.id ? { ...n, read: true } : n));
+        setUnreadCount(prev => Math.max(0, prev - 1));
+      } catch (error) {
+        console.error('Failed to mark notification as read:', error);
+      }
+    }
+    navigate('/notifications');
+  };
+
   const topLevelPaths = new Set([
     '/', '/pos', '/wallet', '/invoices', '/transactions', '/reports',
     '/customers', '/reminders', '/categories', '/activity', '/settings',
@@ -50,43 +92,38 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
     }
   };
 
+  const displayName = user?.name || 'المستخدم';
+
   return (
-    <header className="bg-white/80 backdrop-blur-xl border-b border-gray-100 sticky top-0 z-30 shadow-sm">
-      <div className="px-3 md:px-5 py-2.5 md:py-3 flex items-center justify-between">
-        {/* Left Section */}
+    // Transparent top bar: same tone as the canvas so scrolling content does not show through.
+    <header className="bg-background sticky top-0 z-30">
+      <div className="px-[var(--np-space-screen-x)] py-2.5 flex items-center justify-between">
+        {/* Start section */}
         <div className="flex items-center gap-2">
           {showBackButton && (
             <button
               onClick={handleBack}
-              className="flex items-center gap-2 text-gray-500 hover:text-primary px-3 py-2 hover:bg-primary-50 rounded-xl transition-all duration-200"
+              className="press flex items-center gap-2 min-h-btn-sm px-3 rounded-np-pill text-on-surface hover:bg-surface-container type-title-small"
             >
-              <ArrowRight size={20} />
-              <span className="hidden sm:inline text-sm font-medium">رجوع</span>
+              <Icon name="arrow_back" />
+              <span className="hidden sm:inline">رجوع</span>
             </button>
           )}
-          <button
-            onClick={onMenuClick}
-            className="lg:hidden text-gray-500 hover:text-primary p-2 hover:bg-primary-50 rounded-xl transition-all duration-200"
-          >
-            <Menu size={22} />
-          </button>
+          <CircleIconButton icon="menu" label="القائمة" onClick={onMenuClick} className="lg:hidden" />
         </div>
 
-        {/* Right Section */}
-        <div className="flex items-center gap-2 md:gap-3">
+        {/* End section */}
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+
           {/* Notifications */}
           <div className="relative">
-            <button
+            <CircleIconButton
+              icon="notifications"
+              label="الإشعارات"
+              dot={unreadCount > 0}
               onClick={() => setShowNotifications(!showNotifications)}
-              className="relative p-2.5 text-gray-500 hover:text-primary hover:bg-primary-50 rounded-xl transition-all duration-200"
-            >
-              <Bell size={20} />
-              {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-5 h-5 bg-accent text-white text-xs font-bold rounded-full flex items-center justify-center shadow-sm">
-                  {unreadCount}
-                </span>
-              )}
-            </button>
+            />
 
             {/* Notifications Dropdown */}
             {showNotifications && (
@@ -95,47 +132,54 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
                   className="fixed inset-0 z-40"
                   onClick={() => setShowNotifications(false)}
                 />
-                <div className="absolute left-0 mt-2 w-80 glass-card z-50 animate-scaleIn overflow-hidden">
-                  <div className="p-4 border-b border-gray-100 flex items-center justify-between">
-                    <h3 className="font-bold text-gray-900">الإشعارات</h3>
+                <div className="absolute end-0 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-surface-container-lowest border border-outline-variant rounded-np-md z-50 animate-scaleIn overflow-hidden">
+                  <div className="p-4 border-b border-outline-variant flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <h3 className="type-title-medium text-on-surface">الإشعارات</h3>
+                      {unreadCount > 0 && <CountBadge count={unreadCount} />}
+                    </div>
                     <Link
                       to="/notifications"
                       onClick={() => setShowNotifications(false)}
-                      className="text-sm text-primary hover:text-primary-400 font-medium"
+                      className="type-label-large text-primary underline underline-offset-4"
                     >
                       عرض الكل
                     </Link>
                   </div>
                   <div className="max-h-96 overflow-y-auto">
                     {recentNotifications.length === 0 ? (
-                      <div className="p-8 text-center text-gray-400 text-sm">
+                      <div className="p-8 text-center type-body-medium text-on-surface-variant">
                         لا توجد إشعارات
                       </div>
                     ) : (
                       recentNotifications.map((notification) => (
                         <div
                           key={notification.id}
-                          className={`p-4 border-b border-gray-50 hover:bg-primary-50/50 cursor-pointer transition-colors ${
-                            !notification.read ? 'bg-primary-50/30' : ''
-                          }`}
+                          onClick={() => handleNotificationClick(notification)}
+                          className={cx(
+                            'p-4 border-b border-outline-variant last:border-b-0 hover:bg-surface-container cursor-pointer',
+                            !notification.read && 'bg-surface-container-low',
+                          )}
                         >
                           <div className="flex gap-3">
-                            <div className={`w-2 h-2 rounded-full mt-2 flex-shrink-0 ${
-                              notification.type === 'payment' ? 'bg-accent' :
-                              notification.type === 'invoice' ? 'bg-primary-300' :
-                              notification.type === 'refund' ? 'bg-warning' :
-                              'bg-gray-300'
-                            }`} />
+                            <div
+                              className={cx(
+                                'w-2 h-2 rounded-full mt-2 flex-shrink-0',
+                                notificationDotClass(notification.type),
+                              )}
+                            />
                             <div className="flex-1">
-                              <p className="font-medium text-gray-900 text-sm">{notification.title}</p>
-                              <p className="text-sm text-gray-500 mt-1">{notification.message}</p>
-                              <p className="text-xs text-gray-400 mt-1">
-                                {new Date(notification.createdAt).toLocaleDateString('ar-SY', {
-                                  month: 'short',
-                                  day: 'numeric',
-                                  hour: '2-digit',
-                                  minute: '2-digit'
-                                })}
+                              <p className="type-title-small text-on-surface">{notification.title}</p>
+                              <p className="type-body-medium text-on-surface-variant mt-1">{notification.message}</p>
+                              <p className="type-body-small text-on-surface-variant mt-1">
+                                <bdi>
+                                  {new Date(notification.createdAt).toLocaleDateString('ar-SY-u-nu-latn', {
+                                    month: 'short',
+                                    day: 'numeric',
+                                    hour: '2-digit',
+                                    minute: '2-digit'
+                                  })}
+                                </bdi>
                               </p>
                             </div>
                           </div>
@@ -152,16 +196,15 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
           <div className="relative">
             <button
               onClick={() => setShowUserMenu(!showUserMenu)}
-              className="flex items-center gap-3 p-2 hover:bg-primary-50 rounded-xl transition-all duration-200"
+              aria-label={displayName}
+              className="press flex items-center gap-3 p-1.5 pe-3 rounded-np-pill hover:bg-surface-container"
             >
-              <div className="w-9 h-9 bg-gradient-to-br from-primary to-primary-400 rounded-xl flex items-center justify-center shadow-sm">
-                <User size={18} className="text-white" />
+              <Avatar name={displayName} />
+              <div className="hidden md:block text-start">
+                <div className="type-title-small text-on-surface">{displayName}</div>
+                <div className="type-body-small text-on-surface-variant">{user?.merchantName || 'NavaPay'}</div>
               </div>
-              <div className="hidden md:block text-right">
-                <div className="text-sm font-medium text-gray-900">{user?.name || 'المستخدم'}</div>
-                <div className="text-xs text-gray-500">{user?.merchantName || 'NavaPay'}</div>
-              </div>
-              <ChevronDown size={14} className="text-gray-400" />
+              <Icon name="keyboard_arrow_down" size={20} className="text-on-surface-variant" />
             </button>
 
             {/* User Dropdown */}
@@ -171,48 +214,44 @@ export default function Header({ onMenuClick }: { onMenuClick: () => void }) {
                   className="fixed inset-0 z-40"
                   onClick={() => setShowUserMenu(false)}
                 />
-                <div className="absolute left-0 mt-2 w-64 glass-card z-50 animate-scaleIn overflow-hidden">
-                  <div className="p-4 border-b border-gray-100">
+                <div className="absolute end-0 mt-2 w-64 bg-surface-container-lowest border border-outline-variant rounded-np-md z-50 animate-scaleIn overflow-hidden">
+                  <div className="p-4 border-b border-outline-variant">
                     <div className="flex items-center gap-3">
-                      <div className="w-12 h-12 bg-gradient-to-br from-primary to-primary-400 rounded-xl flex items-center justify-center shadow-md">
-                        <User size={22} className="text-white" />
-                      </div>
-                      <div className="flex-1">
-                        <div className="font-semibold text-gray-900">{user?.name || 'المستخدم'}</div>
-                        <div className="text-sm text-gray-500">{user?.phone || ''}</div>
+                      <Avatar name={displayName} size={56} />
+                      <div className="flex-1 min-w-0">
+                        <div className="type-title-medium text-on-surface truncate">{displayName}</div>
+                        <div className="type-body-medium text-on-surface-variant truncate">
+                          <bdi>{user?.phone || ''}</bdi>
+                        </div>
                       </div>
                     </div>
-                    <div className="mt-2 text-xs text-gray-500 bg-primary-50 px-2.5 py-1.5 rounded-lg font-medium">
+                    <div className="mt-3 px-3 py-1.5 bg-surface-container-low rounded-np-xs type-label-medium text-on-surface-variant">
                       {user?.merchantName || 'NavaPay'}
                     </div>
                   </div>
 
                   <div className="p-2">
-                    <Link to="/settings?tab=profile" onClick={() => setShowUserMenu(false)}>
-                      <button className="w-full flex items-center gap-3 px-3 py-2.5 text-gray-600 hover:bg-primary-50 hover:text-primary rounded-xl transition-all duration-200 text-right">
-                        <User size={18} />
-                        <span className="font-medium">الملف الشخصي</span>
-                      </button>
+                    <Link to="/settings?tab=profile" onClick={() => setShowUserMenu(false)} className={MENU_ITEM}>
+                      <Icon name="person" size={20} />
+                      <span>الملف الشخصي</span>
                     </Link>
-                    <Link to="/settings" onClick={() => setShowUserMenu(false)}>
-                      <button className="w-full flex items-center gap-3 px-3 py-2.5 text-gray-600 hover:bg-primary-50 hover:text-primary rounded-xl transition-all duration-200 text-right">
-                        <Settings size={18} />
-                        <span className="font-medium">الإعدادات</span>
-                      </button>
+                    <Link to="/settings" onClick={() => setShowUserMenu(false)} className={MENU_ITEM}>
+                      <Icon name="settings" size={20} />
+                      <span>الإعدادات</span>
                     </Link>
                   </div>
 
-                  <div className="p-2 border-t border-gray-100">
+                  <div className="p-2 border-t border-outline-variant">
                     <button
                       onClick={async () => {
                         setShowUserMenu(false);
                         await logout();
                         navigate('/login');
                       }}
-                      className="w-full flex items-center gap-3 px-3 py-2.5 text-error hover:bg-error/10 rounded-xl transition-all duration-200 text-right"
+                      className={cx(MENU_ITEM, 'text-error hover:bg-error-container')}
                     >
-                      <LogOut size={18} />
-                      <span className="font-medium">تسجيل الخروج</span>
+                      <Icon name="logout" size={20} />
+                      <span>تسجيل الخروج</span>
                     </button>
                   </div>
                 </div>

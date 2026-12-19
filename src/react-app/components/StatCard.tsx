@@ -1,5 +1,7 @@
 import { ReactNode } from 'react';
-import { TrendingUp, TrendingDown } from 'lucide-react';
+import Card from './ui/Card';
+import { Icon } from './ui/Icon';
+import { cx } from './ui/cx';
 
 interface StatCardProps {
   title: string;
@@ -8,99 +10,70 @@ interface StatCardProps {
   change?: number;
   trend?: 'up' | 'down';
   onClick?: () => void;
-  variant?: 'default' | 'gradient' | 'glass';
-  color?: 'blue' | 'green' | 'orange' | 'purple';
+  /**
+   * default: raised card. `ink`: the single emphasized card of a row (ink surface).
+   * `brand`: lime promo card (promotions only, never a balance or a metric).
+   */
+  variant?: 'default' | 'ink' | 'brand';
+  /** `positive` is for money coming in. */
+  tone?: 'neutral' | 'positive';
 }
-
-const colorMap = {
-  blue: {
-    iconBg: 'bg-primary-50',
-    iconText: 'text-primary',
-    gradient: 'bg-gradient-to-l from-primary to-primary-400',
-  },
-  green: {
-    iconBg: 'bg-accent-50',
-    iconText: 'text-accent',
-    gradient: 'bg-gradient-to-l from-accent-700 to-accent',
-  },
-  orange: {
-    iconBg: 'bg-orange-50',
-    iconText: 'text-orange-600',
-    gradient: 'bg-gradient-to-l from-orange-600 to-orange-400',
-  },
-  purple: {
-    iconBg: 'bg-purple-50',
-    iconText: 'text-purple-600',
-    gradient: 'bg-gradient-to-l from-purple-700 to-purple-500',
-  },
-};
 
 export default function StatCard({
   title, value, icon, change, trend, onClick,
-  variant = 'default', color = 'blue'
+  variant = 'default', tone = 'neutral',
 }: StatCardProps) {
-  const isClickable = !!onClick;
-  const colors = colorMap[color];
-
-  if (variant === 'gradient') {
-    return (
-      <div
-        onClick={onClick}
-        className={`
-          ${colors.gradient} rounded-2xl p-6 shadow-stat text-white
-          transition-all duration-300
-          ${isClickable ? 'cursor-pointer hover:shadow-card-hover hover:-translate-y-0.5' : ''}
-        `}
-      >
-        <div className="flex items-center justify-between">
-          <div className="flex-1">
-            <p className="text-sm font-medium text-white/80 mb-1">{title}</p>
-            <p className="text-2xl md:text-3xl font-bold font-numbers">
-              {value}
-            </p>
-            {change !== undefined && (
-              <div className={`flex items-center gap-1 mt-2 text-sm font-medium text-white/90`}>
-                {trend === 'up' ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-                <span>{Math.abs(change)}%</span>
-              </div>
-            )}
-          </div>
-          <div className="w-14 h-14 bg-white/20 rounded-xl flex items-center justify-center">
-            {icon}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const isInk = variant === 'ink';
+  const isBrand = variant === 'brand';
+  const onFill = isInk || isBrand;
+  const isPositive = tone === 'positive';
 
   return (
-    <div
-      onClick={onClick}
-      className={`
-        glass-card p-6
-        transition-all duration-300
-        ${isClickable ? 'cursor-pointer hover:shadow-card-hover hover:-translate-y-0.5' : ''}
-      `}
-    >
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
-          <p className="text-sm font-medium text-gray-500 mb-1">{title}</p>
-          <p className="text-2xl md:text-3xl font-bold text-gray-900 font-numbers">
-            {value}
+    <Card onClick={onClick} variant={isInk ? 'ink' : isBrand ? 'brand' : 'raised'} className="p-6" padding="none">
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <p
+            className={cx(
+              'type-label-large mb-1',
+              isInk ? 'text-on-ink-surface-variant' : isBrand ? 'text-on-brand-accent/75' : 'text-on-surface-variant',
+            )}
+          >
+            {title}
+          </p>
+          <p className={cx('type-headline-large font-numbers', !onFill && (isPositive ? 'text-secondary' : 'text-on-surface'))}>
+            <bdi>{value}</bdi>
           </p>
           {change !== undefined && (
-            <div className={`flex items-center gap-1 mt-2 text-sm font-medium ${
-              trend === 'up' ? 'text-accent' : 'text-error'
-            }`}>
-              {trend === 'up' ? <TrendingUp size={16} /> : <TrendingDown size={16} />}
-              <span>{Math.abs(change)}%</span>
+            <div
+              className={cx(
+                'flex items-center gap-1 mt-2 type-label-large',
+                isBrand
+                  ? 'text-on-brand-accent'
+                  : trend === 'up'
+                    ? isInk ? 'text-brand' : 'text-secondary'
+                    : 'text-error',
+              )}
+            >
+              <Icon name={trend === 'up' ? 'trending_up' : 'trending_down'} size={20} />
+              <bdi>{Math.abs(change)}%</bdi>
             </div>
           )}
         </div>
-        <div className={`w-14 h-14 ${colors.iconBg} rounded-xl flex items-center justify-center ${colors.iconText}`}>
+        <div
+          className={cx(
+            'w-14 h-14 rounded-np-md flex items-center justify-center shrink-0',
+            isInk
+              ? 'bg-on-ink-surface/10 text-on-ink-surface'
+              : isBrand
+                ? 'bg-on-brand-accent/10 text-on-brand-accent'
+                : isPositive
+                  ? 'bg-secondary-container text-secondary'
+                  : 'bg-surface-container text-on-surface',
+          )}
+        >
           {icon}
         </div>
       </div>
-    </div>
+    </Card>
   );
 }

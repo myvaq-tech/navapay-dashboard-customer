@@ -64,34 +64,36 @@ export interface UpdateWebhookDto {
   events?: string[];
 }
 
-// Available webhook events
-export const WEBHOOK_EVENTS = {
-  PAYMENT_COMPLETED: 'payment.completed',
-  PAYMENT_FAILED: 'payment.failed',
-  PAYMENT_REFUNDED: 'payment.refunded',
-  INVOICE_CREATED: 'invoice.created',
-  INVOICE_PAID: 'invoice.paid',
-  INVOICE_OVERDUE: 'invoice.overdue',
-  TRANSFER_COMPLETED: 'transfer.completed',
-  TRANSFER_FAILED: 'transfer.failed',
-  REFUND_COMPLETED: 'refund.completed',
-  PAYMENT_CANCELLED: 'payment.cancelled',
-};
-
-// Events accepted by the backend (WebhookEventType); anything else is rejected with 400
-const BACKEND_WEBHOOK_EVENTS = [
+// Events accepted by the backend (WebhookEventType); anything else is rejected with 400.
+// Single source of truth for the create-webhook UI and the service-side filter.
+export const WEBHOOK_EVENT_TYPES = [
   'payment.created', 'payment.processing', 'payment.completed', 'payment.failed', 'payment.cancelled', 'payment.expired',
   'refund.created', 'refund.processing', 'refund.completed', 'refund.failed',
   'transfer.created', 'transfer.completed', 'transfer.failed',
   'merchant.verified', 'merchant.suspended', 'merchant.activated',
   'checkout.session.created', 'checkout.session.completed', 'checkout.session.expired',
-];
+] as const;
+
+export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+
+// Convenience map (backend-supported events only)
+export const WEBHOOK_EVENTS = {
+  PAYMENT_COMPLETED: 'payment.completed',
+  PAYMENT_FAILED: 'payment.failed',
+  TRANSFER_COMPLETED: 'transfer.completed',
+  TRANSFER_FAILED: 'transfer.failed',
+  REFUND_COMPLETED: 'refund.completed',
+  PAYMENT_CANCELLED: 'payment.cancelled',
+} satisfies Record<string, WebhookEventType>;
+
+const isBackendWebhookEvent = (e: string): boolean =>
+  (WEBHOOK_EVENT_TYPES as readonly string[]).includes(e);
 
 // Keep only backend-supported events. An empty result after filtering is an error,
 // because the backend would otherwise create a webhook that never fires.
 const filterWebhookEvents = (events?: string[]): string[] | undefined => {
   if (!events) return undefined;
-  const supported = events.filter(e => BACKEND_WEBHOOK_EVENTS.includes(e));
+  const supported = events.filter(isBackendWebhookEvent);
   if (events.length > 0 && supported.length === 0) {
     throw new Error('None of the selected webhook events are supported by the server');
   }
@@ -117,15 +119,11 @@ export const developersService = {
    * List API keys
    */
   async listApiKeys(): Promise<ApiKey[]> {
-    try {
-      const response = await api.get<ApiResponse<ApiKey[]>>('/merchant/api-keys');
-      if (response.success && response.data) {
-        return response.data;
-      }
-    } catch {
-      // API not available
+    const response = await api.get<ApiResponse<ApiKey[]>>('/merchant/api-keys');
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to load API keys');
     }
-    return [];
+    return response.data;
   },
 
   /**
@@ -136,7 +134,7 @@ export const developersService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to create API key');
+    throw new Error(response.message || 'Failed to create API key');
   },
 
   /**
@@ -145,7 +143,7 @@ export const developersService = {
   async revokeApiKey(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/api-keys/${id}`);
     if (!response.success) {
-      throw new Error('Failed to revoke API key');
+      throw new Error(response.message || 'Failed to revoke API key');
     }
   },
 
@@ -155,15 +153,11 @@ export const developersService = {
    * List webhooks
    */
   async listWebhooks(): Promise<Webhook[]> {
-    try {
-      const response = await api.get<ApiResponse<Webhook[]>>('/merchant/webhooks');
-      if (response.success && response.data) {
-        return response.data;
-      }
-    } catch {
-      // API not available
+    const response = await api.get<ApiResponse<Webhook[]>>('/merchant/webhooks');
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'Failed to load webhooks');
     }
-    return [];
+    return response.data;
   },
 
   /**
@@ -174,7 +168,7 @@ export const developersService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to create webhook');
+    throw new Error(response.message || 'Failed to create webhook');
   },
 
   /**
@@ -185,7 +179,7 @@ export const developersService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to update webhook');
+    throw new Error(response.message || 'Failed to update webhook');
   },
 
   /**
@@ -194,7 +188,7 @@ export const developersService = {
   async deleteWebhook(id: string): Promise<void> {
     const response = await api.delete<ApiResponse>(`/merchant/webhooks/${id}`);
     if (!response.success) {
-      throw new Error('Failed to delete webhook');
+      throw new Error(response.message || 'Failed to delete webhook');
     }
   },
 
@@ -206,14 +200,14 @@ export const developersService = {
     if (response.success && response.data) {
       return response.data;
     }
-    throw new Error('Failed to toggle webhook');
+    throw new Error(response.message || 'Failed to toggle webhook');
   },
 
   /**
    * Events in the list that the backend does not support (they are removed from the request)
    */
   getUnsupportedWebhookEvents(events?: string[]): string[] {
-    return (events || []).filter(e => !BACKEND_WEBHOOK_EVENTS.includes(e));
+    return (events || []).filter(e => !isBackendWebhookEvent(e));
   },
 
   // ==================== API Logs ====================
@@ -227,32 +221,28 @@ export const developersService = {
     page?: number;
     limit?: number;
   }): Promise<PaginatedResponse<ApiLog>> {
-    try {
-      const response = await api.get<PaginatedResponse<ApiLog>>('/merchant/api-logs', params);
-      // Backend returns { success, data, pagination } with `path` / `durationMs` instead of `endpoint` / `responseTimeMs`
-      const raw = response as unknown as {
-        success: boolean;
-        data?: Array<ApiLog & { path?: string; durationMs?: number }>;
-        pagination?: { page: number; total: number; totalPages: number };
-      };
-      if (raw.success && Array.isArray(raw.data)) {
-        return {
-          success: true,
-          data: raw.data.map((log): ApiLog => ({
-            ...log,
-            endpoint: log.endpoint ?? log.path ?? '',
-            responseTimeMs: log.responseTimeMs ?? log.durationMs ?? 0,
-          })),
-          page: raw.pagination?.page ?? response.page ?? 1,
-          total: raw.pagination?.total ?? response.total ?? raw.data.length,
-          totalPages: raw.pagination?.totalPages ?? response.totalPages ?? 1,
-        };
-      }
-      return response;
-    } catch {
-      // API not available
+    const response = await api.get<PaginatedResponse<ApiLog>>('/merchant/api-logs', params);
+    // Backend returns { success, data, pagination } with `path` / `durationMs` instead of `endpoint` / `responseTimeMs`
+    const raw = response as unknown as {
+      success: boolean;
+      message?: string;
+      data?: Array<ApiLog & { path?: string; durationMs?: number }>;
+      pagination?: { page: number; total: number; totalPages: number };
+    };
+    if (!raw.success || !Array.isArray(raw.data)) {
+      throw new Error(raw.message || 'Failed to load API logs');
     }
-    return { success: false, data: [], page: 1, total: 0, totalPages: 0 };
+    return {
+      success: true,
+      data: raw.data.map((log): ApiLog => ({
+        ...log,
+        endpoint: log.endpoint ?? log.path ?? '',
+        responseTimeMs: log.responseTimeMs ?? log.durationMs ?? 0,
+      })),
+      page: raw.pagination?.page ?? response.page ?? 1,
+      total: raw.pagination?.total ?? response.total ?? raw.data.length,
+      totalPages: raw.pagination?.totalPages ?? response.totalPages ?? 1,
+    };
   },
 };
 

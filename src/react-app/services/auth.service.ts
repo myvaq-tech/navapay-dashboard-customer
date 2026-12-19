@@ -9,6 +9,25 @@
 import { api, tokenManager, ApiResponse } from './api';
 
 // ============================================
+// Security tab types (GET /users/me/devices)
+// ============================================
+
+export interface UserDevice {
+  /** Row id (not accepted by DELETE /users/me/devices/:id) */
+  id: string;
+  /** The device id string (e.g. web_<uuid>): the value DELETE /users/me/devices/:id expects */
+  deviceId: string;
+  deviceName: string;
+  osVersion: string;
+  appVersion: string;
+  isTrusted: boolean;
+  isPrimary: boolean;
+  status: string;
+  lastUsedAt: string;
+  createdAt: string;
+}
+
+// ============================================
 // Types - متوافقة مع النواة
 // ============================================
 
@@ -248,7 +267,8 @@ export const authService = {
   async loginWithPin(credentials: PinLoginRequest): Promise<LoginResponse> {
     const response = await api.post<ApiResponse<{ employee: any; permissions: string[] }>>(
       '/merchant/pos/login',
-      credentials,
+      // Backend PosLoginDto expects pinCode (unknown `pin` field is rejected)
+      { phone: credentials.phone, pinCode: credentials.pin },
     );
 
     if (response.success && response.data) {
@@ -295,17 +315,48 @@ export const authService = {
 
   /**
    * تسجيل الخروج من جميع الأجهزة
-   * POST /api/v1/auth/logout-all
+   * POST /api/v1/auth/logout-all  body: { pin }
+   * Wrong or locked PIN → HTTP 401 (ApiError.data carries attemptsRemaining / isLocked / lockedUntil)
    */
-  async logoutAll(): Promise<{ terminatedSessions: number }> {
-    const response = await api.post<ApiResponse<{ terminatedSessions: number }>>('/auth/logout-all');
-    tokenManager.clearTokens();
+  async logoutAll(pin: string): Promise<{ terminatedSessions: number }> {
+    const response = await api.post<ApiResponse<{ terminatedSessions: number }>>('/auth/logout-all', { pin });
 
-    if (response.success && response.data) {
-      return response.data;
+    // HTTP 200 { success: false } is a failure: the tokens stay (the sessions were not terminated)
+    if (!response.success) {
+      throw new Error(response.message || 'فشل في إنهاء الجلسات');
     }
 
-    return { terminatedSessions: 0 };
+    // The current session is terminated too: clear the tokens only after the backend confirmed it
+    tokenManager.clearTokens();
+    return { terminatedSessions: Number(response.data?.terminatedSessions) || 0 };
+  },
+
+  // ==========================================
+  // Sessions & devices (Settings → Security)
+  // ==========================================
+
+  /**
+   * الأجهزة المرتبطة
+   * GET /api/v1/users/me/devices
+   */
+  async getDevices(): Promise<UserDevice[]> {
+    const response = await api.get<ApiResponse<UserDevice[]>>('/users/me/devices');
+    if (!response.success || !response.data) {
+      throw new Error(response.message || 'تعذّر تحميل الأجهزة');
+    }
+    return response.data;
+  },
+
+  /**
+   * إزالة جهاز (وإنهاء جلسته)
+   * DELETE /api/v1/users/me/devices/:deviceId  body: { pin } — the path value is the device id string, not the row id
+   * Wrong or locked PIN → HTTP 401 (ApiError.data carries attemptsRemaining / isLocked / lockedUntil)
+   */
+  async removeDevice(deviceId: string, pin: string): Promise<void> {
+    const response = await api.delete<ApiResponse>(`/users/me/devices/${encodeURIComponent(deviceId)}`, { pin });
+    if (!response.success) {
+      throw new Error(response.message || 'فشل في إزالة الجهاز');
+    }
   },
 
   // ==========================================
@@ -529,18 +580,6 @@ export const authService = {
   // ==========================================
   // Session & Utility
   // ==========================================
-
-  /**
-   * الحصول على معلومات الجلسة
-   * GET /api/v1/auth/session
-   */
-  async getSession(): Promise<any> {
-    const response = await api.get<ApiResponse>('/auth/session');
-    if (response.success && response.data) {
-      return response.data;
-    }
-    throw new Error('فشل في الحصول على معلومات الجلسة');
-  },
 
   /**
    * Check if user is authenticated
